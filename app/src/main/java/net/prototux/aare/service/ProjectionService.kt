@@ -369,6 +369,9 @@ class ProjectionService : Service() {
             return
         }
         lastSessionWireless = wireless
+        // DC-2 low 3: only this car's own Bluetooth offer may reconnect after the session.
+        sessionHeadUnit = if (wireless) peerKey else null
+        heldOffer = null
         val cert = certs.pick(settings.certificateIndex)
         log("connecting ${transport.name} with certificate \"${cert.name}\"")
         acquireWakeLock()
@@ -757,7 +760,15 @@ class ProjectionService : Service() {
         private const val OFFER_RECONNECT_DELAY_MS = 1_500L
 
         /** DC-2: the car offered Android Auto over Bluetooth while a session was up (WirelessReceiver). */
-        fun carOfferedDuringSession(address: String) { heldOffer = address to SystemClock.elapsedRealtime() }
+        fun carOfferedDuringSession(address: String) {
+            if (offerFromTheCar(address, sessionHeadUnit)) heldOffer = address to SystemClock.elapsedRealtime()
+        }
+
+        /** DC-2 low 3: the Bluetooth address of the wireless session's head unit; null otherwise. */
+        @Volatile private var sessionHeadUnit: String? = null
+
+        /** DC-2 low 3, pure: an offer counts only from the head unit of the running wireless session (not a watch or headphones). */
+        internal fun offerFromTheCar(address: String, headUnit: String?): Boolean = headUnit != null && address.equals(headUnit, ignoreCase = true)
 
         /**
          * DC-2, pure: reconnect at once after a wireless session ended (not stopped by the user)

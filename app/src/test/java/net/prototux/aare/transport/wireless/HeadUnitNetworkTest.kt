@@ -153,6 +153,21 @@ class HeadUnitNetworkTest {
         assertTrue(before.size >= 1)
     }
 
+    /** The Reviewer's low 1: a new network for a joined session, before onLost(old), ends it too. */
+    @Test fun aReplacedNetworkEndsTheSession() {
+        val net = HeadUnitNetwork(context, log, 5_000)
+        val (result, cb) = startJoin(net)
+        val old = headUnitNetwork(150)
+        cb.onAvailable(old)
+        result.get(2, TimeUnit.SECONDS)
+        var lost = false
+        net.onLost = { lost = true }
+        cb.onAvailable(headUnitNetwork(151))
+        assertTrue(lost)
+        assertFalse(cb in filed())
+        net.release()
+    }
+
     // ---- the pure rules ----
 
     @Test fun reuseRules() {

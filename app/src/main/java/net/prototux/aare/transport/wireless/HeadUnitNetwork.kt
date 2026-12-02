@@ -90,8 +90,20 @@ internal class HeadUnitNetwork(
         lease.owner = this
         val cb = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(n: Network) {
+                val old = lease.network
+                val owner = lease.owner
+                // DC-2 (the Reviewer's low 1): a different network for a joined session means the one
+                // its socket is bound to is gone, even if Android's onLost for it comes later (or never).
+                if (old != null && old != n && owner != null && owner.joinDone()) {
+                    lease.network = null
+                    lease.lost = true
+                    log.w("wireless: the head unit's network was replaced ($old by $n)")
+                    dropLease(lease)
+                    owner.onLost?.invoke()
+                    return
+                }
                 lease.network = n
-                lease.owner?.leaseAvailable(n)
+                owner?.leaseAvailable(n)
             }
 
             // onAvailable can come before DHCP results are visible; wait for an IPv4 address.
