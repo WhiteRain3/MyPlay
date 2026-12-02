@@ -42,6 +42,13 @@ class A11yRootTest {
         assertFalse(A11yRoot.shellSafe("com.a/.S'; rm -rf /"))
         assertFalse(A11yRoot.shellSafe("com.a/.S vc"))
         assertFalse(A11yRoot.shellSafe(""))
+        // ASCII only (the Reviewer): a non-ASCII letter is refused too.
+        assertFalse(A11yRoot.shellSafe("com.é/.S"))
+    }
+
+    @Test fun theValueIsTheLastNonBlankLine() {
+        assertEquals("com.a/.S", A11yRoot.lastLine("Notice\ncom.a/.S\n\n"))
+        assertEquals("", A11yRoot.lastLine(""))
     }
 
     @Test fun theCommandWritesTheListAndTurnsAccessibilityOn() {

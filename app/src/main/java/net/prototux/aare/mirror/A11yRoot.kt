@@ -55,7 +55,8 @@ object A11yRoot {
      * Only plain component names go into the shell: letters, digits, '.', '_', '$', '/', ':'.
      * Anything else (a quote, a space) and we don't write the list. Pure.
      */
-    internal fun shellSafe(value: String): Boolean = value.isNotEmpty() && value.all { it.isLetterOrDigit() || it in "._\$/:" }
+    internal fun shellSafe(value: String): Boolean =
+        value.isNotEmpty() && value.all { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' || it in "._\$/:" }
 
     /** The one su command that writes the list and turns accessibility on. Pure. */
     internal fun putCommand(list: String): String =
@@ -66,21 +67,27 @@ object A11yRoot {
         val me = component(context)
         val before = su("settings get secure $KEY_SERVICES") ?: return Outcome.Failed("su refused or not installed")
         if (before.exit != 0) return Outcome.Failed("su exit ${before.exit}")
-        val list = merged(before.out, me)
+        val list = merged(lastLine(before.out), me)
         if (!shellSafe(list)) return Outcome.Failed("the list has an entry MyPlay won't pass to the shell")
         val put = su(putCommand(list)) ?: return Outcome.Failed("su refused")
         if (put.exit != 0) return Outcome.Failed("settings put exit ${put.exit}")
         val after = su("settings get secure $KEY_SERVICES")
-        return if (after != null && holds(after.out, me)) Outcome.On else Outcome.Failed("the list didn't take")
+        return if (after != null && holds(lastLine(after.out), me)) Outcome.On else Outcome.Failed("the list didn't take")
     }
+
+    /** The value `settings get` printed: its last non-blank line (stdout only). Pure. */
+    internal fun lastLine(out: String): String = out.lines().lastOrNull { it.isNotBlank() }?.trim().orEmpty()
 
     private class Ran(val exit: Int, val out: String)
 
     private fun su(cmd: String): Ran? = runCatching {
-        val p = ProcessBuilder("su", "-c", cmd).redirectErrorStream(true).start()
+        // The Reviewer's low 2: stdout only, so a notice su prints on stderr never becomes a list entry.
+        val p = ProcessBuilder("su", "-c", cmd).start()
         val out = StringBuilder()
         val reader = Thread { runCatching { p.inputStream.bufferedReader().forEachLine { out.appendLine(it) } } }
             .apply { isDaemon = true }.also { it.start() }
+        Thread { runCatching { p.errorStream.bufferedReader().forEachLine { Log.d(TAG, "su: $it") } } }
+            .apply { isDaemon = true }.start()
         if (!p.waitFor(SU_WAIT_S, TimeUnit.SECONDS)) { p.destroy(); return@runCatching null }
         reader.join(500)
         Ran(p.exitValue(), out.toString().trim())
