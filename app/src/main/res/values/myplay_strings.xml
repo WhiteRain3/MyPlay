@@ -155,4 +155,7 @@
     <string name="myplay_sound_only_show" translatable="false">Show the picture</string>
     <string name="myplay_sound_only_driving" translatable="false">Picture hidden while driving; the sound carries on</string>
     <string name="myplay_video_picture_action" translatable="false">Video: show the picture (parked)</string>
+    <!-- KF-1, LR-1 -->
+    <string name="myplay_a11y_description" translatable="false">Lets you use phone apps from the car. MyPlay replays the touches made on the car screen on the phone, and checks which app is in front so the phone screen stays paused while driving unless it shows a navigation app. For a phone app shown on the car screen, it reads that app\'s buttons and text fields so the car\'s knob can move between them, press them and type in them. MyPlay reads nothing else and keeps nothing.</string>
+    <string name="myplay_hosted_a11y_hint" translatable="false">For a better knob in phone apps, turn on MyPlay in the phone\'s accessibility settings.</string>
 </resources>

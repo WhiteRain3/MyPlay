@@ -2,6 +2,7 @@ package net.prototux.aare.ui.car
 
 import android.graphics.SurfaceTexture
 import android.view.KeyEvent
+import net.prototux.aare.car.KnobRoute
 import net.prototux.aare.car.myplayMirrorTurns
 import android.view.MotionEvent
 import android.view.Surface
@@ -125,6 +126,42 @@ internal fun StandaloneAppScreen(runtime: CarRuntime, driving: Boolean, packageN
             kotlinx.coroutines.delay(STATUS_POLL_MS)
         }
     }
+    // KF-1, LR-1: our own focus in the app, when MyPlay's accessibility service can read it.
+    val knobScope = androidx.compose.runtime.rememberCoroutineScope()
+    val knob = remember(packageName) {
+        HostedKnob(
+            read = { w, h -> net.prototux.aare.mirror.HostedA11y.places(hosted.displayId, w, h) },
+            inputFocus = { net.prototux.aare.mirror.HostedA11y.inputFocus(hosted.displayId) },
+            serviceOn = { net.prototux.aare.mirror.MirrorTouchService.instance != null },
+            displayId = { hosted.displayId },
+            sendKey = { code ->
+                val t = android.os.SystemClock.uptimeMillis()
+                launcher.key(t, KeyEvent.ACTION_DOWN, code)
+                launcher.key(t, KeyEvent.ACTION_UP, code)
+            },
+            tap = { x, y ->
+                val t = android.os.SystemClock.uptimeMillis()
+                launcher.touch(t, t, MotionEvent.ACTION_DOWN, x, y, 0)
+                launcher.touch(t, t + TAP_MS, MotionEvent.ACTION_UP, x, y, 0)
+            },
+        )
+    }
+    // Only while the picture shows (parked): moving, nothing is read and the letter ring closes.
+    LaunchedEffect(knob, started, driving) {
+        if (driving) { knob.close(); return@LaunchedEffect }
+        if (started) knob.run()
+    }
+    var a11yHint by remember(packageName) { mutableStateOf(false) }
+    LaunchedEffect(packageName, started, driving) {
+        if (!started || driving) return@LaunchedEffect
+        // After the knob's own hint (HA-1), not over it.
+        kotlinx.coroutines.delay(HINT_MS + HINT_FADE_MS)
+        if (!KnobRoute.hint(net.prototux.aare.mirror.MirrorTouchService.instance != null, runtime.ui.hostedA11yHintShown)) return@LaunchedEffect
+        runtime.ui.hostedA11yHintShown = true
+        a11yHint = true
+        kotlinx.coroutines.delay(A11Y_HINT_MS)
+        a11yHint = false
+    }
     val appLabel = runtime.ui.apps.firstOrNull { it.packageName == packageName }?.label ?: packageName
 
     Box(modifier.background(Color.Black)) {
@@ -134,6 +171,7 @@ internal fun StandaloneAppScreen(runtime: CarRuntime, driving: Boolean, packageN
                     TextureView(ctx).apply {
                         surfaceTextureListener = object : TextureView.SurfaceTextureListener {
                             override fun onSurfaceTextureAvailable(st: SurfaceTexture, w: Int, h: Int) {
+                                knob.displayW = w; knob.displayH = h // KF-1: the display is made at this size
                                 val surface = Surface(st)
                                 // connect() blocks (binds Shizuku / spawns su), so do it off the main thread.
                                 Thread {
@@ -153,6 +191,7 @@ internal fun StandaloneAppScreen(runtime: CarRuntime, driving: Boolean, packageN
                                 }.apply { isDaemon = true }.start()
                             }
                             override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, w: Int, h: Int) {
+                                knob.displayW = w; knob.displayH = h
                                 launcher.resize(Surface(st), w, h, runtime.densityDpi)
                             }
                             // VA-8: hidden while driving: the display keeps the app, with no surface.
@@ -183,14 +222,21 @@ internal fun StandaloneAppScreen(runtime: CarRuntime, driving: Boolean, packageN
                     }
                 }
             })
-            // MyPlay (G1): the knob and the pad go into the app as keys.
+            // KF-1: our ring round the car focus (only with the accessibility service on).
+            HostedFocusRing(knob)
+            // MyPlay (G1): the knob and the pad go into the app as keys; KF-1: or move our own focus.
+            val turn = net.prototux.aare.car.MirroredKeys.turnFor(runtime.settings.myplayMirrorTurns, packageName)
             MirroredKeyStop(
-                net.prototux.aare.car.MirroredKeys.turnFor(runtime.settings.myplayMirrorTurns, packageName),
+                turn,
                 send = { action, code -> launcher.key(android.os.SystemClock.uptimeMillis(), action, code) },
-                takeRing = started,
+                takeRing = started && knob.writer == null,
                 // HA-1: the knob hint once a session, not each time an app opens.
                 hintOnce = { if (runtime.ui.mirrorHintShown) false else { runtime.ui.mirrorHintShown = true; true } },
+                intercept = { code, shift, down, t -> knob.intercept(knobScope, code, shift, down, t, turn) },
             )
+            if (a11yHint) HostedA11yHint(Modifier.align(Alignment.BottomCenter))
+            // LR-1: typing into the app's text field (inside the parked picture only).
+            HostedTextInput(knob)
             // A quiet reminder that this isn't an Android Auto app; VA-7: only for a few seconds, as it covers the video's top.
             var banner by remember(packageName) { mutableStateOf(true) }
             LaunchedEffect(packageName, started) { if (started) { kotlinx.coroutines.delay(BANNER_MS); banner = false } }
@@ -209,6 +255,10 @@ internal fun StandaloneAppScreen(runtime: CarRuntime, driving: Boolean, packageN
         }
     }
 }
+
+/** KF-1: how long the accessibility hint stays; the length of a tap we send when a click is refused. */
+internal const val A11Y_HINT_MS = 4_000L
+private const val TAP_MS = 50L
 
 /** VA-7: how long the "not an Android Auto app" line stays over a hosted app once it runs. */
 internal const val BANNER_MS = 3_000L

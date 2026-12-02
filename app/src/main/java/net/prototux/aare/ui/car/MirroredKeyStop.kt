@@ -45,10 +45,16 @@ internal fun MirroredKeyStop(
     turn: MirroredKeys.TurnMode, send: (action: Int, keyCode: Int) -> Unit, modifier: Modifier = Modifier, takeRing: Boolean = false,
     /** HA-1: true when the hint may show now (and marks it shown); the caller keeps it to once a session. */
     hintOnce: () -> Boolean = { true },
+    /**
+     * KF-1: sees each key first (code, shift, down, uptime ms); true when it took it (our own
+     * focus in the app). Null, or false for a key: forwarded as before.
+     */
+    intercept: ((keyCode: Int, shift: Boolean, down: Boolean, timeMs: Long) -> Boolean)? = null,
 ) {
     // VA-3: an app that runs on the car screen gets the knob and the pad from the start, not after a first turn onto it.
     val ring = remember { androidx.compose.ui.focus.FocusRequester() }
-    if (takeRing) LaunchedEffect(Unit) { runCatching { ring.requestFocus() } }
+    // LR-1: taken again when it comes back true (the letter ring over the app closed).
+    LaunchedEffect(takeRing) { if (takeRing) runCatching { ring.requestFocus() } }
     val down = remember { HashSet<Int>() }
     var focused by remember { mutableStateOf(false) }
     var hintShown by remember { mutableStateOf(false) }
@@ -66,6 +72,8 @@ internal fun MirroredKeyStop(
         modifier.fillMaxSize()
             .onFocusChanged { focused = it.isFocused; if (!it.isFocused) down.clear() }
             .onPreviewKeyEvent { e ->
+                if (intercept != null && (e.type == KeyEventType.KeyDown || e.type == KeyEventType.KeyUp) &&
+                    intercept(e.key.nativeKeyCode, e.isShiftPressed, e.type == KeyEventType.KeyDown, e.nativeKeyEvent.eventTime)) return@onPreviewKeyEvent true
                 val code = MirroredKeys.forward(e.key.nativeKeyCode, e.isShiftPressed, turn) ?: return@onPreviewKeyEvent false
                 when (e.type) {
                     KeyEventType.KeyDown -> { down += code; send(android.view.KeyEvent.ACTION_DOWN, code) }
