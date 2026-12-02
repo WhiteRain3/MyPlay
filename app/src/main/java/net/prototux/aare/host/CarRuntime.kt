@@ -24,6 +24,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -343,9 +346,13 @@ class CarRuntime(
     /** The car's driving signal (parked or not), before the passenger-mode setting. */
     private var carDriving = false
 
+    /** SO-1: the car has said whether it is moving at least once this session. */
+    private var carDrivingKnown = false
+
     /** The car says it's moving (true) or parked. */
     fun carDriving(driving: Boolean) {
         carDriving = driving
+        carDrivingKnown = true
         applyScreenSettings()
     }
 
@@ -373,7 +380,10 @@ class CarRuntime(
         // Passenger mode lifts the driving restrictions (keyboard, list lengths, phone screen).
         val wasDriving = ui.drivingRestricted
         ui.drivingRestricted = carDriving && !settings.ignoreDriving
-        if (ui.drivingRestricted && !wasDriving) pauseHiddenVideo()
+        // SO-1: the video picture follows the car alone (unknown is moving; passenger mode doesn't lift it).
+        val wasParked = ui.videoParked
+        ui.videoParked = carDrivingKnown && !carDriving
+        if (wasParked && !ui.videoParked) startSoundOnly()
         ui.theme = CarThemes.byId(settings.carThemeId).forPhone(context).withAccent(settings.carAccent, context)
             .withCustomColours(CustomColours.decode(settings.myplayLookColours)) // MyPlay (F3)
         // TH-1: ORBIT keeps its own colours until the owner chooses a theme, an accent or own colours.
@@ -478,6 +488,7 @@ class CarRuntime(
     fun stop() {
         running.remove(this)
         hostedApps.releaseAll() // VA-8
+        ui.soundOnly = null // SO-1
         ui.pretendSpeed?.stop() // MyPlay (Preview)
         runCatching { context.unregisterReceiver(packageReceiver) }
         settings.unregisterListener(settingsListener)
@@ -845,10 +856,34 @@ class CarRuntime(
     /** VA-8: the phone apps on the car screen, kept a while when their screen is left. */
     val hostedApps = net.prototux.aare.launch.HostedApps.of(context)
 
-    /** VA-8: the hosted app kept without its screen goes quiet when driving starts (picture hidden, sound off). */
-    private fun pauseHiddenVideo() {
-        val kept = hostedApps.keptPackage ?: return
-        media.playback.value?.takeIf { it.packageName == kept && it.playing }?.let { media.pause() }
+    /**
+     * SO-1 (the owner): driving off with a phone app's video playing, on screen or kept, its sound
+     * carries on and its picture goes: the home comes up, with a small tile for what plays. The app
+     * is kept with no time limit meanwhile. Stopping doesn't bring the picture back; the tile does
+     * (or a button set to it), and only while parked. Not playing: as before (hidden, kept 2 min).
+     */
+    private fun startSoundOnly() {
+        val shown = (ui.screen as? CarScreen.App)?.appId?.let { id ->
+            ui.apps.firstOrNull { it.id == id && it.kind == CarAppKind.STANDALONE }?.packageName
+        }
+        val pkg = shown ?: hostedApps.keptPackage ?: return
+        if (media.playback.value?.let { it.packageName == pkg && it.playing } != true) return
+        DiagLog.add("video: driving, $pkg's sound carries on, picture hidden")
+        ui.soundOnly = pkg
+        hostedApps.soundOnly = true
+        if (shown != null) ui.screen = CarScreen.Dashboard
+    }
+
+    /** SO-1: the sound-only app's picture again (its tile, or a button): only while parked; false (with a notice) otherwise. */
+    fun showSoundOnlyPicture(): Boolean {
+        val pkg = ui.soundOnly ?: return false
+        if (!ui.videoParked) {
+            notice(context.getString(R.string.myplay_sound_only_parked), "")
+            return false
+        }
+        val app = ui.apps.firstOrNull { it.packageName == pkg && it.kind == CarAppKind.STANDALONE } ?: return false
+        actions.openApp(app)
+        return true
     }
 
     /** VA-5: a car session's runtime (not the phone's preview). */
@@ -1033,6 +1068,7 @@ class CarRuntime(
             LocalTurnIcon provides { icon, px, owner -> icons.load(icon, px, owner) },
         ) {
             CarTheme(night = ui.night, theme = ui.theme) {
+                androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize()) {
                 CarShell(
                     state = ui,
                     actions = actions,
@@ -1042,29 +1078,30 @@ class CarRuntime(
                                 val m = mediaApps.firstOrNull { it.packageName == app.packageName }
                                 if (m != null) media.Screen(m, ui.drivingRestricted, mod)
                             }
-                            CarAppKind.MESSAGING -> MessagingScreen(app, ui.drivingRestricted, this, mod)
-                            CarAppKind.PHONE_SCREEN -> MirrorScreen(this, ui.drivingRestricted, mod)
-                            CarAppKind.STANDALONE -> StandaloneAppScreen(this, ui.drivingRestricted, app.packageName, mod)
-                            CarAppKind.BROWSER -> if (app.id == YOUTUBE_ID) BrowserScreen(this, ui.drivingRestricted, YOUTUBE_URL, mod, tv = true)
-                                else BrowserScreen(this, ui.drivingRestricted, settings.browserUrl, mod)
+                            CarAppKind.MESSAGING -> MessagingScreen(app, ui.drivingRestricted, this@CarRuntime, mod)
+                            CarAppKind.PHONE_SCREEN -> MirrorScreen(this@CarRuntime, ui.drivingRestricted, mod)
+                            // SO-1: a video picture follows the car alone, never passenger mode.
+                            CarAppKind.STANDALONE -> StandaloneAppScreen(this@CarRuntime, !ui.videoParked, app.packageName, mod)
+                            CarAppKind.BROWSER -> if (app.id == YOUTUBE_ID) BrowserScreen(this@CarRuntime, !ui.videoParked, YOUTUBE_URL, mod, tv = true)
+                                else BrowserScreen(this@CarRuntime, ui.drivingRestricted, settings.browserUrl, mod)
                             CarAppKind.CAR_DATA -> CarDataScreen(mod)
-                            CarAppKind.PHONE -> PhoneScreen(this, mod)
+                            CarAppKind.PHONE -> PhoneScreen(this@CarRuntime, mod)
                             CarAppKind.SETTINGS -> CarSettingsScreen(settings, mod, ui.apps.filter { it.kind == CarAppKind.NAVIGATION }) { ui.drivingRestricted }
                             CarAppKind.NOTIFICATIONS -> NotificationsScreen(ui, mod)
-                            else -> shownConnection(app.id)?.let { CarAppScreen(it, this, mod) }
+                            else -> shownConnection(app.id)?.let { CarAppScreen(it, this@CarRuntime, mod) }
                         }
                     },
                     navMap = { app, mod ->
                         shownConnection(app.id)?.let {
                             WatchHomeMap(it, app) // MyPlay (K9)
-                            CarAppScreen(it, this, mod, compact = true, onOpen = { actions.openApp(app) })
+                            CarAppScreen(it, this@CarRuntime, mod, compact = true, onOpen = { actions.openApp(app) })
                         }
                     },
                     overlay = { mod ->
                         val entry = ui.app(ui.assistantAppId)
                         val conn = entry?.let { shownConnection(it.id) }
                         if (entry != null && conn != null) {
-                            AssistantBar(entry, conn, this, mod,
+                            AssistantBar(entry, conn, this@CarRuntime, mod,
                                 onClose = { ui.assistantAppId = null },
                                 onExpand = { ui.assistantAppId = null; ui.screen = CarScreen.App(entry.id) })
                         }
@@ -1072,6 +1109,17 @@ class CarRuntime(
                     // MyPlay: so the content can take the focus back when nothing holds it (ui/car/MyPlayFocus.kt).
                     modifier = modifier.trackCarFocus(),
                 )
+                // SO-1: a phone app's video playing as sound only (driving): its tile, top right, over every screen but its own.
+                val soundOnly = ui.soundOnly
+                if (soundOnly != null && (ui.screen as? CarScreen.App)?.appId?.let { id -> ui.apps.firstOrNull { it.id == id }?.packageName } != soundOnly) {
+                    val np = media.playback.collectAsState().value?.takeIf { it.packageName == soundOnly }
+                    net.prototux.aare.ui.car.SoundOnlyTile(
+                        title = np?.title, playing = np?.playing == true, parked = ui.videoParked,
+                        onPlayPause = { media.playPause() }, onShowPicture = { showSoundOnlyPicture() },
+                        modifier = androidx.compose.ui.Modifier.align(androidx.compose.ui.Alignment.TopEnd).padding(12.dp),
+                    )
+                }
+                }
             }
         }
     }

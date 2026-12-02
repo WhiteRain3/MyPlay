@@ -31,8 +31,16 @@ class HostedApps<L : HostedApps.Launcher>(
     private var kept: Hosted<L>? = null
     private val dropKept = Runnable { kept?.launcher?.release(); kept = null }
 
+    /**
+     * SO-1: the app's sound carries on while driving (picture hidden): the app left now, or kept
+     * already, stays with no time limit until it is taken again or the car goes away.
+     */
+    @Volatile var soundOnly = false
+        set(v) { field = v; if (v) handler.removeCallbacks(dropKept) else if (kept != null) { handler.removeCallbacks(dropKept); handler.postDelayed(dropKept, keepMs) } }
+
     /** The app [packageName] for its screen: the one kept, if it is that app, or a new one. */
     fun take(packageName: String): Hosted<L> {
+        soundOnly = false
         handler.removeCallbacks(dropKept)
         kept?.let { k ->
             kept = null
@@ -49,7 +57,7 @@ class HostedApps<L : HostedApps.Launcher>(
         kept?.takeIf { it !== h }?.launcher?.release()
         kept = h
         handler.removeCallbacks(dropKept)
-        handler.postDelayed(dropKept, keepMs)
+        if (!soundOnly) handler.postDelayed(dropKept, keepMs)
     }
 
     /** The package kept without a screen, if any. */
@@ -57,6 +65,7 @@ class HostedApps<L : HostedApps.Launcher>(
 
     /** The car went away: nothing is kept. */
     fun releaseAll() {
+        soundOnly = false
         handler.removeCallbacks(dropKept)
         kept?.launcher?.release()
         kept = null

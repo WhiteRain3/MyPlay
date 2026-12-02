@@ -149,4 +149,10 @@
     <string name="myplay_hosted_launch_failed" translatable="false">%1$s wouldn\'t start on the car screen. (%2$s)</string>
     <string name="myplay_hosted_no_detail" translatable="false">no reason given</string>
     <string name="myplay_hosted_on_phone" translatable="false">%1$s opened on the phone instead of the car: it refuses other screens. MyPlay doesn\'t mirror the phone in its place. (%2$s)</string>
+    <!-- MyPlay (SO-1): a phone app's video while driving: its sound only, picture hidden -->
+    <string name="myplay_sound_only_parked" translatable="false">The picture comes back once you\'re parked</string>
+    <string name="myplay_sound_only_tile" translatable="false">Sound only while driving</string>
+    <string name="myplay_sound_only_show" translatable="false">Show the picture</string>
+    <string name="myplay_sound_only_driving" translatable="false">Picture hidden while driving; the sound carries on</string>
+    <string name="myplay_video_picture_action" translatable="false">Video: show the picture (parked)</string>
 </resources>

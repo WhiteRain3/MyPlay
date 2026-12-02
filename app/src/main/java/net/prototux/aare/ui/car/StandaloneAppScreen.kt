@@ -43,20 +43,18 @@ import net.prototux.aare.media.Placeholder
  * [TextureView] gives its surface to the privileged [AppLauncher], which puts a virtual display
  * there, launches [packageName] on it, and receives the car's touches we forward.
  *
- * Not an Android Auto app, so — like the phone-screen mirror — it is paused while driving. The
+ * Not an Android Auto app, so its picture shows only while parked (SO-1: its sound carries on). The
  * privileged core is device-tested; here it just wires the surface, touches and lifecycle.
  */
 @Composable
 internal fun StandaloneAppScreen(runtime: CarRuntime, driving: Boolean, packageName: String, modifier: Modifier) {
     val context = LocalContext.current
     // VA-8: the app kept from before, if it is this one (it carries on), else a new one.
-    val hosted = remember(packageName) { runtime.hostedApps.take(packageName) }
+    // SO-1: taking an app ends any sound-only (this one's picture is back, or another app replaced it).
+    val hosted = remember(packageName) { runtime.ui.soundOnly = null; runtime.hostedApps.take(packageName) }
     val launcher = hosted.launcher
     var started by remember(packageName) { mutableStateOf(hosted.started) }
-    // VA-8: picture hidden, sound off: driving off pauses the app's playing video.
-    LaunchedEffect(driving) {
-        if (driving) runtime.media.playback.value?.takeIf { it.packageName == packageName && it.playing }?.let { runtime.media.pause() }
-    }
+    // SO-1 (the owner): driving no longer pauses the app; its picture goes (below), its sound carries on.
 
     DisposableEffect(packageName) {
         // Hardware / head-unit Back goes to the launched app.
@@ -199,7 +197,7 @@ internal fun StandaloneAppScreen(runtime: CarRuntime, driving: Boolean, packageN
             if (trouble != null) Placeholder(LaunchProblemText.of(context, trouble, appLabel, problemDetail), loading = false, icon = Icons.Rounded.ErrorOutline)
             else if (!started) Placeholder(stringResource(R.string.standalone_starting), loading = true)
         } else {
-            Placeholder(stringResource(R.string.standalone_paused_driving), loading = false, icon = Icons.Rounded.PauseCircle)
+            Placeholder(stringResource(R.string.myplay_sound_only_driving), loading = false, icon = Icons.Rounded.PauseCircle)
         }
     }
 }

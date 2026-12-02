@@ -47,6 +47,30 @@ class HostedAppsTest {
         assertNotSame(yt, apps.take("yt"))
     }
 
+    /** SO-1: while its sound plays on (driving), the left app stays past the 2 minutes; taking it again ends that. */
+    @Test fun soundOnlyKeepsItWithNoTimeLimit() {
+        val yt = started("yt")
+        apps.soundOnly = true
+        apps.leave(yt)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(10_000))
+        assertEquals(0, yt.launcher.released)
+        assertEquals("yt", apps.keptPackage)
+        assertSame(yt, apps.take("yt"))
+        assertEquals(false, apps.soundOnly)
+    }
+
+    /** SO-1: sound-only set on an app already kept stops its timer; ending it starts a fresh one. */
+    @Test fun soundOnlyOnAKeptAppThenEnded() {
+        val yt = started("yt")
+        apps.leave(yt)
+        apps.soundOnly = true
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(5_000))
+        assertEquals(0, yt.launcher.released)
+        apps.soundOnly = false
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1_001))
+        assertEquals(1, yt.launcher.released)
+    }
+
     @Test fun oneAppKeptAtATime() {
         val yt = started("yt")
         apps.leave(yt)

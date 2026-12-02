@@ -157,6 +157,15 @@ class CarUiState {
      */
     var pushSelects by mutableStateOf(false)
 
+    /**
+     * SO-1: the car says it is parked (speed 0). Unknown counts as moving, and nothing lifts it
+     * (not passenger mode): a phone app's video picture shows only while this is true.
+     */
+    var videoParked by mutableStateOf(false)
+
+    /** SO-1: the phone app (package) whose video sound carries on while driving, picture hidden; null when none. */
+    var soundOnly by mutableStateOf<String?>(null)
+
     /** HA-1: the "knob now works the app" hint was shown this session (it shows once a session). */
     var mirrorHintShown = false
 

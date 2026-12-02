@@ -154,6 +154,8 @@ enum class ButtonAction(val id: String) {
     CALL_BACK("call_back"),
     /** MyPlay: a picture of exactly what the car shows, saved on the phone (on no button by default). */
     CAR_SCREENSHOT("car_screenshot"),
+    /** SO-1: a phone app's video playing as sound only: its picture again, only while parked (on no button by default). */
+    VIDEO_PICTURE("video_picture"),
     NOTHING("nothing"),
     ;
 
