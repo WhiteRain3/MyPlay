@@ -230,7 +230,9 @@ class CarInputs(
         }
         val action = buttonTable.resolve(g.code, gesture) ?: return
         // FP-2: how long after the key's release the gesture came (the double-press wait, measured).
-        val afterUp = lastUpMs[g.code]?.let { SystemClock.uptimeMillis() - it }?.takeIf { it in 0..10_000 }
+        // A hold fires while the key is down, so only presses (single, double, triple) have a release to count from.
+        val afterUp = lastUpMs[g.code].takeIf { g is GestureEngine.Gesture.Press || g is GestureEngine.Gesture.Double || g is GestureEngine.Gesture.Triple }
+            ?.let { SystemClock.uptimeMillis() - it }?.takeIf { it in 0..10_000 }
         DiagLog.add("button ${KeyEvent.keyCodeToString(g.code)} ${gesture.id}: ${action.id}" + (afterUp?.let { " (${it} ms after the release)" } ?: ""))
         // MyPlay (R6): a short line on the car screen for what happens away from the ring.
         if (settings.myplayGestureLine && net.prototux.aare.ui.car.GestureLines.shows(action)) {
