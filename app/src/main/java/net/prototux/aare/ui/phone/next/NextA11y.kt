@@ -52,7 +52,8 @@ fun NextA11yTurnOnCard(
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val su = remember { runCatching(suPresent).getOrDefault(false) }
-    var busy by rememberSaveable { mutableStateOf(false) }
+    // Not saveable: a recreated page has lost the tap's coroutine, so the button must come back usable.
+    var busy by remember { mutableStateOf(false) }
     var failed by rememberSaveable { mutableStateOf<String?>(null) }
     val openSettings = { ctx.startSafely(Intent(AndroidSettings.ACTION_ACCESSIBILITY_SETTINGS)) }
     NextCard(modifier.testTag("a11y-turn-on"), highlight = true) {

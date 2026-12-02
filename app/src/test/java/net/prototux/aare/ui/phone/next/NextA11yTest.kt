@@ -41,8 +41,9 @@ class NextA11yTest {
     @Test fun rootSaysWhatItDoesAndRunsOnlyOnATap() {
         show(su = true)
         // Root skips Android's consent screen, so the card carries the whole disclosure before the tap.
-        listOf("text, buttons and fields of the phone app shown on the car", "no other app", "never the phone's own screen",
-            "keeps and sends nothing", "Touch on the phone's screen in the car uses it too", "Turn it off in Accessibility settings")
+        listOf("replays the car's touches on the phone's screen", "checks which app is in front",
+            "text, buttons and fields of the phone app shown on the car", "no other app", "never the phone's own screen",
+            "Keeps and sends nothing", "Turn off in Accessibility settings")
             .forEach { rule.onNodeWithText(it, substring = true).assertExists() }
         rule.waitForIdle()
         assertEquals(0, runs.get()) // never on its own
