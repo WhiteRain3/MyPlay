@@ -163,6 +163,8 @@ internal fun StandaloneAppScreen(runtime: CarRuntime, driving: Boolean, packageN
             knob.censusLogged = true
             knobScope.launch {
                 kotlinx.coroutines.delay(CENSUS_AFTER_MS)
+                // The Reviewer's low 1: only while parked; driven off meanwhile, try again next time parked.
+                if (!knob.parked) { knob.censusLogged = false; return@launch }
                 val line = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
                     net.prototux.aare.mirror.HostedA11y.censusLine(hosted.displayId)
                 }
