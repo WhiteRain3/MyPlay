@@ -156,7 +156,13 @@ class WirelessConnector(context: Context, private val log: AapLog, private val o
                 val net = HeadUnitNetwork(context, log, options.joinTimeoutMs, options.matchBssid).also { network = it }
                 val (ip, port) = bootstrap(socket, net)
                 val headUnitNetwork = net.network ?: throw WirelessException("lost the head unit's network")
-                val tcpSocket = connectTcp(headUnitNetwork, ip, port)
+                val tcpSocket = try {
+                    connectTcp(headUnitNetwork, ip, port)
+                } catch (e: IOException) {
+                    // DC-2: the network went away under us: never reuse its request; the next try asks afresh.
+                    if (HeadUnitNetwork.networkGone(e)) net.invalidate()
+                    throw e
+                }
                 val name = "wifi \"${net.ssid}\" $ip:$port (${runCatching { device.name }.getOrNull() ?: device.address})"
                 val t = WirelessTransport(SocketTransport(tcpSocket, name), ::abort)
                 transport = t
@@ -285,15 +291,18 @@ class WirelessConnector(context: Context, private val log: AapLog, private val o
             for (attempt in 1..options.tcpAttempts) {
                 checkNotAborted()
                 // Bound to the head unit's network: it is not the default network (no internet).
-                val socket = network.socketFactory.createSocket()
-                tcp = socket
+                var socket: Socket? = null
                 try {
+                    socket = network.socketFactory.createSocket()
+                    tcp = socket
                     socket.connect(InetSocketAddress(address, port), options.tcpConnectTimeoutMs)
                     return socket
                 } catch (e: IOException) {
                     last = e
-                    runCatching { socket.close() }
+                    socket?.let { runCatching { it.close() } }
                     log.w("wireless: TCP attempt $attempt/${options.tcpAttempts} to $ip:$port failed: ${e.message}")
+                    // DC-2: ENONET: the network is gone; retrying on it can't work (the caller asks afresh).
+                    if (HeadUnitNetwork.networkGone(e)) throw e
                     if (attempt < options.tcpAttempts) Thread.sleep(1_000)
                 }
             }

@@ -67,6 +67,10 @@ internal class HeadUnitNetwork(
             return JoinResult.Failed(WppStatus.PHONE_WIFI_DISABLED, "Wi-Fi is turned off on the phone")
         }
         ssid = credentials.ssid
+        // DC-2: first the request a session just before kept for us (the same head unit), then a
+        // network the phone joined itself, and only then a new request.
+        val key = leaseKey(credentials)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) adoptLease(key)?.let { return it }
         findExisting(credentials)?.let { return it }
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return joinLegacy(credentials)
 
@@ -82,39 +86,49 @@ internal class HeadUnitNetwork(
             .build()
         val result = CompletableFuture<JoinResult>()
         pending = result
+        val lease = Lease(key, connectivity, log)
+        lease.owner = this
         val cb = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(n: Network) {
-                log.i("wireless: the head unit's network is available as $n")
-                network = n
-                connectivity.getLinkProperties(n)?.let { if (ipv4(it) != null) result.complete(joined(it)) }
+                lease.network = n
+                lease.owner?.leaseAvailable(n)
             }
 
             // onAvailable can come before DHCP results are visible; wait for an IPv4 address.
             override fun onLinkPropertiesChanged(n: Network, lp: LinkProperties) {
-                if (n == network && ipv4(lp) != null) result.complete(joined(lp))
+                lease.owner?.leaseLinkProperties(n, lp)
             }
 
             // Not found within the timeout, or the user declined the dialog.
             override fun onUnavailable() {
+                lease.lost = true
                 result.complete(JoinResult.Failed(WppStatus.WIFI_NETWORK_UNAVAILABLE,
                     "the head unit's network was not found, or the connection request was declined"))
+                dropLease(lease)
             }
 
             override fun onLost(n: Network) {
-                if (n != network) return
+                if (n != lease.network) return
+                lease.network = null
+                val owner = lease.owner
+                if (owner != null && !owner.joinDone()) { owner.network = null; return } // still joining: wait for another
+                // DC-2: a lost network is never used again; the next session requests it afresh.
+                lease.lost = true
                 log.w("wireless: lost the head unit's network")
-                if (!result.isDone) {
-                    network = null
-                } else {
-                    onLost?.invoke()
-                }
+                dropLease(lease)
+                owner?.onLost?.invoke()
             }
         }
-        callback = cb
+        lease.callback = cb
         log.i("wireless: requesting the head unit's network (${credentials.security}); Android may ask the user to approve")
-        connectivity.requestNetwork(request, cb, timeoutMs.toInt())
+        synchronized(leaseLock) {
+            current?.let { if (it !== lease) dropLeaseLocked(it) }
+            current = lease
+            connectivity.requestNetwork(request, cb, timeoutMs.toInt())
+        }
+        myLease = lease
         if (released) { // raced with release()
-            runCatching { connectivity.unregisterNetworkCallback(cb) }
+            dropLease(lease)
             return JoinResult.Failed(WppStatus.WIFI_NETWORK_UNAVAILABLE, "cancelled")
         }
         return try {
@@ -124,15 +138,69 @@ internal class HeadUnitNetwork(
         }
     }
 
+    private fun joinDone(): Boolean = pending?.isDone != false
+
+    private fun leaseAvailable(n: Network) {
+        log.i("wireless: the head unit's network is available as $n")
+        network = n
+        connectivity.getLinkProperties(n)?.let { if (ipv4(it) != null) pending?.complete(joined(it)) }
+    }
+
+    private fun leaseLinkProperties(n: Network, lp: LinkProperties) {
+        if (n == network && ipv4(lp) != null) pending?.complete(joined(lp))
+    }
+
+    /**
+     * DC-2: a quick reconnect to the same head unit takes over the request the last session kept
+     * ([KEEP_AFTER_SESSION_MS]), and the very Network that request delivered: no second request
+     * (which made Android replace the network under the session, 0.1.68 to 0.1.71), and never a
+     * network already lost.
+     */
+    private fun adoptLease(key: String): JoinResult? {
+        val lease = synchronized(leaseLock) {
+            val l = current ?: return null
+            when (reuse(l.key, l.lost, l.network != null, l.owner != null, key)) {
+                Reuse.REUSE -> { l.expiry?.cancel(false); l.expiry = null; l.owner = this; l }
+                Reuse.DROP -> { dropLeaseLocked(l); return null }
+                Reuse.REQUEST -> return null
+            }
+        }
+        val n = lease.network
+        val lp = n?.let { connectivity.getLinkProperties(it) }
+        if (n == null || lp == null || ipv4(lp) == null) { dropLease(lease); return null }
+        log.i("wireless: reusing this phone's request for the head unit's network ($n)")
+        network = n
+        myLease = lease
+        if (released) { release(); return JoinResult.Failed(WppStatus.WIFI_NETWORK_UNAVAILABLE, "cancelled") }
+        return joined(lp)
+    }
+
+    /** DC-2: this session's request: handed back to the pool (kept a while) or dropped by [release]. */
+    @Volatile private var myLease: Lease? = null
+
+    /** DC-2: the network is gone (a socket on it failed with ENONET): never reuse its request. */
+    fun invalidate() {
+        myLease?.let { it.lost = true; dropLease(it) }
+    }
+
     /** Drops the network request (Android then disconnects from the head unit). Idempotent. */
     fun release() {
         released = true
         pending?.complete(JoinResult.Failed(WppStatus.WIFI_NETWORK_UNAVAILABLE, "cancelled"))
         callback?.let { runCatching { connectivity.unregisterNetworkCallback(it) } }
         callback = null
-        synchronized(holdLock) {
-            holdCallback?.let { runCatching { connectivity.unregisterNetworkCallback(it) } }
-            holdCallback = null
+        myLease?.let { lease ->
+            myLease = null
+            synchronized(leaseLock) {
+                if (lease.owner !== this) return@synchronized
+                lease.owner = null
+                if (keepOnRelease(joined = network != null && network == lease.network, lost = lease.lost) && current === lease) {
+                    log.i("wireless: keeping the head unit's network for ${KEEP_AFTER_SESSION_MS / 1000} s, for a quick reconnect")
+                    lease.expiry = keeper.schedule({ dropLease(lease) }, KEEP_AFTER_SESSION_MS, TimeUnit.MILLISECONDS)
+                } else {
+                    dropLeaseLocked(lease)
+                }
+            }
         }
         network = null
         // Android 8/9: forget the network AARE added for this session.
@@ -269,52 +337,19 @@ internal class HeadUnitNetwork(
             runCatching { connectivity.unregisterNetworkCallback(cb) }
             return null
         }
+        // DC-2: a network with no default route is an app-private one whose request was dropped,
+        // lingering until Android tears it down (seconds later): never bind to it, request afresh.
+        if (!existingUsable(hasDefaultRoute(lp))) {
+            runCatching { connectivity.unregisterNetworkCallback(cb) }
+            log.i("wireless: the head unit's network from before is closing; requesting it afresh")
+            return null
+        }
         // Keep the listen callback for the session: it reports when that network goes away.
         log.i("wireless: already on the head unit's network, using it")
         network = n
         callback = cb
-        // DC-1: a network with no default route is the app-private one our own last request made,
-        // still lingering after that session released it; Android tears it down when the linger
-        // ends (about 30 s), and the session with it ("lost the head unit's network", then "read
-        // failed"). The same request claims it again, so it lasts as long as this session.
-        // Android 12+ only (the Reviewer's DC-1 low): on 10 and 11 a second request for the same
-        // specifier may be taken as a new connection (scan, dialog, reconnect), breaking the join.
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !hasDefaultRoute(lp)) hold(c, n)
         return joined(lp)
     }
-
-    /** DC-1: files the session's own request for [c], which Android answers with [existing] (still lingering), keeping it up. */
-    @RequiresApi(Build.VERSION_CODES.Q)
-    @androidx.annotation.VisibleForTesting
-    internal fun hold(c: WifiCredentials, existing: Network) {
-        val request = runCatching {
-            NetworkRequest.Builder()
-                .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
-                .removeCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-                .setNetworkSpecifier(specifier(c))
-                .build()
-        }.getOrElse { log.w("wireless: can't hold the head unit's network: ${it.message}"); return }
-        val cb = object : ConnectivityManager.NetworkCallback() {
-            override fun onAvailable(n: Network) {
-                log.i(if (n == existing) "wireless: holding the head unit's network for this session" else "wireless: the hold got another network ($n, using $existing)")
-            }
-            override fun onLost(n: Network) {
-                if (n == network) { log.w("wireless: lost the head unit's network (held)"); onLost?.invoke() }
-            }
-        }
-        // Filed and dropped under one lock with release(): a release can't run between filing the
-        // request and recording it, so the request never outlives the session (the Reviewer's race).
-        synchronized(holdLock) {
-            if (released) return
-            runCatching { connectivity.requestNetwork(request, cb) }
-                .onSuccess { holdCallback = cb }
-                .onFailure { log.w("wireless: can't hold the head unit's network: ${it.message}") }
-        }
-    }
-
-    /** DC-1: the request that keeps a lingering network for the session; dropped by [release]. */
-    @Volatile private var holdCallback: ConnectivityManager.NetworkCallback? = null
-    private val holdLock = Any()
 
     private fun hasDefaultRoute(lp: LinkProperties) = lp.routes.any { it.isDefaultRoute && it.gateway is Inet4Address && !it.gateway!!.isAnyLocalAddress }
 
@@ -338,7 +373,66 @@ internal class HeadUnitNetwork(
 
     private fun unquote(s: String?) = s?.removeSurrounding("\"")
 
-    private companion object {
+    /** DC-2: one specifier request and the network it delivered, shared by consecutive sessions. */
+    internal class Lease(val key: String, val connectivity: ConnectivityManager, val log: AapLog) {
+        @Volatile var callback: ConnectivityManager.NetworkCallback? = null
+        @Volatile var network: Network? = null
+        @Volatile var lost = false
+        /** The session using it; null while it is only kept for a quick reconnect. */
+        @Volatile var owner: HeadUnitNetwork? = null
+        var expiry: java.util.concurrent.ScheduledFuture<*>? = null
+    }
+
+    internal enum class Reuse { REUSE, DROP, REQUEST }
+
+    internal companion object {
         const val EXISTING_LOOKUP_MS = 700L
+        /** DC-2: how long a session's request outlives it, so a quick reconnect needn't ask again. */
+        const val KEEP_AFTER_SESSION_MS = 120_000L
+
+        private val leaseLock = Any()
+        /** The one request for the head unit's network this app has (at most one). */
+        private var current: Lease? = null
+        private val keeper = java.util.concurrent.Executors.newSingleThreadScheduledExecutor { r ->
+            Thread(r, "aa-wireless-keep").apply { isDaemon = true }
+        }
+
+        /** Tests only: forget any kept request (the pool is per process). */
+        @androidx.annotation.VisibleForTesting
+        internal fun resetForTest() = synchronized(leaseLock) { current?.let(::dropLeaseLocked); current = null }
+
+        private fun dropLease(lease: Lease) = synchronized(leaseLock) { dropLeaseLocked(lease) }
+
+        private fun dropLeaseLocked(lease: Lease) {
+            lease.expiry?.cancel(false)
+            lease.expiry = null
+            lease.callback?.let { runCatching { lease.connectivity.unregisterNetworkCallback(it) } }
+            lease.callback = null
+            if (current === lease) current = null
+        }
+
+        /** The same head unit network: SSID, BSSID, security and passphrase all equal. */
+        private fun leaseKey(c: WifiCredentials) = listOf(c.ssid, c.bssid?.lowercase(), c.security.name, c.password).joinToString("\u0000")
+
+        /**
+         * DC-2, pure: what a new session does with the request kept from the last one. The same
+         * network, not lost, with a network delivered and no other session on it: reuse it. A
+         * different network or a lost one: drop it and ask afresh. In use by another session: leave it.
+         */
+        internal fun reuse(leaseKey: String, lost: Boolean, hasNetwork: Boolean, inUse: Boolean, key: String): Reuse = when {
+            inUse -> Reuse.REQUEST
+            leaseKey == key && !lost && hasNetwork -> Reuse.REUSE
+            else -> Reuse.DROP
+        }
+
+        /** DC-2, pure: keep the request after the session only if it joined and the network wasn't lost. */
+        internal fun keepOnRelease(joined: Boolean, lost: Boolean): Boolean = joined && !lost
+
+        /** DC-2, pure: an already-joined network is usable only with a default route (not a lingering app-private one). */
+        internal fun existingUsable(hasDefaultRoute: Boolean): Boolean = hasDefaultRoute
+
+        /** DC-2, pure: the socket's network is gone (bind or connect failed with ENONET). */
+        internal fun networkGone(e: Throwable): Boolean =
+            generateSequence(e) { it.cause }.any { it.message?.contains("ENONET") == true }
     }
 }
