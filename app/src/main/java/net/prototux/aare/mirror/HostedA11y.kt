@@ -23,10 +23,16 @@ internal object HostedA11y {
     private const val MAX_NODES = 1_500
     private const val MAX_DEPTH = 60
 
+    /**
+     * KF-1 (the Reviewer): which displays may ever be read: only a hosted (virtual) one, never 0,
+     * the phone's own screen, and only from API 30 (the windows of every display).
+     */
+    internal fun readable(displayId: Int, sdk: Int): Boolean = sdk >= Build.VERSION_CODES.R && displayId > 0
+
     /** The places for our focus on [displayId] ([w] x [h] pixels); empty without the service, before API 30, or nothing read. */
     fun places(displayId: Int, w: Int, h: Int): List<HostedNode> {
         val service = MirrorTouchService.instance ?: return emptyList()
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || displayId <= 0) return emptyList() // never display 0, the phone's own screen
+        if (!readable(displayId, Build.VERSION.SDK_INT)) return emptyList()
         val all = ArrayList<HostedNode>()
         runCatching {
             for (root in roots(service, displayId)) collect(root, 0, all)
@@ -37,7 +43,7 @@ internal object HostedA11y {
     /** LR-1: the hosted app's text field with input focus on [displayId], if any. */
     fun inputFocus(displayId: Int): HostedNode? {
         val service = MirrorTouchService.instance ?: return null
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || displayId <= 0) return null
+        if (!readable(displayId, Build.VERSION.SDK_INT)) return null
         return runCatching {
             roots(service, displayId).firstNotNullOfOrNull { it.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) }
                 ?.takeIf { it.isEditable }?.let(::Node)
