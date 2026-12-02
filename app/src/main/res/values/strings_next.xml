@@ -108,7 +108,7 @@
     <string name="next_att_dismiss_label" translatable="false">Dismiss</string>
     <string name="next_att_a11y_label" translatable="false">Accessibility reads more</string>
     <string name="next_att_a11y_help" translatable="false">Phone apps on the car screen, for the knob</string>
-    <string name="next_att_a11y_info" translatable="false">MyPlay\'s accessibility now also reads what a phone app on the car screen shows (its text, buttons and fields), so the car\'s knob can use it. It reads no other app, keeps nothing and sends nothing anywhere. Turn it off in Accessibility settings if you don\'t want this.</string>
+    <string name="next_att_a11y_info" translatable="false">MyPlay\'s accessibility now also reads what a phone app on the car screen shows (its text, buttons, fields) for the car\'s knob. It reads no other app, keeps nothing, sends nothing. Turn it off in Accessibility settings if you don\'t want this; touch on the phone\'s screen in the car then stops too.</string>
     <string name="next_att_a11y_ok_label" translatable="false">Got it</string>
     <string name="next_att_a11y_settings_label" translatable="false">Accessibility settings</string>
     <string name="next_att_cert_expired_label" translatable="false">Certificate expired</string>
