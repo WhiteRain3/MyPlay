@@ -62,3 +62,18 @@ var Settings.myplaySetupDone: Boolean
     set(v) = prefs.edit { putBoolean(KEY_SETUP_DONE, v) }
 
 internal const val KEY_SETUP_DONE = "myplay_setup_done"
+
+/**
+ * KF-1: the one-time note that MyPlay's accessibility now also reads a phone app on the car screen was
+ * seen or dismissed. Android may not show the new description to an owner who had the service on before
+ * updating. Not in backups: it belongs to this install (on a new phone the service is turned on again,
+ * with the description in view).
+ */
+var Settings.myplayA11yReadsSeen: Boolean
+    get() = prefs.getBoolean(KEY_A11Y_READS_SEEN, false)
+    set(v) = prefs.edit { putBoolean(KEY_A11Y_READS_SEEN, v) }
+
+internal const val KEY_A11Y_READS_SEEN = "myplay_a11y_reads_seen"
+
+/** KF-1: the note shows only while MyPlay's accessibility service is on, until seen once. */
+fun a11yReadsNoteDue(serviceOn: Boolean, seen: Boolean): Boolean = serviceOn && !seen

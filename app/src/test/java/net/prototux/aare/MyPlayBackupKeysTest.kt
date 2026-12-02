@@ -65,6 +65,7 @@ class MyPlayBackupKeysTest {
             "myplay_update_asked", // whether this install was asked once about automatic update checks (plan §5): belongs to the install
             "myplay_car_check_running", // a Car check run was going on (plan §4): a moment's state of this phone
             "myplay_setup_done", // first-run Setup was finished or left (plan §10): belongs to this install
+            "myplay_a11y_reads_seen", // KF-1: the one-time accessibility note was seen on this install; a new phone turns the service on again with its description in view
         )
 
         /** "myplay_" strings that are not settings keys. */

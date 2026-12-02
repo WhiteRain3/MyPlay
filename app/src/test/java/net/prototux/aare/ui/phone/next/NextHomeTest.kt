@@ -8,12 +8,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import net.prototux.aare.cert.CertificateUpdates
+import net.prototux.aare.ui.phone.myplayA11yReadsSeen
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -41,6 +43,8 @@ class NextHomeTest {
         override fun dismissUpdate() { taps += "dismissUpdate" }
         override fun dismissCertificate() { taps += "dismissCertificate" }
         override fun screenshot() { taps += "screenshot" }
+        override fun a11yNoteSeen() { taps += "a11yNoteSeen" }
+        override fun openAccessibility() { taps += "openAccessibility" }
     }
 
     private fun show(hero: Hero, attention: Set<Attention> = emptySet(), setupLeft: List<SetupItem> = emptyList(),
@@ -69,6 +73,24 @@ class NextHomeTest {
         }
         rule.onNodeWithText("Car screenshot").performClick()
         assertEquals(listOf("screenshot"), taps)
+    }
+
+    @Test fun theAccessibilityNoteSaysWhatItReadsAndGoesOnceSeen() {
+        // KF-1: the service now reads a phone app on the car screen; the note says so, once.
+        show(Hero.Connected("Sedan", Link.USB, "1080p", "MyPlay's"), setOf(Attention.A11Y_READS))
+        rule.onNodeWithText("Accessibility reads more").assertExists()
+        rule.onNodeWithText("It reads no other app", substring = true).assertExists()
+        rule.onNodeWithText("Accessibility settings").performClick()
+        rule.onNodeWithText("Got it").performClick()
+        rule.onNodeWithContentDescription("Dismiss").performClick()
+        assertEquals(listOf("openAccessibility", "a11yNoteSeen", "a11yNoteSeen"), taps)
+    }
+
+    @Test fun theAccessibilitySeenFlagIsKept() {
+        val s = net.prototux.aare.Settings(ApplicationProvider.getApplicationContext<Context>())
+        assertEquals(false, s.myplayA11yReadsSeen)
+        s.myplayA11yReadsSeen = true
+        assertEquals(true, net.prototux.aare.Settings(ApplicationProvider.getApplicationContext<Context>()).myplayA11yReadsSeen)
     }
 
     @Test fun noCarScreenshotWhenNotLive() {

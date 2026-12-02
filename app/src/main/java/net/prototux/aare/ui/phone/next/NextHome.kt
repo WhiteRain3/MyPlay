@@ -47,6 +47,7 @@ import androidx.compose.material.icons.outlined.Screenshot
 import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.MonitorHeart
 import androidx.compose.material.icons.outlined.SystemUpdate
+import androidx.compose.material.icons.outlined.TouchApp
 import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material.icons.rounded.Bluetooth
 import androidx.compose.material.icons.rounded.Close
@@ -106,6 +107,9 @@ import net.prototux.aare.ui.car.myplay.myplayEngineLanguage
 import net.prototux.aare.ui.car.myplay.myplayEnginePreview
 import net.prototux.aare.ui.permissionBlocked
 import net.prototux.aare.ui.phone.CarPicture
+import net.prototux.aare.ui.phone.KEY_A11Y_READS_SEEN
+import net.prototux.aare.ui.phone.a11yReadsNoteDue
+import net.prototux.aare.ui.phone.myplayA11yReadsSeen
 
 /** What Home needs from the world, so a picture or a test can hand it in instead. */
 data class HomeInputs(
@@ -140,6 +144,10 @@ interface HomeActions {
     fun dismissCertificate()
     /** Saves the car's screen to Pictures/MyPlay; CarScreenshot shows its own toasts. */
     fun screenshot() {}
+    /** KF-1: the accessibility note was read; it doesn't come back. */
+    fun a11yNoteSeen() {}
+    /** Android's Accessibility settings, to turn MyPlay's service off. */
+    fun openAccessibility() {}
 }
 
 /** Home (plan §16 chunk 2): the hero, what needs attention, the small car picture. */
@@ -164,8 +172,14 @@ fun NextHome() {
     val design = designInUse(preview, language)
     val carCheck = rememberCarCheckStatus()
     val canScreenshot by net.prototux.aare.video.CarScreenshot.live.collectAsState()
+    val a11ySeen by rememberSetting(KEY_A11Y_READS_SEEN) { myplayA11yReadsSeen }
+    val a11yOn = remember(resumed) {
+        AndroidSettings.Secure.getString(ctx.contentResolver, AndroidSettings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty()
+            .contains("${ctx.packageName}/")
+    }
     val attention = buildSet {
         expiring?.let { add(if (it.expired) Attention.CERT_EXPIRED else Attention.CERT_EXPIRING) }
+        if (a11yReadsNoteDue(a11yOn, a11ySeen)) add(Attention.A11Y_READS)
         if (setupLeft.isNotEmpty()) add(Attention.FINISH_SETUP)
         if (update != null) add(Attention.UPDATE)
         if (carCheck is CarCheckStatus.InProgress || carCheck == CarCheckStatus.Stopped) add(Attention.CAR_CHECK)
@@ -190,6 +204,8 @@ fun NextHome() {
             override fun dismissCertificate() = CertificateUpdates.dismiss(ctx)
             // take() doesn't block: it posts the capture to the car's display and saves on its own thread.
             override fun screenshot() { net.prototux.aare.video.CarScreenshot.take(ctx) }
+            override fun a11yNoteSeen() { Settings(ctx).myplayA11yReadsSeen = true }
+            override fun openAccessibility() = ctx.startSafely(Intent(AndroidSettings.ACTION_ACCESSIBILITY_SETTINGS))
         }
     }
     NextHomeContent(
@@ -373,6 +389,18 @@ private fun AttentionCard(kind: Attention, inputs: HomeInputs, actions: HomeActi
                     stringResource(R.string.next_att_cert_expiring_label), stringResource(R.string.next_att_cert_help, e.name, dateOf(e)),
                     Icons.Outlined.VerifiedUser, actions::dismissCertificate,
                 ) { nav.open("more/advanced/certificates") }
+            }
+        }
+        Attention.A11Y_READS -> NextCard(highlight = true) {
+            DismissibleRow(
+                stringResource(R.string.next_att_a11y_label), stringResource(R.string.next_att_a11y_help),
+                Icons.Outlined.TouchApp, actions::a11yNoteSeen, onClick = null,
+            )
+            Text(stringResource(R.string.next_att_a11y_info), style = NextType.Help, color = NextColors.Text2,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp))
+            Row(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                NextButton(stringResource(R.string.next_att_a11y_ok_label), actions::a11yNoteSeen, Modifier.weight(1f), small = true)
+                NextButton(stringResource(R.string.next_att_a11y_settings_label), actions::openAccessibility, Modifier.weight(1f), ButtonKind.GHOST, small = true)
             }
         }
         Attention.FINISH_SETUP -> {

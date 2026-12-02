@@ -58,10 +58,17 @@ class NextHomeModelTest {
     @Test fun cardsInTheirOrderAtMostThree() {
         val all = Attention.entries.toSet()
         val c = attentionCards(all)
-        assertEquals(listOf(Attention.CERT_EXPIRED, Attention.FINISH_SETUP, Attention.UPDATE), c.shown)
-        assertEquals(listOf(Attention.CERT_EXPIRING, Attention.CAR_CHECK, Attention.ARCHIVED), c.more)
+        assertEquals(listOf(Attention.CERT_EXPIRED, Attention.A11Y_READS, Attention.FINISH_SETUP), c.shown)
+        assertEquals(listOf(Attention.UPDATE, Attention.CERT_EXPIRING, Attention.CAR_CHECK, Attention.ARCHIVED), c.more)
         assertEquals(Attention.entries, attentionCards(all, expanded = true).shown)
         assertEquals(listOf(Attention.UPDATE, Attention.ARCHIVED), attentionCards(setOf(Attention.ARCHIVED, Attention.UPDATE)).shown)
+    }
+
+    @Test fun theAccessibilityNoteOnlyWhileTheServiceIsOnAndUntilSeen() {
+        // KF-1: an owner who had the service on before updating may not see Android's new description.
+        assertEquals(true, net.prototux.aare.ui.phone.a11yReadsNoteDue(serviceOn = true, seen = false))
+        assertEquals(false, net.prototux.aare.ui.phone.a11yReadsNoteDue(serviceOn = true, seen = true))
+        assertEquals(false, net.prototux.aare.ui.phone.a11yReadsNoteDue(serviceOn = false, seen = false))
     }
 
     @Test fun theDesignInUse() {

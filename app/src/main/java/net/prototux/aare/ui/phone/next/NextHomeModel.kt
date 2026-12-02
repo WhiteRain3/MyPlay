@@ -68,7 +68,7 @@ fun oneLine(error: String, max: Int = 60): String {
 /**
  * Home's attention cards (plan §10), in their order. Trust is the hero itself, not a card.
  */
-enum class Attention { CERT_EXPIRED, FINISH_SETUP, UPDATE, CERT_EXPIRING, CAR_CHECK, ARCHIVED }
+enum class Attention { CERT_EXPIRED, A11Y_READS, FINISH_SETUP, UPDATE, CERT_EXPIRING, CAR_CHECK, ARCHIVED }
 
 /** At most three cards; the rest fold under "N more". */
 data class AttentionCards(val shown: List<Attention>, val more: List<Attention>)
