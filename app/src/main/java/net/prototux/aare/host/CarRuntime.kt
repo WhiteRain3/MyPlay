@@ -351,6 +351,7 @@ class CarRuntime(
      * Preview is parked unless its pretend speed says otherwise (VA-18), so it counts as known.
      */
     private var carDrivingKnown = !primary
+    private var toldNoDrivingStatus = false
 
     // SO-2: the Preview starts parked (after carDrivingKnown, as initialisers run in order).
     init { ui.videoParked = carDrivingKnown && !carDriving }
@@ -389,6 +390,8 @@ class CarRuntime(
         // SO-1: the video picture follows the car alone (unknown is moving; passenger mode doesn't lift it).
         val wasParked = ui.videoParked
         ui.videoParked = carDrivingKnown && !carDriving
+        // SO-3: a head unit that never says whether it's moving keeps every picture hidden; say why, once.
+        if (!carDrivingKnown && !toldNoDrivingStatus) { toldNoDrivingStatus = true; DiagLog.add("video: no driving status from the car yet, so pictures stay hidden until it says it's parked") }
         if (wasParked && !ui.videoParked) startSoundOnly()
         ui.theme = CarThemes.byId(settings.carThemeId).forPhone(context).withAccent(settings.carAccent, context)
             .withCustomColours(CustomColours.decode(settings.myplayLookColours)) // MyPlay (F3)
@@ -884,6 +887,17 @@ class CarRuntime(
         if (shown != null) ui.screen = CarScreen.Dashboard
     }
 
+    /**
+     * SO-3 (the Reviewer): an app with no play or pause of its own can't be paused, so its tile
+     * offers a stop instead: the kept app and its display go, with no media key sent anywhere.
+     */
+    fun stopSoundOnly() {
+        val pkg = ui.soundOnly ?: return
+        DiagLog.add("video: $pkg stopped from its sound-only tile")
+        ui.soundOnly = null
+        hostedApps.dropKeptNow()
+    }
+
     /** SO-1: the sound-only app's picture again (its tile, or a button): only while parked; false (with a notice) otherwise. */
     fun showSoundOnlyPicture(): Boolean {
         val pkg = ui.soundOnly ?: return false
@@ -1144,7 +1158,7 @@ class CarRuntime(
                         // SO-2: an app with no media session of its own: its name, and no play or pause to offer.
                         title = np?.title ?: ui.apps.firstOrNull { it.packageName == soundOnly }?.label,
                         playing = np?.playing == true, parked = ui.videoParked, controls = np != null,
-                        onPlayPause = { media.playPause() }, onShowPicture = { showSoundOnlyPicture() },
+                        onPlayPause = { media.playPause() }, onShowPicture = { showSoundOnlyPicture() }, onStop = { stopSoundOnly() },
                         modifier = androidx.compose.ui.Modifier.align(androidx.compose.ui.Alignment.TopEnd).padding(12.dp),
                     )
                 }

@@ -86,6 +86,17 @@ class HostedAppsTest {
         assertEquals(false, apps.soundOnly)
     }
 
+    /** SO-3: the tile's stop lets the kept sound-only app go at once. */
+    @Test fun dropKeptNowLetsItGo() {
+        val yt = started("yt")
+        apps.soundOnly = true
+        apps.leave(yt)
+        apps.dropKeptNow()
+        assertEquals(1, yt.launcher.released)
+        assertNull(apps.keptPackage)
+        assertEquals(false, apps.soundOnly)
+    }
+
     @Test fun oneAppKeptAtATime() {
         val yt = started("yt")
         apps.leave(yt)

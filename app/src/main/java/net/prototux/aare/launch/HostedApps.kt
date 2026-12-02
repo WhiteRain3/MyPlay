@@ -66,6 +66,14 @@ class HostedApps<L : HostedApps.Launcher>(
     /** The package kept without a screen, if any. */
     val keptPackage: String? get() = kept?.packageName
 
+    /** SO-3: the kept app goes now (the sound-only tile's stop, for an app with no play or pause of its own). */
+    fun dropKeptNow() {
+        soundOnly = false
+        handler.removeCallbacks(dropKept)
+        kept?.launcher?.release()
+        kept = null
+    }
+
     /** The car went away: nothing is kept. */
     fun releaseAll() {
         soundOnly = false

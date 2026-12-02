@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -41,6 +42,8 @@ internal fun SoundOnlyTile(
     onPlayPause: () -> Unit,
     onShowPicture: () -> Unit,
     modifier: Modifier = Modifier,
+    /** SO-3: with no controls, a stop instead (the app goes), so its sound can always be ended while moving. */
+    onStop: () -> Unit = {},
 ) {
     Row(
         modifier.widthIn(max = 300.dp).alpha(0.85f).clip(MaterialTheme.shapes.medium)
@@ -61,6 +64,9 @@ internal fun SoundOnlyTile(
                 style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
             )
         }
+        if (!controls) IconButton(onClick = onStop, modifier = Modifier.padding(end = 4.dp).carFocusHighlight(androidx.compose.foundation.shape.CircleShape).testTag(SOUND_ONLY_STOP_TAG)) {
+            Icon(Icons.Rounded.Stop, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(28.dp))
+        }
         if (controls) IconButton(onClick = onPlayPause, modifier = Modifier.padding(end = 4.dp).carFocusHighlight(androidx.compose.foundation.shape.CircleShape).testTag(SOUND_ONLY_PLAY_TAG)) {
             Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(28.dp))
@@ -70,3 +76,4 @@ internal fun SoundOnlyTile(
 
 internal const val SOUND_ONLY_TILE_TAG = "sound_only_tile"
 internal const val SOUND_ONLY_PLAY_TAG = "sound_only_play"
+internal const val SOUND_ONLY_STOP_TAG = "sound_only_stop"
