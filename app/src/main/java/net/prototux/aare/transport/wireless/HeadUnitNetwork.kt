@@ -130,8 +130,10 @@ internal class HeadUnitNetwork(
         pending?.complete(JoinResult.Failed(WppStatus.WIFI_NETWORK_UNAVAILABLE, "cancelled"))
         callback?.let { runCatching { connectivity.unregisterNetworkCallback(it) } }
         callback = null
-        holdCallback?.let { runCatching { connectivity.unregisterNetworkCallback(it) } }
-        holdCallback = null
+        synchronized(holdLock) {
+            holdCallback?.let { runCatching { connectivity.unregisterNetworkCallback(it) } }
+            holdCallback = null
+        }
         network = null
         // Android 8/9: forget the network AARE added for this session.
         legacyNetworkId?.let { id -> @Suppress("DEPRECATION") runCatching { wifi?.removeNetwork(id) } }
@@ -275,13 +277,16 @@ internal class HeadUnitNetwork(
         // still lingering after that session released it; Android tears it down when the linger
         // ends (about 30 s), and the session with it ("lost the head unit's network", then "read
         // failed"). The same request claims it again, so it lasts as long as this session.
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && !hasDefaultRoute(lp)) hold(c, n)
+        // Android 12+ only (the Reviewer's DC-1 low): on 10 and 11 a second request for the same
+        // specifier may be taken as a new connection (scan, dialog, reconnect), breaking the join.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !hasDefaultRoute(lp)) hold(c, n)
         return joined(lp)
     }
 
     /** DC-1: files the session's own request for [c], which Android answers with [existing] (still lingering), keeping it up. */
     @RequiresApi(Build.VERSION_CODES.Q)
-    private fun hold(c: WifiCredentials, existing: Network) {
+    @androidx.annotation.VisibleForTesting
+    internal fun hold(c: WifiCredentials, existing: Network) {
         val request = runCatching {
             NetworkRequest.Builder()
                 .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
@@ -297,13 +302,19 @@ internal class HeadUnitNetwork(
                 if (n == network) { log.w("wireless: lost the head unit's network (held)"); onLost?.invoke() }
             }
         }
-        holdCallback = cb
-        runCatching { connectivity.requestNetwork(request, cb) }.onFailure { holdCallback = null; log.w("wireless: can't hold the head unit's network: ${it.message}") }
-        if (released) holdCallback?.let { runCatching { connectivity.unregisterNetworkCallback(it) } }
+        // Filed and dropped under one lock with release(): a release can't run between filing the
+        // request and recording it, so the request never outlives the session (the Reviewer's race).
+        synchronized(holdLock) {
+            if (released) return
+            runCatching { connectivity.requestNetwork(request, cb) }
+                .onSuccess { holdCallback = cb }
+                .onFailure { log.w("wireless: can't hold the head unit's network: ${it.message}") }
+        }
     }
 
     /** DC-1: the request that keeps a lingering network for the session; dropped by [release]. */
     @Volatile private var holdCallback: ConnectivityManager.NetworkCallback? = null
+    private val holdLock = Any()
 
     private fun hasDefaultRoute(lp: LinkProperties) = lp.routes.any { it.isDefaultRoute && it.gateway is Inet4Address && !it.gateway!!.isAnyLocalAddress }
 
