@@ -34,6 +34,7 @@ import androidx.savedstate.SavedStateRegistry
 import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+import net.prototux.aare.DiagLog
 import net.prototux.aare.ui.car.CarFocusVisibility
 
 /**
@@ -153,7 +154,7 @@ class ProjectionDisplay(
 
     /**
      * Moves the car screen's focus with the D-pad key [keyCode], a press and a release (main
-     * thread). True when it moved, or when this first key only showed it (left touch mode).
+     * thread). True when it moved, or when this key took the screen out of touch mode.
      */
     fun moveFocus(keyCode: Int): Boolean {
         val t = SystemClock.uptimeMillis()
@@ -162,25 +163,23 @@ class ProjectionDisplay(
         return moved
     }
 
-    /** Main thread. True when the car screen used the key (or leaving touch mode used it up). */
+    /** Main thread. True when the car screen used the key (or the key took it out of touch mode). */
     private fun dispatchKeyNow(event: KeyEvent): Boolean {
         val decor = presentation?.window?.decorView ?: return false
-        // Injected keys skip the view root's input stages, which is where a navigation key
-        // normally takes a window out of touch mode. Left in it, Compose stays in touch input
-        // mode, where clickables can't take focus: a rotary knob or D-pad would have nothing to
-        // move to. Only for navigation keys, so a stray steering-wheel key on a touch screen
-        // doesn't bring up focus highlights; and checked every time, as the window manager may
-        // put the window back in touch mode. Like the platform, the key that leaves touch mode
-        // is used up doing so (the first knob detent shows the focus, it doesn't move it on),
-        // but only if it did leave it: a refused switch must not eat every key.
-        val navigation = event.action == KeyEvent.ACTION_DOWN && isNavigationKey(event.keyCode)
-        if (navigation) CarFocusVisibility.keyInput = true
-        if (navigation && decor.isInTouchMode) {
-            decor.requestFocusFromTouch()
-            if (!decor.isInTouchMode) return true
+        if (event.action == KeyEvent.ACTION_DOWN && isCarNavigationKey(event.keyCode)) CarFocusVisibility.keyInput = true
+        if (!firstKeyLogged && event.action == KeyEvent.ACTION_DOWN) {
+            firstKeyLogged = true
+            DiagLog.add("car keys: first key since connecting: ${KeyEvent.keyCodeToString(event.keyCode)}, touch mode ${decor.isInTouchMode}")
         }
-        return decor.dispatchKeyEvent(event)
+        return dispatchCarKey(object : CarKeyWindow {
+            override val inTouchMode get() = decor.isInTouchMode
+            override fun leaveTouchMode() { decor.requestFocusFromTouch() }
+            override fun dispatch(event: KeyEvent) = decor.dispatchKeyEvent(event)
+        }, event)
     }
+
+    /** FP-1: the first key since this display was made is logged once (it was being lost). */
+    private var firstKeyLogged = false
 
     /**
      * Runs the car screen's enabled Compose BackHandler, if it has one (main thread). False when
@@ -207,14 +206,6 @@ class ProjectionDisplay(
     private companion object {
         /** How long a screenshot waits for its frame (CS-1: the encoder gets nothing meanwhile, so short); the display normally gives one within a frame or two, as the capture forces a redraw. */
         const val CAPTURE_TIMEOUT_MS = 200L
-
-        /** Keys that move or use focus, as in the platform's own check for leaving touch mode. */
-        fun isNavigationKey(code: Int) = when (code) {
-            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
-            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_TAB, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER,
-            KeyEvent.KEYCODE_PAGE_UP, KeyEvent.KEYCODE_PAGE_DOWN, KeyEvent.KEYCODE_MOVE_HOME, KeyEvent.KEYCODE_MOVE_END -> true
-            else -> false
-        }
     }
 
     private class CarPresentation(
