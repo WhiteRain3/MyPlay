@@ -36,6 +36,8 @@ internal fun SoundOnlyTile(
     title: String?,
     playing: Boolean,
     parked: Boolean,
+    /** SO-2: false for an app with no media session of its own: no play or pause to offer. */
+    controls: Boolean = true,
     onPlayPause: () -> Unit,
     onShowPicture: () -> Unit,
     modifier: Modifier = Modifier,
@@ -59,7 +61,7 @@ internal fun SoundOnlyTile(
                 style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
             )
         }
-        IconButton(onClick = onPlayPause, modifier = Modifier.padding(end = 4.dp).carFocusHighlight(androidx.compose.foundation.shape.CircleShape).testTag(SOUND_ONLY_PLAY_TAG)) {
+        if (controls) IconButton(onClick = onPlayPause, modifier = Modifier.padding(end = 4.dp).carFocusHighlight(androidx.compose.foundation.shape.CircleShape).testTag(SOUND_ONLY_PLAY_TAG)) {
             Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(28.dp))
         }

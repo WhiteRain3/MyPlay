@@ -37,7 +37,8 @@ class SoundOnlyTest {
 
     private val context = ApplicationProvider.getApplicationContext<android.content.Context>()
     private val settings = Settings(context)
-    private val runtime by lazy { CarRuntime(context, CoroutineScope(Dispatchers.Unconfined), settings, FakeMedia(), ownsMedia = false, primary = false) }
+    /** A car session's runtime: the car's word decides. */
+    private val runtime by lazy { CarRuntime(context, CoroutineScope(Dispatchers.Unconfined), settings, FakeMedia(), ownsMedia = false, primary = true) }
 
     @Test fun unknownCountsAsMoving() {
         assertFalse("no word from the car yet", runtime.ui.videoParked)
@@ -63,6 +64,14 @@ class SoundOnlyTest {
         runtime.carDriving(false)
         assertTrue(runtime.ui.videoParked)
         assertNull(runtime.ui.apps.firstOrNull { it.packageName == "com.example.video" })
+    }
+
+    /** SO-2: the phone's Preview is parked until its pretend speed says otherwise. */
+    @Test fun thePreviewStartsParked() {
+        val preview = CarRuntime(context, CoroutineScope(Dispatchers.Unconfined), settings, FakeMedia(), ownsMedia = false, primary = false)
+        assertTrue(preview.ui.videoParked)
+        preview.pretendSpeed(30f)
+        assertFalse(preview.ui.videoParked)
     }
 
     /** ST-1: a web link sent to the car that no phone app opens goes to the car's browser, its picture only while parked. */

@@ -38,9 +38,12 @@ class HostedApps<L : HostedApps.Launcher>(
     @Volatile var soundOnly = false
         set(v) { field = v; if (v) handler.removeCallbacks(dropKept) else if (kept != null) { handler.removeCallbacks(dropKept); handler.postDelayed(dropKept, keepMs) } }
 
-    /** The app [packageName] for its screen: the one kept, if it is that app, or a new one. */
-    fun take(packageName: String): Hosted<L> {
-        soundOnly = false
+    /**
+     * The app [packageName] for its screen: the one kept, if it is that app, or a new one. SO-2:
+     * [keepSoundOnly] (its own screen opened while still moving) leaves sound-only on for it.
+     */
+    fun take(packageName: String, keepSoundOnly: Boolean = false): Hosted<L> {
+        if (!(keepSoundOnly && kept?.packageName == packageName)) soundOnly = false
         handler.removeCallbacks(dropKept)
         kept?.let { k ->
             kept = null

@@ -50,11 +50,19 @@ import net.prototux.aare.media.Placeholder
 internal fun StandaloneAppScreen(runtime: CarRuntime, driving: Boolean, packageName: String, modifier: Modifier) {
     val context = LocalContext.current
     // VA-8: the app kept from before, if it is this one (it carries on), else a new one.
-    // SO-1: taking an app ends any sound-only (this one's picture is back, or another app replaced it).
-    val hosted = remember(packageName) { runtime.ui.soundOnly = null; runtime.hostedApps.take(packageName) }
+    // SO-2: the sound-only app's own screen opened while still moving stays sound-only (no 2-minute drop after).
+    val hosted = remember(packageName) { runtime.hostedApps.take(packageName, keepSoundOnly = runtime.ui.soundOnly == packageName && driving) }
     val launcher = hosted.launcher
     var started by remember(packageName) { mutableStateOf(hosted.started) }
     // SO-1 (the owner): driving no longer pauses the app; its picture goes (below), its sound carries on.
+    // SO-2: sound-only ends when another app replaced it, or once this one's picture can show (parked).
+    LaunchedEffect(packageName, driving) {
+        val soundOnly = runtime.ui.soundOnly
+        if (soundOnly != null && (soundOnly != packageName || !driving)) {
+            runtime.ui.soundOnly = null
+            if (soundOnly == packageName) runtime.hostedApps.soundOnly = false
+        }
+    }
 
     DisposableEffect(packageName) {
         // Hardware / head-unit Back goes to the launched app.

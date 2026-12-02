@@ -71,6 +71,21 @@ class HostedAppsTest {
         assertEquals(1, yt.launcher.released)
     }
 
+    /** SO-2: its own screen opened while still moving keeps it sound-only: leaving again starts no 2-minute drop. */
+    @Test fun itsScreenOpenedWhileMovingKeepsSoundOnly() {
+        val yt = started("yt")
+        apps.soundOnly = true
+        apps.leave(yt)
+        assertSame(yt, apps.take("yt", keepSoundOnly = true))
+        assertEquals(true, apps.soundOnly)
+        apps.leave(yt)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(10_000))
+        assertEquals(0, yt.launcher.released)
+        // Another app: sound-only ends.
+        apps.take("box", keepSoundOnly = true)
+        assertEquals(false, apps.soundOnly)
+    }
+
     @Test fun oneAppKeptAtATime() {
         val yt = started("yt")
         apps.leave(yt)

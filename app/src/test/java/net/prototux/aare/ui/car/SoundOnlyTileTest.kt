@@ -36,4 +36,11 @@ class SoundOnlyTileTest {
         rule.setContent { SoundOnlyTile(title = null, playing = false, parked = true, onPlayPause = {}, onShowPicture = {}) }
         rule.onNodeWithText("Show the picture").assertExists()
     }
+
+    /** SO-2: an app with no media session of its own: its name, and no play or pause. */
+    @Test fun noControlsWithoutASession() {
+        rule.setContent { SoundOnlyTile(title = "MovieBox Pro", playing = false, parked = false, controls = false, onPlayPause = {}, onShowPicture = {}) }
+        rule.onNodeWithText("MovieBox Pro").assertExists()
+        rule.onNodeWithTag(SOUND_ONLY_PLAY_TAG).assertDoesNotExist()
+    }
 }
