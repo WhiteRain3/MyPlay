@@ -43,6 +43,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -347,6 +348,9 @@ fun NextPhoneAppsPage() {
         }
     }
     var turning by rememberSaveable { mutableStateOf<String?>(null) }
+    // KF-2: the knob inside a phone app on the car needs MyPlay's accessibility service.
+    var turnedOn by remember { mutableIntStateOf(0) }
+    val a11yOn = remember(resumed, turnedOn) { a11yServiceOn(ctx) }
     LazyColumn(
         Modifier.fillMaxSize().testTag("next-page-apps/phone-apps"),
         state = rememberNextListState(),
@@ -366,6 +370,10 @@ fun NextPhoneAppsPage() {
                     enabled = available || enabled,
                 )
             }
+        }
+        if (enabled && !a11yOn) item {
+            Spacer(Modifier.height(12.dp))
+            NextA11yTurnOnCard(stringResource(R.string.next_apps_knob_a11y_label), stringResource(R.string.next_apps_touch_help), { turnedOn++ })
         }
         if (enabled) {
             item { NextSection(stringResource(R.string.next_apps_allowed_label), extra = { NextTag(allowed.size.toString(), TagKind.MUTE) }) }
@@ -481,9 +489,8 @@ fun NextPhoneScreenPage() {
     val settings = remember { Settings(ctx) }
     val on by rememberSetting("phone_screen") { phoneScreen }
     val resumed = rememberResumeTicks()
-    val touch = remember(resumed) {
-        AndroidSettings.Secure.getString(ctx.contentResolver, AndroidSettings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty().contains(ctx.packageName)
-    }
+    var turnedOn by remember { mutableIntStateOf(0) }
+    val touch = remember(resumed, turnedOn) { a11yServiceOn(ctx) }
     LazyColumn(
         Modifier.fillMaxSize().testTag("next-page-apps/phone-screen"),
         contentPadding = PaddingValues(start = NextSpace.Gutter, end = NextSpace.Gutter, bottom = 24.dp),
@@ -496,13 +503,7 @@ fun NextPhoneScreenPage() {
             }
         }
         if (on && !touch) item {
-            NextCard(highlight = true) {
-                NextRow(stringResource(R.string.next_apps_touch_label), icon = Icons.Outlined.TouchApp,
-                    note = RowNote.Help(stringResource(R.string.next_apps_touch_help)))
-                Box(Modifier.padding(start = 70.dp, bottom = 14.dp)) {
-                    NextButton(stringResource(R.string.next_upd_allow_button_label), { ctx.startSafely(Intent(AndroidSettings.ACTION_ACCESSIBILITY_SETTINGS)) }, small = true)
-                }
-            }
+            NextA11yTurnOnCard(stringResource(R.string.next_apps_touch_label), stringResource(R.string.next_apps_touch_help), { turnedOn++ })
         }
     }
 }

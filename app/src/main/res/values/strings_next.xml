@@ -428,6 +428,11 @@
     <string name="next_apps_left_right_label" translatable="false">Left and right</string>
     <string name="next_apps_touch_label" translatable="false">Allow touch on phone screen</string>
     <string name="next_apps_touch_help" translatable="false">Turn on MyPlay in Accessibility</string>
+    <string name="next_apps_knob_a11y_label" translatable="false">Use the knob in phone apps</string>
+    <string name="next_a11y_root_label" translatable="false">Turn on with root</string>
+    <string name="next_a11y_root_busy_label" translatable="false">Asking root…</string>
+    <string name="next_a11y_root_info" translatable="false">Root skips Android\'s own screen, so: MyPlay reads the text, buttons and fields of the phone app shown on the car, no other app, never the phone\'s own screen. It keeps and sends nothing. Touch on the phone\'s screen in the car uses it too. Turn it off in Accessibility settings.</string>
+    <string name="next_a11y_root_failed_help" translatable="false">Root couldn\'t: %1$s</string>
     <string name="next_apps_browser_parked_help" translatable="false">Pages show only when parked</string>
     <string name="next_apps_start_page_label" translatable="false">Start page</string>
 

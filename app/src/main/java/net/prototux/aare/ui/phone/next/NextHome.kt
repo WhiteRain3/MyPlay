@@ -173,10 +173,7 @@ fun NextHome() {
     val carCheck = rememberCarCheckStatus()
     val canScreenshot by net.prototux.aare.video.CarScreenshot.live.collectAsState()
     val a11ySeen by rememberSetting(KEY_A11Y_READS_SEEN) { myplayA11yReadsSeen }
-    val a11yOn = remember(resumed) {
-        AndroidSettings.Secure.getString(ctx.contentResolver, AndroidSettings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty()
-            .contains("${ctx.packageName}/")
-    }
+    val a11yOn = remember(resumed) { a11yServiceOn(ctx) }
     val attention = buildSet {
         expiring?.let { add(if (it.expired) Attention.CERT_EXPIRED else Attention.CERT_EXPIRING) }
         if (a11yReadsNoteDue(a11yOn, a11ySeen)) add(Attention.A11Y_READS)
