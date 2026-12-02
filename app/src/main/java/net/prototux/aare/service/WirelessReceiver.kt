@@ -25,6 +25,14 @@ import net.prototux.aare.transport.wireless.WirelessAutoStarter
 class WirelessReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (!Settings(context).wireless) return
+        // DC-1: while a session is up, a Bluetooth reconnect of the car (it drops and re-forms the
+        // link on its own) must not set off a service query or a new start: it can only disturb
+        // the live link. The owner's log showed the session ending soon after such an offer.
+        if (ProjectionService.state.value.connected) {
+            if (intent.action == BluetoothDevice.ACTION_UUID || intent.action == BluetoothDevice.ACTION_ACL_CONNECTED)
+                DiagLog.add("wireless: Bluetooth from the car during a session (${intent.action?.substringAfterLast('.')}), left alone")
+            return
+        }
         WirelessAutoStarter.headUnitIn(intent)?.let { start(context, it); return }
         val device = IntentCompat.getParcelableExtra(intent, BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java) ?: return
         if (intent.action == BluetoothDevice.ACTION_ACL_CONNECTED && bonded(device)) refreshServices(context, device)

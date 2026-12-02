@@ -162,6 +162,7 @@ class WirelessConnector(context: Context, private val log: AapLog, private val o
                 transport = t
                 // A dead Wi-Fi link otherwise only shows up as a TCP timeout much later.
                 net.onLost = { t.close() }
+                holdWifiAwake()
                 if (aborted.get()) throw WirelessException("cancelled")
                 log.i("wireless: connected, $name")
                 return t
@@ -186,11 +187,30 @@ class WirelessConnector(context: Context, private val log: AapLog, private val o
          * more than once: every close is idempotent.
          */
         private fun releaseAll() {
+            wifiLock?.let { runCatching { if (it.isHeld) it.release() } }
+            wifiLock = null
             transport?.let { runCatching { it.close() } }
             tcp?.let { runCatching { it.close() } }
             bootstrap?.close()
             rfcomm?.let { runCatching { it.close() } }
             network?.release()
+        }
+
+        /**
+         * DC-1: Wi-Fi power save on the phone can hold packets back long enough for the head unit's
+         * ping to time out. A low-latency lock (high-performance before Android 10) for the session.
+         */
+        @Volatile private var wifiLock: android.net.wifi.WifiManager.WifiLock? = null
+
+        private fun holdWifiAwake() {
+            val wm = context.applicationContext.getSystemService(android.net.wifi.WifiManager::class.java) ?: return
+            @Suppress("DEPRECATION")
+            val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) android.net.wifi.WifiManager.WIFI_MODE_FULL_LOW_LATENCY
+                else android.net.wifi.WifiManager.WIFI_MODE_FULL_HIGH_PERF
+            runCatching {
+                wm.createWifiLock(mode, "MyPlay:projection").apply { setReferenceCounted(false); acquire() }
+            }.onSuccess { wifiLock = it; log.i("wireless: Wi-Fi kept awake for the session") }
+                .onFailure { log.w("wireless: can't keep Wi-Fi awake: ${it.message}") }
         }
 
         private fun openRfcomm(adapter: BluetoothAdapter): BluetoothSocket {
