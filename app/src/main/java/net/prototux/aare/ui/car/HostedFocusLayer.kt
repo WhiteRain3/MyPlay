@@ -95,6 +95,9 @@ internal class HostedKnob(
     /** KF-1 (the Reviewer's low 3): parked now; a ring a click asked for opens only while this holds. */
     @Volatile var parked = true
 
+    /** KF-2: the one log line of what accessibility sees of this app is written (once per app). */
+    var censusLogged = false
+
     /** Reads the app's places every [REFRESH_MS], sooner after a click or scroll, while [started]. */
     suspend fun run() {
         while (true) {

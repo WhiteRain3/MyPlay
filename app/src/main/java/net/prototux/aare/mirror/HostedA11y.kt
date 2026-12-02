@@ -50,6 +50,32 @@ internal object HostedA11y {
         }.getOrNull()
     }
 
+    /**
+     * KF-2: the log line saying whether the service can see [displayId] at all: counts only, never
+     * any text. Read the same way as [places] (visible nodes, same caps), so it says what the knob gets.
+     */
+    fun censusLine(displayId: Int): String {
+        val service = MirrorTouchService.instance ?: return net.prototux.aare.car.HostedCensus.notRead(displayId, "service off")
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return net.prototux.aare.car.HostedCensus.notRead(displayId, "Android older than 11")
+        if (!readable(displayId, Build.VERSION.SDK_INT)) return net.prototux.aare.car.HostedCensus.notRead(displayId, "not a phone app's display")
+        return runCatching { census(service, displayId).line() }
+            .getOrElse { net.prototux.aare.car.HostedCensus.notRead(displayId, "error ${it.javaClass.simpleName}") }
+    }
+
+    @RequiresApi(Build.VERSION_CODES.R)
+    private fun census(service: AccessibilityService, displayId: Int): net.prototux.aare.car.HostedCensus {
+        val all = service.windowsOnAllDisplays
+        val seen = (0 until all.size()).map { all.keyAt(it) }
+        val windows = all.get(displayId).orEmpty()
+        val nodes = ArrayList<HostedNode>()
+        for (w in windows) w.root?.let { collect(it, 0, nodes) }
+        return net.prototux.aare.car.HostedCensus(
+            displayId = displayId, seenDisplays = seen, windows = windows.size, nodes = nodes.size,
+            focusables = nodes.count { it.focusable }, clickables = nodes.count { it.clickable },
+            editables = nodes.count { it.editable }, capped = nodes.size >= MAX_NODES,
+        )
+    }
+
     @RequiresApi(Build.VERSION_CODES.R)
     private fun roots(service: AccessibilityService, displayId: Int): List<AccessibilityNodeInfo> =
         service.windowsOnAllDisplays.get(displayId).orEmpty().mapNotNull { it.root }

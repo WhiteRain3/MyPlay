@@ -1,5 +1,6 @@
 package net.prototux.aare.ui.car
 
+import kotlinx.coroutines.launch
 import android.graphics.SurfaceTexture
 import android.view.KeyEvent
 import net.prototux.aare.car.KnobRoute
@@ -156,7 +157,19 @@ internal fun StandaloneAppScreen(runtime: CarRuntime, driving: Boolean, packageN
     LaunchedEffect(knob, started, driving) {
         knob.parked = !driving // KF-1 low 3: a click's late ring never opens once driving
         if (driving) { knob.close(); return@LaunchedEffect }
-        if (started) knob.run()
+        if (!started) return@LaunchedEffect
+        // KF-2: once per app, a moment after it's up, log whether accessibility sees it (counts only).
+        if (!knob.censusLogged) {
+            knob.censusLogged = true
+            knobScope.launch {
+                kotlinx.coroutines.delay(CENSUS_AFTER_MS)
+                val line = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                    net.prototux.aare.mirror.HostedA11y.censusLine(hosted.displayId)
+                }
+                net.prototux.aare.DiagLog.add(line)
+            }
+        }
+        knob.run()
     }
     var a11yHint by remember(packageName) { mutableStateOf(false) }
     LaunchedEffect(packageName, started, driving) {
@@ -286,6 +299,8 @@ internal object VideoLinkGate {
 
 /** VA-17: how often, and how many times, the car asks how the start went. */
 private const val STATUS_POLL_MS = 500L
+/** KF-2: how long after the app is up to log what accessibility sees of it (its first page drawn). */
+private const val CENSUS_AFTER_MS = 2_000L
 private const val STATUS_POLLS = 8
 
 /** VA-17: the car's words for a start that went wrong ([net.prototux.aare.launch.LaunchStatus]). */
