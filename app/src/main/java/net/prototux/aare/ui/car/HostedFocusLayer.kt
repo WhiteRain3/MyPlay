@@ -92,6 +92,9 @@ internal class HostedKnob(
         private set
     private var refreshAsked by mutableIntStateOf(0)
 
+    /** KF-1 (the Reviewer's low 3): parked now; a ring a click asked for opens only while this holds. */
+    @Volatile var parked = true
+
     /** Reads the app's places every [REFRESH_MS], sooner after a click or scroll, while [started]. */
     suspend fun run() {
         while (true) {
@@ -131,7 +134,7 @@ internal class HostedKnob(
                 delay(AFTER_CLICK_MS)
                 // LR-1: the click opened a text field (YouTube's search icon): the ring opens on it, as the phone's keyboard would.
                 val after = withContext(Dispatchers.Default) { runCatching { inputFocus() }.getOrNull() }
-                if (after != null && after.bounds != before?.bounds) {
+                if (parked && after != null && after.bounds != before?.bounds) {
                     val o = walker.afterClick(after)
                     if (o is Outcome.Text) open(o.node)
                 }

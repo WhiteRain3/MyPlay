@@ -154,6 +154,7 @@ internal fun StandaloneAppScreen(runtime: CarRuntime, driving: Boolean, packageN
     }
     // Only while the picture shows (parked): moving, nothing is read and the letter ring closes.
     LaunchedEffect(knob, started, driving) {
+        knob.parked = !driving // KF-1 low 3: a click's late ring never opens once driving
         if (driving) { knob.close(); return@LaunchedEffect }
         if (started) knob.run()
     }

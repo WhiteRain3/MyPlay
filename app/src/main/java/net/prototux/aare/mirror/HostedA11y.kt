@@ -26,7 +26,7 @@ internal object HostedA11y {
     /** The places for our focus on [displayId] ([w] x [h] pixels); empty without the service, before API 30, or nothing read. */
     fun places(displayId: Int, w: Int, h: Int): List<HostedNode> {
         val service = MirrorTouchService.instance ?: return emptyList()
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || displayId < 0) return emptyList()
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || displayId <= 0) return emptyList() // never display 0, the phone's own screen
         val all = ArrayList<HostedNode>()
         runCatching {
             for (root in roots(service, displayId)) collect(root, 0, all)
@@ -37,7 +37,7 @@ internal object HostedA11y {
     /** LR-1: the hosted app's text field with input focus on [displayId], if any. */
     fun inputFocus(displayId: Int): HostedNode? {
         val service = MirrorTouchService.instance ?: return null
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || displayId < 0) return null
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || displayId <= 0) return null
         return runCatching {
             roots(service, displayId).firstNotNullOfOrNull { it.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) }
                 ?.takeIf { it.isEditable }?.let(::Node)
