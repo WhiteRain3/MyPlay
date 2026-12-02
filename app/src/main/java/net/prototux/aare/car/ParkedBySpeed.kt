@@ -17,7 +17,8 @@ class ParkedBySpeed(private val holdMs: Long = HOLD_MS) {
     fun sample(kmh: Float?, now: Long) {
         if (kmh == null) return
         heard = true
-        if (kmh < STILL_KMH) { if (zeroSince == null) zeroSince = now } else zeroSince = null
+        // The magnitude: some head units send a negative speed in reverse, which is moving too.
+        if (kotlin.math.abs(kmh) < STILL_KMH) { if (zeroSince == null) zeroSince = now } else zeroSince = null
     }
 
     /** True parked, false moving, null not known (no speed from the car yet). */

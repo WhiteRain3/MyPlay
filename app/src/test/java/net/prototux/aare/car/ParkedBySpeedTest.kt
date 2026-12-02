@@ -40,4 +40,13 @@ class ParkedBySpeedTest {
         p.sample(0.8f, 1_000)
         assertEquals(true, p.parked(3_000))
     }
+
+    /** The Reviewer: a negative speed (reverse, on some head units) is moving, however long it lasts. */
+    @Test fun reversingIsMoving() {
+        val p = ParkedBySpeed()
+        p.sample(-3f, 0)
+        assertEquals(false, p.parked(10_000))
+        p.sample(-0.5f, 10_000)
+        assertEquals(true, p.parked(13_000))
+    }
 }

@@ -523,6 +523,7 @@ class CarRuntime(
     fun stop() {
         running.remove(this)
         hostedApps.releaseAll() // VA-8
+        main.removeCallbacks(recheckParked) // SO-3
         ui.soundOnly = null // SO-1
         ui.pretendSpeed?.stop() // MyPlay (Preview)
         runCatching { context.unregisterReceiver(packageReceiver) }
