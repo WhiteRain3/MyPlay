@@ -182,6 +182,8 @@ internal fun StandaloneAppScreen(runtime: CarRuntime, driving: Boolean, packageN
                 net.prototux.aare.car.MirroredKeys.turnFor(runtime.settings.myplayMirrorTurns, packageName),
                 send = { action, code -> launcher.key(android.os.SystemClock.uptimeMillis(), action, code) },
                 takeRing = started,
+                // HA-1: the knob hint once a session, not each time an app opens.
+                hintOnce = { if (runtime.ui.mirrorHintShown) false else { runtime.ui.mirrorHintShown = true; true } },
             )
             // A quiet reminder that this isn't an Android Auto app; VA-7: only for a few seconds, as it covers the video's top.
             var banner by remember(packageName) { mutableStateOf(true) }

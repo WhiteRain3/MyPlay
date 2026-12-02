@@ -157,6 +157,9 @@ class CarUiState {
      */
     var pushSelects by mutableStateOf(false)
 
+    /** HA-1: the "knob now works the app" hint was shown this session (it shows once a session). */
+    var mirrorHintShown = false
+
     /** TH-1: the owner chose a theme, an accent or own colours, so ORBIT takes [theme]'s colours. */
     var orbitThemed by mutableStateOf(false)
 

@@ -41,7 +41,11 @@ import net.prototux.aare.car.MirroredKeys
  * saying the knob now works the app and how to leave (holding Back, or Back three times quickly).
  */
 @Composable
-internal fun MirroredKeyStop(turn: MirroredKeys.TurnMode, send: (action: Int, keyCode: Int) -> Unit, modifier: Modifier = Modifier, takeRing: Boolean = false) {
+internal fun MirroredKeyStop(
+    turn: MirroredKeys.TurnMode, send: (action: Int, keyCode: Int) -> Unit, modifier: Modifier = Modifier, takeRing: Boolean = false,
+    /** HA-1: true when the hint may show now (and marks it shown); the caller keeps it to once a session. */
+    hintOnce: () -> Boolean = { true },
+) {
     // VA-3: an app that runs on the car screen gets the knob and the pad from the start, not after a first turn onto it.
     val ring = remember { androidx.compose.ui.focus.FocusRequester() }
     if (takeRing) LaunchedEffect(Unit) { runCatching { ring.requestFocus() } }
@@ -52,6 +56,7 @@ internal fun MirroredKeyStop(turn: MirroredKeys.TurnMode, send: (action: Int, ke
     LaunchedEffect(focused) {
         if (focused && !hintShown) {
             hintShown = true
+            if (!hintOnce()) return@LaunchedEffect
             hint = true
             delay(HINT_MS)
             hint = false
@@ -73,13 +78,17 @@ internal fun MirroredKeyStop(turn: MirroredKeys.TurnMode, send: (action: Int, ke
             .focusRequester(ring)
             .focusable(),
     ) {
-        if (hint) {
+        // HA-1: it covers the video, so it fades out after a moment.
+        androidx.compose.animation.AnimatedVisibility(
+            hint, modifier = Modifier.align(Alignment.BottomCenter),
+            enter = androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(HINT_FADE_MS)),
+        ) {
             Text(
                 stringResource(R.string.myplay_mirror_knob_hint), style = MaterialTheme.typography.titleSmall,
                 // VA-21: its own colour for its own background, never the surrounding content colour
                 // (onBackground: light at night, which was white on the pale pill).
                 color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp).clip(MaterialTheme.shapes.medium)
+                modifier = Modifier.padding(16.dp).clip(MaterialTheme.shapes.medium)
                     .background(MaterialTheme.colorScheme.surfaceContainerHighest).padding(horizontal = 16.dp, vertical = 8.dp)
                     .testTag(MIRROR_HINT_TAG),
             )
@@ -88,4 +97,6 @@ internal fun MirroredKeyStop(turn: MirroredKeys.TurnMode, send: (action: Int, ke
 }
 
 internal const val MIRROR_HINT_TAG = "mirror_knob_hint"
-private const val HINT_MS = 4_000L
+/** HA-1 (the owner: it covered the video): shown for this long, then [HINT_FADE_MS] fading out. */
+internal const val HINT_MS = 1_500L
+internal const val HINT_FADE_MS = 400

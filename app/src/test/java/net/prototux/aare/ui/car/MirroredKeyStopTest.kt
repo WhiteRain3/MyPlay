@@ -75,6 +75,32 @@ class MirroredKeyStopTest {
         rule.onNodeWithTag(MIRROR_HINT_TAG).assertExists()
     }
 
+    /** HA-1: the hint goes after 1.5 s (and its fade), not 4 s, as it covers the video. */
+    @Test fun theHintGoesAfterAMoment() {
+        rule.setContent { MirroredKeyStop(MirroredKeys.TurnMode.UP_DOWN, send = { _, _ -> }) }
+        rule.onNode(isFocusable()).requestFocus()
+        rule.onNodeWithTag(MIRROR_HINT_TAG).assertExists()
+        rule.mainClock.autoAdvance = false
+        rule.mainClock.advanceTimeBy(HINT_MS + HINT_FADE_MS + 500L)
+        rule.onAllNodes(hasTestTag(MIRROR_HINT_TAG)).assertCountEquals(0)
+    }
+
+    /** HA-1: once a session: when the caller says it was already shown, it doesn't show. */
+    @Test fun theHintOnceASession() {
+        var shown = false
+        val once = { if (shown) false else { shown = true; true } }
+        val app = androidx.compose.runtime.mutableIntStateOf(1)
+        rule.setContent {
+            androidx.compose.runtime.key(app.intValue) { MirroredKeyStop(MirroredKeys.TurnMode.UP_DOWN, send = { _, _ -> }, takeRing = true, hintOnce = once) }
+        }
+        rule.waitForIdle()
+        rule.onNodeWithTag(MIRROR_HINT_TAG).assertExists()
+        // Another app opened in the same session: a fresh stop, but no hint.
+        rule.runOnIdle { app.intValue = 2 }
+        rule.waitForIdle()
+        rule.onAllNodes(hasTestTag(MIRROR_HINT_TAG)).assertCountEquals(0)
+    }
+
     /** VA-3: an app running on the car screen has the knob from the start, no turn onto it first. */
     @Test fun aRunningAppTakesTheRing() {
         rule.setContent {
