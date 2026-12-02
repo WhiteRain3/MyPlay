@@ -351,7 +351,38 @@ class CarRuntime(
      * Preview is parked unless its pretend speed says otherwise (VA-18), so it counts as known.
      */
     private var carDrivingKnown = !primary
-    private var toldNoDrivingStatus = false
+
+    /** SO-3: parked from the car's own speed, for a head unit that sends no driving status. */
+    private val parkedBySpeed = net.prototux.aare.car.ParkedBySpeed()
+    private var parkedSource: String? = null
+    private val recheckParked = Runnable { updateVideoParked() }
+
+    /** SO-3: the car's own speed (km/h; null when it sent none), from its sensors, never the phone's GPS. */
+    fun carSpeedKmh(kmh: Float?) {
+        parkedBySpeed.sample(kmh, android.os.SystemClock.elapsedRealtime())
+        updateVideoParked()
+        // A standing 0 the car may not resend: look again once it has been held long enough.
+        main.removeCallbacks(recheckParked)
+        main.postDelayed(recheckParked, net.prototux.aare.car.ParkedBySpeed.HOLD_MS + 50)
+    }
+
+    /**
+     * SO-1/SO-3: the video picture follows the car alone, never passenger mode: its driving status
+     * when it sends one, else its own speed (0 held 3 s), else unknown, which counts as moving.
+     * Which of these decides is logged when it changes.
+     */
+    private fun updateVideoParked() {
+        val bySpeed = if (carDrivingKnown) null else parkedBySpeed.parked(android.os.SystemClock.elapsedRealtime())
+        val (parked, source) = when {
+            carDrivingKnown -> !carDriving to (if (primary) "the car's driving status" else "the Preview")
+            bySpeed != null -> bySpeed to "the car's speed (no driving status from it)"
+            else -> false to "nothing yet (no driving status or speed from the car: pictures stay hidden)"
+        }
+        if (source != parkedSource) { parkedSource = source; DiagLog.add("video: parked or moving from $source") }
+        val wasParked = ui.videoParked
+        ui.videoParked = parked
+        if (wasParked && !parked) startSoundOnly()
+    }
 
     // SO-2: the Preview starts parked (after carDrivingKnown, as initialisers run in order).
     init { ui.videoParked = carDrivingKnown && !carDriving }
@@ -387,12 +418,7 @@ class CarRuntime(
         // Passenger mode lifts the driving restrictions (keyboard, list lengths, phone screen).
         val wasDriving = ui.drivingRestricted
         ui.drivingRestricted = carDriving && !settings.ignoreDriving
-        // SO-1: the video picture follows the car alone (unknown is moving; passenger mode doesn't lift it).
-        val wasParked = ui.videoParked
-        ui.videoParked = carDrivingKnown && !carDriving
-        // SO-3: a head unit that never says whether it's moving keeps every picture hidden; say why, once.
-        if (!carDrivingKnown && !toldNoDrivingStatus) { toldNoDrivingStatus = true; DiagLog.add("video: no driving status from the car yet, so pictures stay hidden until it says it's parked") }
-        if (wasParked && !ui.videoParked) startSoundOnly()
+        updateVideoParked()
         ui.theme = CarThemes.byId(settings.carThemeId).forPhone(context).withAccent(settings.carAccent, context)
             .withCustomColours(CustomColours.decode(settings.myplayLookColours)) // MyPlay (F3)
         // TH-1: ORBIT keeps its own colours until the owner chooses a theme, an accent or own colours.
@@ -888,12 +914,15 @@ class CarRuntime(
     }
 
     /**
-     * SO-3 (the Reviewer): an app with no play or pause of its own can't be paused, so its tile
-     * offers a stop instead: the kept app and its display go, with no media key sent anywhere.
+     * SO-3: every sound-only tile has a stop, so the sound can always be ended while moving: the
+     * app's own session is paused when it has one, and the kept app and its display go. No media
+     * key is sent anywhere (it would reach whichever app has the sound, maybe the music app).
      */
     fun stopSoundOnly() {
         val pkg = ui.soundOnly ?: return
         DiagLog.add("video: $pkg stopped from its sound-only tile")
+        // Its own session (only that app's): paused first, so the sound stops even if Android keeps the app.
+        media.playback.value?.takeIf { it.packageName == pkg && it.playing }?.let { media.pause() }
         ui.soundOnly = null
         hostedApps.dropKeptNow()
     }

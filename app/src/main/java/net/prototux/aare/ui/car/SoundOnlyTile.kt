@@ -42,7 +42,7 @@ internal fun SoundOnlyTile(
     onPlayPause: () -> Unit,
     onShowPicture: () -> Unit,
     modifier: Modifier = Modifier,
-    /** SO-3: with no controls, a stop instead (the app goes), so its sound can always be ended while moving. */
+    /** SO-3: always a stop (the app goes), so its sound can always be ended while moving. */
     onStop: () -> Unit = {},
 ) {
     Row(
@@ -64,7 +64,7 @@ internal fun SoundOnlyTile(
                 style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
             )
         }
-        if (!controls) IconButton(onClick = onStop, modifier = Modifier.padding(end = 4.dp).carFocusHighlight(androidx.compose.foundation.shape.CircleShape).testTag(SOUND_ONLY_STOP_TAG)) {
+        IconButton(onClick = onStop, modifier = Modifier.padding(end = 4.dp).carFocusHighlight(androidx.compose.foundation.shape.CircleShape).testTag(SOUND_ONLY_STOP_TAG)) {
             Icon(Icons.Rounded.Stop, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(28.dp))
         }
         if (controls) IconButton(onClick = onPlayPause, modifier = Modifier.padding(end = 4.dp).carFocusHighlight(androidx.compose.foundation.shape.CircleShape).testTag(SOUND_ONLY_PLAY_TAG)) {

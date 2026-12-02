@@ -717,6 +717,8 @@ class CarSession(
     private val sensorListener = object : SensorChannel.Listener {
         override fun onSensors(batch: SensorBatch) {
             CarData.update(batch) // every sensor, for car apps and the assistant
+            // SO-3: the car's own speed, for "parked" when it sends no driving status.
+            batch.speedDataList.lastOrNull()?.let { v -> main.post { runtime.carSpeedKmh(v.speedE3 / 1e3f * 3.6f) } }
             var carSensors = false
             batch.locationDataList.lastOrNull()?.let { l ->
                 runtime.carLocation = Location("car").apply {

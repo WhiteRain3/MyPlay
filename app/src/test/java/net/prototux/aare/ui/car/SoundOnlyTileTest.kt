@@ -28,6 +28,8 @@ class SoundOnlyTileTest {
         rule.onNodeWithText("Sound only while driving").assertExists()
         rule.onNodeWithTag(SOUND_ONLY_PLAY_TAG).performClick()
         rule.onNodeWithText("Rick and Morty clip").performClick()
+        // SO-3: a stop on every tile.
+        rule.onNodeWithTag(SOUND_ONLY_STOP_TAG).assertExists()
         assertEquals(1, plays)
         assertEquals(1, pictures)
     }

@@ -66,6 +66,23 @@ class SoundOnlyTest {
         assertNull(runtime.ui.apps.firstOrNull { it.packageName == "com.example.video" })
     }
 
+    /** SO-3: with no driving status from the car, its own speed decides: 0 held 3 s is parked. */
+    @Test fun withNoDrivingStatusTheCarsSpeedDecides() {
+        runtime.carSpeedKmh(0f)
+        assertFalse("not yet 3 s", runtime.ui.videoParked)
+        org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(3_100))
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(3_100))
+        assertTrue(runtime.ui.videoParked)
+        runtime.carSpeedKmh(12f)
+        assertFalse(runtime.ui.videoParked)
+        // The car's driving status, once it sends one, wins over the speed.
+        runtime.carSpeedKmh(0f)
+        runtime.carDriving(true)
+        org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(3_100))
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(3_100))
+        assertFalse(runtime.ui.videoParked)
+    }
+
     /** SO-2: the phone's Preview is parked until its pretend speed says otherwise. */
     @Test fun thePreviewStartsParked() {
         val preview = CarRuntime(context, CoroutineScope(Dispatchers.Unconfined), settings, FakeMedia(), ownsMedia = false, primary = false)
