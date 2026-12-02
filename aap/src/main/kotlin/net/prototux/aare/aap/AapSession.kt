@@ -176,6 +176,7 @@ class AapSession(
      * Generous because some Wi-Fi head units go off channel for 20 s while scanning.
      */
     @Volatile private var deadAfterMs = 20_000L
+    @Volatile private var answeredPings = false
     @Volatile private var pingEvidence = false
 
     /** Round trip of the last ping, for diagnostics. */
@@ -354,6 +355,16 @@ class AapSession(
                 pingEvidence = true
                 val req = PingRequest.parseFrom(msg.bodyBytes())
                 sendControl(ControlMsg.PING_RESPONSE, PingResponse.newBuilder().setTimestamp(req.timestamp).build())
+                // DC-2: the log shows only what we receive; say once that the car's pings are answered.
+                if (!answeredPings) { answeredPings = true; log.i("answering the head unit's pings") }
+            }
+            ControlMsg.CAR_CONNECTED_DEVICES_RESPONSE -> {
+                // DC-2: the car's list of its connected devices, sent on its own after connecting
+                // (id 0x15); informational, it takes no answer.
+                val n = runCatching {
+                    aap_protobuf.service.control.message.CarConnectedDevicesOuterClass.CarConnectedDevices.parseFrom(msg.bodyBytes())
+                }.getOrNull()
+                log.i("car's connected devices: ${n?.connectedDevicesCount ?: "?"} (unsolicited ${n?.unsolicited}); needs no answer")
             }
             ControlMsg.PING_RESPONSE -> {
                 pingEvidence = true
