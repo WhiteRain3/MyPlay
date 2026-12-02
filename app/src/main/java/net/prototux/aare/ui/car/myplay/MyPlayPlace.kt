@@ -137,3 +137,14 @@ class MyPlayScreenModel(
         return true
     }
 }
+
+/**
+ * FP-2: where a push of the knob selects at once, with no double or triple wait: the dial and the
+ * list worlds. Home, Navigate (the maps app) and Music keep the knob's double and triple pushes
+ * (the next and previous song), so a single push there waits the double-press time for them.
+ */
+fun pushSelectsAt(p: Place): Boolean = when (p) {
+    Place.Home -> false
+    is Place.Chooser -> true
+    is Place.InWorld -> p.world != World.NAVIGATE && p.world != World.MUSIC
+}

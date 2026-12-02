@@ -243,6 +243,12 @@ private fun EngineShellThemed(
         state.knobBusy = knobBusy
         onDispose { state.knobBusy = false }
     }
+    // FP-2: in a list a push selects at once; home, Navigate and Music keep the double and triple.
+    val pushSelects = pushSelectsAt(model.place)
+    DisposableEffect(pushSelects) {
+        state.pushSelects = pushSelects
+        onDispose { state.pushSelects = false }
+    }
     // O6: the home pad opens things directly while the knob's ring is hidden; a turn shows the ring.
     val padMap = state.homePad
     val padHome = hand == null && HomePad.active(padMap)

@@ -208,11 +208,15 @@ class CarInputs(
     /**
      * MyPlay (G-4, the Reviewer): while a call rings or is on, or a notice with buttons, a map alert
      * or the music panel holds the knob, a push must act at once: no double or triple, no wait.
+     * FP-2: so too in a MyPlay list ([net.prototux.aare.ui.car.CarUiState.pushSelects]).
      */
     private fun plainPushes(): Boolean {
         val ui = runtime.ui
-        return ui.call != null || ui.notices.any { it.actions.isNotEmpty() } || ui.knobBusy
+        return ui.call != null || ui.notices.any { it.actions.isNotEmpty() } || ui.knobBusy || ui.pushSelects
     }
+
+    /** FP-2: when each button-table key was last released, to log how long its gesture took to come. */
+    private val lastUpMs = HashMap<Int, Long>()
 
     private fun gestureTurn(steps: Int) = gestures.onTurn(steps, buttonTable::turnCapable)
 
@@ -225,7 +229,9 @@ class CarInputs(
             is GestureEngine.Gesture.HoldTurn -> ButtonTable.Gesture.HOLD_TURN
         }
         val action = buttonTable.resolve(g.code, gesture) ?: return
-        DiagLog.add("button ${KeyEvent.keyCodeToString(g.code)} ${gesture.id}: ${action.id}")
+        // FP-2: how long after the key's release the gesture came (the double-press wait, measured).
+        val afterUp = lastUpMs[g.code]?.let { SystemClock.uptimeMillis() - it }?.takeIf { it in 0..10_000 }
+        DiagLog.add("button ${KeyEvent.keyCodeToString(g.code)} ${gesture.id}: ${action.id}" + (afterUp?.let { " (${it} ms after the release)" } ?: ""))
         // MyPlay (R6): a short line on the car screen for what happens away from the ring.
         if (settings.myplayGestureLine && net.prototux.aare.ui.car.GestureLines.shows(action)) {
             val np = runtime.ui.nowPlaying
@@ -332,6 +338,7 @@ class CarInputs(
         // MyPlay (R3): the button table's keys (Back among them: held, home; twice on a page that
         // does not change, see BackEscape) go through the gesture engine.
         if (code in buttonCodes) {
+            if (!down) lastUpMs[code] = SystemClock.uptimeMillis()
             gestures.onKey(code, down, key.longPress)
             return
         }

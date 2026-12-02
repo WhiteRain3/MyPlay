@@ -62,10 +62,8 @@ class CarInputsTest {
     private val main = Handler(Looper.getMainLooper())
 
     /** Built after a test's settings: CarInputs reads them when made, as a session does. */
-    private val inputs by lazy {
-        val runtime = CarRuntime(context, CoroutineScope(Dispatchers.Unconfined), settings, media, ownsMedia = false, primary = false)
-        CarInputs(context, settings, runtime, media, main, host)
-    }
+    private val runtime by lazy { CarRuntime(context, CoroutineScope(Dispatchers.Unconfined), settings, media, ownsMedia = false, primary = false) }
+    private val inputs by lazy { CarInputs(context, settings, runtime, media, main, host) }
 
     private fun tap(code: Int) { inputs.key(code, true); inputs.key(code, false) }
     private fun idle(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
@@ -117,6 +115,28 @@ class CarInputsTest {
         assertTrue("waits for a second push", host.events.isEmpty())
         settle()
         assertEquals(listOf(KeyEvent.KEYCODE_DPAD_CENTER to KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER to KeyEvent.ACTION_UP), codes())
+    }
+
+    /** FP-2: the single push's wait is the double-press time and no longer (250 ms by default). */
+    @Test fun aSinglePushWaitsExactlyTheDoublePressTime() {
+        val wait = settings.gestureTimings.doubleMs
+        assertEquals(250L, wait)
+        tap(KeyEvent.KEYCODE_DPAD_CENTER)
+        idle(wait - 1)
+        assertTrue("still waiting at ${wait - 1} ms", host.events.isEmpty())
+        idle(1)
+        assertEquals(2, host.events.size)
+    }
+
+    /** FP-2: in a MyPlay list a push selects at once; two quick pushes are two selects, not the next song. */
+    @Test fun inAListAPushSelectsAtOnce() {
+        runtime.ui.pushSelects = true
+        tap(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(listOf(KeyEvent.KEYCODE_DPAD_CENTER to KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER to KeyEvent.ACTION_UP), codes())
+        tap(KeyEvent.KEYCODE_DPAD_CENTER)
+        settle()
+        assertEquals(4, host.events.size)
+        assertEquals(0, media.nexts)
     }
 
     @Test fun twoKnobPushesAreTheNextSong() {

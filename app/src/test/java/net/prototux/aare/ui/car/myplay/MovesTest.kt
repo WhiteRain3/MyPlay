@@ -38,4 +38,13 @@ class MovesTest {
         m.push()
         assertEquals(Place.Chooser(World.MUSIC), m.place)
     }
+
+    /** FP-2: a push selects at once on the dial and in the list worlds; home, Navigate and Music keep the double and triple. */
+    @Test fun wherePushesSelectAtOnce() {
+        assertFalse(pushSelectsAt(Place.Home))
+        assertTrue(pushSelectsAt(Place.Chooser(World.MUSIC)))
+        assertFalse(pushSelectsAt(Place.InWorld(World.NAVIGATE)))
+        assertFalse(pushSelectsAt(Place.InWorld(World.MUSIC)))
+        for (w in listOf(World.CALLS, World.APPS, World.CAR, World.SETTINGS)) assertTrue(w.id, pushSelectsAt(Place.InWorld(w)))
+    }
 }

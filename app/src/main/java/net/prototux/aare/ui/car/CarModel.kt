@@ -150,6 +150,13 @@ class CarUiState {
      */
     var knobBusy by mutableStateOf(false)
 
+    /**
+     * FP-2: a MyPlay list is open (the dial, Calls, Apps, Car, Settings), where a push selects:
+     * it acts at once, with no double or triple wait. Home, Navigate and Music keep the knob's
+     * double and triple pushes (next and previous song), so a single push there waits for them.
+     */
+    var pushSelects by mutableStateOf(false)
+
     /** TH-1: the owner chose a theme, an accent or own colours, so ORBIT takes [theme]'s colours. */
     var orbitThemed by mutableStateOf(false)
 
