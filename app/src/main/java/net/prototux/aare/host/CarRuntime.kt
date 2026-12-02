@@ -1074,6 +1074,9 @@ class CarRuntime(
     /** Set by a screen with its own back stack (a conversation in a messaging app): true if it handled back. */
     var screenBack: (() -> Boolean)? = null
 
+    /** KF-1: set by a phone app's screen on the car: our focus jumps to the app's search; true if it found one. */
+    var hostedSearch: (() -> Boolean)? = null
+
     private val backEscape = BackEscape()
 
     /** MyPlay (O3): Back three times quickly leaves any full-screen app, whatever the app does with Back. */

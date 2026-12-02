@@ -181,6 +181,7 @@ class CarInputs(
         ButtonAction.CALL_BACK -> R.string.phone_action_call_back
         ButtonAction.CAR_SCREENSHOT -> R.string.myplay_screenshot_action
         ButtonAction.VIDEO_PICTURE -> R.string.myplay_video_picture_action
+        ButtonAction.APP_SEARCH -> R.string.myplay_app_search_action
         ButtonAction.NOTHING -> R.string.phone_action_nothing
     }
 
@@ -273,6 +274,7 @@ class CarInputs(
             ButtonAction.CALL_BACK -> runtime.callBackLastMissed()
             ButtonAction.CAR_SCREENSHOT -> net.prototux.aare.video.CarScreenshot.take(context)
             ButtonAction.VIDEO_PICTURE -> runtime.showSoundOnlyPicture()
+            ButtonAction.APP_SEARCH -> runtime.hostedSearch?.invoke()
             ButtonAction.NOTHING -> Unit
         }
     }

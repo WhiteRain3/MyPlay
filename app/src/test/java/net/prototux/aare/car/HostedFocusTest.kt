@@ -221,6 +221,18 @@ class HostedFocusTest {
         assertEquals(Outcome.Click(search), w.tap(KeyEvent.KEYCODE_ENTER, at = 2_000))
     }
 
+    /** KF-1: the button given "Search in the app" (the knob push's hold is Next by default). */
+    @Test fun aButtonJumpsToSearch() {
+        val w = walker()
+        w.focusOn(card4)
+        assertTrue(w.jumpToSearch())
+        assertSame(search, w.focus)
+        val none = HostedFocusWalker().apply { update(listOf(card1, card2)); focusOn(card1) }
+        assertFalse(none.jumpToSearch())
+        assertSame(card1, none.focus)
+        assertEquals(ButtonAction.APP_SEARCH, ButtonAction.byId("app_search"))
+    }
+
     @Test fun pushWithNoFocusGoesToTheApp() {
         assertEquals(Outcome.Forward(KeyEvent.KEYCODE_DPAD_CENTER), walker().tap(KeyEvent.KEYCODE_DPAD_CENTER))
     }

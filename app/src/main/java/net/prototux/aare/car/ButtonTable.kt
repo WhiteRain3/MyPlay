@@ -156,6 +156,12 @@ enum class ButtonAction(val id: String) {
     CAR_SCREENSHOT("car_screenshot"),
     /** SO-1: a phone app's video playing as sound only: its picture again, only while parked (on no button by default). */
     VIDEO_PICTURE("video_picture"),
+    /**
+     * KF-1: in a phone app on the car screen, our focus jumps to its search (with MyPlay's
+     * accessibility on). On no button by default: the knob push's hold is Next; the owner can
+     * give it this.
+     */
+    APP_SEARCH("app_search"),
     NOTHING("nothing"),
     ;
 

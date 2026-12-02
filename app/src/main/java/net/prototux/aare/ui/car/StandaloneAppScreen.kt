@@ -146,6 +146,12 @@ internal fun StandaloneAppScreen(runtime: CarRuntime, driving: Boolean, packageN
             },
         )
     }
+    // KF-1: a button given "Search in the app" (the knob's hold, say) jumps our focus to search.
+    DisposableEffect(knob) {
+        val search: () -> Boolean = { knob.searchJump() }
+        runtime.hostedSearch = search
+        onDispose { if (runtime.hostedSearch === search) runtime.hostedSearch = null }
+    }
     // Only while the picture shows (parked): moving, nothing is read and the letter ring closes.
     LaunchedEffect(knob, started, driving) {
         if (driving) { knob.close(); return@LaunchedEffect }

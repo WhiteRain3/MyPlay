@@ -295,14 +295,17 @@ class HostedFocusWalker(private val longPressMs: Long = LONG_PRESS_MS) {
 
     /** The push let go after [heldMs]: held long, the search jump; else the node, or its text field. */
     fun press(heldMs: Long): Outcome {
-        if (heldMs >= longPressMs) {
-            val i = SearchJump.find(places) ?: return Outcome.None
-            focus = places[i]
-            return Outcome.Moved
-        }
+        if (heldMs >= longPressMs) return if (jumpToSearch()) Outcome.Moved else Outcome.None
         val f = focus ?: return Outcome.Forward(KeyEvent.KEYCODE_DPAD_CENTER)
         textTarget(f, null)?.let { return Outcome.Text(it) }
         return Outcome.Click(f)
+    }
+
+    /** The car focus jumps to the app's search ([SearchJump]); false when it has none in view. */
+    fun jumpToSearch(): Boolean {
+        val i = SearchJump.find(places) ?: return false
+        focus = places[i]
+        return true
     }
 
     /**

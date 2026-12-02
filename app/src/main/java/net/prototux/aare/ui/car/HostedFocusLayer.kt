@@ -149,6 +149,13 @@ internal class HostedKnob(
         }
     }
 
+    /** KF-1: the button given "Search in the app": our focus to its search; false when the walker is off or none shows. */
+    fun searchJump(): Boolean {
+        if (!on || !walker.jumpToSearch()) return false
+        moved()
+        return true
+    }
+
     private fun moved() {
         focus = walker.focus?.bounds
         movedAt = android.os.SystemClock.uptimeMillis()
