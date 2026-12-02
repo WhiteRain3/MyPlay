@@ -137,12 +137,12 @@
     <string name="myplay_screenshot_no_car" translatable="false">Connect to the car to take a car screenshot</string>
     <string name="myplay_screenshot_old_android" translatable="false">Car screenshots need Android 10 or newer</string>
     <!-- MyPlay (VA-5, VA-6): video apps on the car as the real apps -->
-    <string name="myplay_play_on_car" translatable="false">Play on car</string>
+    <string name="myplay_play_on_car" translatable="false">Send to car</string>
     <string name="myplay_play_on_car_opening" translatable="false">Opening on the car (plays when parked)</string>
     <string name="myplay_play_on_car_no_link" translatable="false">No link to play on the car</string>
     <string name="myplay_play_on_car_no_car" translatable="false">Connect to the car to play this on it</string>
     <string name="myplay_play_on_car_dropped" translatable="false">Link from phone dropped: not parked within 10 minutes</string>
-    <string name="myplay_play_on_car_no_app" translatable="false">Add the app to Phone apps in MyPlay to play this on the car</string>
+    <string name="myplay_play_on_car_no_app" translatable="false">No app on the car opens this: add it to Phone apps in MyPlay, or turn on the car\'s browser</string>
     <!-- MyPlay (VA-17): a phone app that could not run on the car screen says why -->
     <string name="myplay_hosted_no_root" translatable="false">%1$s runs on the car through root or Shizuku, and MyPlay got neither. Allow MyPlay in your root manager (or Shizuku), then open %1$s again. (%2$s)</string>
     <string name="myplay_hosted_no_display" translatable="false">The phone refused the car screen for %1$s, so it can\'t run here. (%2$s)</string>

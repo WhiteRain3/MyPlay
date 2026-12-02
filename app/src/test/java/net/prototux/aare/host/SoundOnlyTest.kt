@@ -64,4 +64,31 @@ class SoundOnlyTest {
         assertTrue(runtime.ui.videoParked)
         assertNull(runtime.ui.apps.firstOrNull { it.packageName == "com.example.video" })
     }
+
+    /** ST-1: a web link sent to the car that no phone app opens goes to the car's browser, its picture only while parked. */
+    /** refreshApps builds the list off the main thread: wait for it (at most 5 s). */
+    private fun appsBuilt(has: (List<net.prototux.aare.ui.car.CarAppEntry>) -> Boolean) {
+        val until = System.currentTimeMillis() + 5_000
+        while (!has(runtime.ui.apps) && System.currentTimeMillis() < until) {
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            Thread.sleep(20)
+        }
+    }
+
+    @Test fun aLinkNoPhoneAppOpensGoesToTheCarsBrowser() {
+        settings.browser = true
+        runtime.refreshApps()
+        appsBuilt { apps -> apps.any { it.id == CarRuntime.BROWSER_ID } }
+        assertTrue(runtime.openVideo("https://example.com/page"))
+        org.junit.Assert.assertEquals("https://example.com/page", runtime.ui.browserLink)
+        org.junit.Assert.assertEquals(net.prototux.aare.ui.car.CarScreen.App(CarRuntime.BROWSER_ID), runtime.ui.screen)
+    }
+
+    @Test fun withoutTheBrowserItSaysSo() {
+        settings.browser = false
+        runtime.refreshApps()
+        appsBuilt { apps -> apps.isNotEmpty() }
+        assertFalse(runtime.openVideo("https://example.com/page"))
+        assertNull(runtime.ui.browserLink)
+    }
 }

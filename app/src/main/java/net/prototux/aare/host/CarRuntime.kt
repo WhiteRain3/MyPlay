@@ -911,6 +911,15 @@ class CarRuntime(
         }
         val entry = pkg?.let { p -> ui.apps.firstOrNull { it.kind == CarAppKind.STANDALONE && it.packageName == p } }
         if (entry == null) {
+            // ST-1 (the owner: "Send to car" for any link): no phone app on the car opens it, so a web
+            // link opens in the car's own browser, when it is on; its picture only while parked.
+            val browser = ui.apps.firstOrNull { it.id == BROWSER_ID }
+            if (link != null && packageName == null && link.startsWith("http", ignoreCase = true) && browser != null) {
+                DiagLog.add("send to car: no phone app on the car opens it; the car's browser")
+                ui.browserLink = link
+                actions.openApp(browser)
+                return true
+            }
             notice(context.getString(R.string.myplay_play_on_car), context.getString(R.string.myplay_play_on_car_no_app))
             return false
         }
@@ -1083,7 +1092,14 @@ class CarRuntime(
                             // SO-1: a video picture follows the car alone, never passenger mode.
                             CarAppKind.STANDALONE -> StandaloneAppScreen(this@CarRuntime, !ui.videoParked, app.packageName, mod)
                             CarAppKind.BROWSER -> if (app.id == YOUTUBE_ID) BrowserScreen(this@CarRuntime, !ui.videoParked, YOUTUBE_URL, mod, tv = true)
-                                else BrowserScreen(this@CarRuntime, ui.drivingRestricted, settings.browserUrl, mod)
+                                else {
+                                    // ST-1: a link sent to the car may be a video: while it shows, the picture follows the car alone.
+                                    val sent = ui.browserLink
+                                    androidx.compose.runtime.key(sent) {
+                                        BrowserScreen(this@CarRuntime, if (sent != null) !ui.videoParked else ui.drivingRestricted, sent ?: settings.browserUrl, mod)
+                                    }
+                                    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { ui.browserLink = null } }
+                                }
                             CarAppKind.CAR_DATA -> CarDataScreen(mod)
                             CarAppKind.PHONE -> PhoneScreen(this@CarRuntime, mod)
                             CarAppKind.SETTINGS -> CarSettingsScreen(settings, mod, ui.apps.filter { it.kind == CarAppKind.NAVIGATION }) { ui.drivingRestricted }

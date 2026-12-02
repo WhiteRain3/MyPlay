@@ -166,6 +166,9 @@ class CarUiState {
     /** SO-1: the phone app (package) whose video sound carries on while driving, picture hidden; null when none. */
     var soundOnly by mutableStateOf<String?>(null)
 
+    /** ST-1: a web link sent to the car that no phone app opens, shown in the car's browser; null when none. */
+    var browserLink by mutableStateOf<String?>(null)
+
     /** HA-1: the "knob now works the app" hint was shown this session (it shows once a session). */
     var mirrorHintShown = false
 
