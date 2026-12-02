@@ -29,8 +29,12 @@ class WirelessReceiver : BroadcastReceiver() {
         // link on its own) must not set off a service query or a new start: it can only disturb
         // the live link. The owner's log showed the session ending soon after such an offer.
         if (ProjectionService.state.value.connected) {
-            if (intent.action == BluetoothDevice.ACTION_UUID || intent.action == BluetoothDevice.ACTION_ACL_CONNECTED)
+            if (intent.action == BluetoothDevice.ACTION_UUID || intent.action == BluetoothDevice.ACTION_ACL_CONNECTED) {
                 DiagLog.add("wireless: Bluetooth from the car during a session (${intent.action?.substringAfterLast('.')}), left alone")
+                // DC-2: kept, so if the session ends right after (the car's box restarted), we connect at once.
+                IntentCompat.getParcelableExtra(intent, BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java)?.address
+                    ?.let { ProjectionService.carOfferedDuringSession(it) }
+            }
             return
         }
         WirelessAutoStarter.headUnitIn(intent)?.let { start(context, it); return }

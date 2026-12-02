@@ -453,6 +453,15 @@ class ProjectionService : Service() {
             updateNotification(getString(R.string.notif_status_not_connected))
             // After a drive is when a phone without the app open learns its certificate is about to expire.
             CertificateUpdates.refresh(this@ProjectionService)
+            // DC-2: the car offered Android Auto over Bluetooth during the session, just before it
+            // ended (its box restarted): that offer was set aside then; act on it now, so the drive
+            // isn't left without the car screen until the next Bluetooth reconnect.
+            val offer = heldOffer
+            heldOffer = null
+            if (offer != null && reconnectAfterDrop(lastSessionWireless, reason, offer.second, SystemClock.elapsedRealtime())) {
+                log("wireless: the car offered Android Auto again just before the session ended; connecting")
+                main.postDelayed({ if (!destroyed && session == null) connectWireless(offer.first) }, OFFER_RECONNECT_DELAY_MS)
+            }
             // A USB link that dropped while still plugged in usually comes back: retry a few times.
             // Not a refused certificate: it would be refused again until the user trusts it.
             // The budget counts drops in a row, not per plug-in: a head unit that drops each link at once is not retried forever.
@@ -717,6 +726,7 @@ class ProjectionService : Service() {
     private fun idle() = session == null && usbPermissionPending == null && usbWait == null && tcpServer == null && wirelessJob?.isActive != true && projection == null
 
     private fun stopEverything() {
+        heldOffer = null // DC-2: a stop by the user never reconnects
         // No USB reconnect after this: the session's onEnded may come after the stop.
         usbWait?.let(main::removeCallbacks); usbWait = null
         usbAccessory = null
@@ -739,6 +749,22 @@ class ProjectionService : Service() {
         private const val USB_RETRY_RESET_MS = 60_000L
         /** Wireless attempts after a car that wasn't ready yet, waiting this much longer each time. */
         private const val WIRELESS_RETRIES = 2
+
+        /** DC-2: a car's Bluetooth offer set aside during a session (address, when), for a reconnect if it ends right after. */
+        @Volatile private var heldOffer: Pair<String, Long>? = null
+        /** DC-2: an offer this recent when the session ends means the car came back: reconnect. */
+        internal const val OFFER_KEEP_MS = 60_000L
+        private const val OFFER_RECONNECT_DELAY_MS = 1_500L
+
+        /** DC-2: the car offered Android Auto over Bluetooth while a session was up (WirelessReceiver). */
+        fun carOfferedDuringSession(address: String) { heldOffer = address to SystemClock.elapsedRealtime() }
+
+        /**
+         * DC-2, pure: reconnect at once after a wireless session ended (not stopped by the user)
+         * within [OFFER_KEEP_MS] of the car offering Android Auto again.
+         */
+        internal fun reconnectAfterDrop(wireless: Boolean, reason: String, offerAt: Long, endedAt: Long): Boolean =
+            wireless && "stopped" !in reason && endedAt - offerAt in 0..OFFER_KEEP_MS
         /** LAN sessions kept listening after dropping before the version exchange, before giving up on it. */
         private const val LAN_VERSION_DROP_RETRIES = 2
         private const val WIRELESS_RETRY_DELAY_MS = 10_000L
