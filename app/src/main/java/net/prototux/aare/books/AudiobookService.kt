@@ -82,12 +82,28 @@ class AudiobookService : MediaLibraryService() {
 
     // ---- the catalogue ----
 
+    /** Set when the last catalogue request failed (no network, an HTTP error): the lists say so. */
+    @Volatile private var unreachable = false
+
     private fun fetch(q: LibriVox.Query): List<LibriVox.Book> {
         val list = runCatching { LibriVox.parse(get(LibriVox.url(q))) }
-            .onFailure { DiagLog.add("audiobooks: LibriVox didn't answer: ${it.message}") }
+            .onSuccess { unreachable = false }
+            .onFailure { unreachable = true; DiagLog.add("audiobooks: couldn't reach LibriVox: ${it.message ?: it.javaClass.simpleName}") }
             .getOrDefault(emptyList())
         list.forEach { books[it.id] = it }
         return list
+    }
+
+    /** A row that only says something (no network, nothing found). */
+    private fun note(text: String) = MediaItem.Builder().setMediaId("note").setMediaMetadata(
+        MediaMetadata.Builder().setTitle(text).setIsBrowsable(false).setIsPlayable(false).build(),
+    ).build()
+
+    /** Books as rows, or why there are none. */
+    private fun bookRows(list: List<LibriVox.Book>): List<MediaItem> = when {
+        list.isNotEmpty() -> list.map(::bookItem)
+        unreachable -> listOf(note(getString(R.string.myplay_books_unreachable)))
+        else -> listOf(note(getString(R.string.myplay_books_none_found)))
     }
 
     private fun book(id: String): LibriVox.Book? = books[id] ?: fetch(LibriVox.Query(id = id)).firstOrNull { it.id == id }
@@ -145,8 +161,11 @@ class AudiobookService : MediaLibraryService() {
         BookTree.Node.Languages -> LibriVox.LANGUAGES.map { folder(BookTree.Node.Language(it), it) }
         BookTree.Node.Genres -> LibriVox.GENRES.map { folder(BookTree.Node.Genre(it, null), it) }
         is BookTree.Node.Language -> LibriVox.GENRES.map { folder(BookTree.Node.Genre(it, n.language), it) }
-        BookTree.Node.Newest, is BookTree.Node.Genre -> booksFor(n).filter { it.sections.isNotEmpty() }.map(::bookItem)
-        is BookTree.Node.Book -> book(n.id)?.let { b -> b.sections.indices.map { chapterItem(b, it) } }.orEmpty()
+        BookTree.Node.Newest, is BookTree.Node.Genre -> bookRows(booksFor(n).filter { it.sections.isNotEmpty() })
+        is BookTree.Node.Book -> book(n.id)?.let { b ->
+            if (b.sections.isEmpty()) listOf(note(getString(R.string.myplay_books_no_chapters)))
+            else b.sections.indices.map { chapterItem(b, it) }
+        } ?: listOf(note(getString(if (unreachable) R.string.myplay_books_unreachable else R.string.myplay_books_none_found)))
         else -> emptyList()
     }
 
@@ -189,12 +208,12 @@ class AudiobookService : MediaLibraryService() {
                 val found = (fetch(LibriVox.Query(title = query)) + fetch(LibriVox.Query(author = query)))
                     .distinctBy { it.id }.filter { it.sections.isNotEmpty() }
                 searches[query] = found
-                session.notifySearchResultChanged(browser, query, found.size, params)
+                session.notifySearchResultChanged(browser, query, found.size.coerceAtLeast(1), params)
                 LibraryResult.ofVoid()
             }
 
         override fun onGetSearchResult(session: MediaLibrarySession, browser: MediaSession.ControllerInfo, query: String, page: Int, pageSize: Int, params: LibraryParams?): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> =
-            Futures.immediateFuture(LibraryResult.ofItemList(page(searches[query].orEmpty().map(::bookItem), page, pageSize), params))
+            Futures.immediateFuture(LibraryResult.ofItemList(page(bookRows(searches[query].orEmpty()), page, pageSize), params))
 
         override fun onSetMediaItems(mediaSession: MediaSession, controller: MediaSession.ControllerInfo, mediaItems: MutableList<MediaItem>, startIndex: Int, startPositionMs: Long): ListenableFuture<MediaSession.MediaItemsWithStartPosition> =
             io.submit<MediaSession.MediaItemsWithStartPosition> {
@@ -220,15 +239,36 @@ class AudiobookService : MediaLibraryService() {
         private const val NEWEST_DAYS = 60L
         private const val TIMEOUT_MS = 15_000
 
-        /** A plain HTTPS GET with the User-Agent "MyPlay" and nothing about the phone. */
-        internal fun get(url: String): String {
+        /** The most a catalogue answer may be (the Reviewer: a bad response is bounded). */
+        const val MAX_JSON_BYTES = 5L * 1024 * 1024
+        /** The most a book's text may be (the longest Gutenberg books are a few MB). */
+        const val MAX_TEXT_BYTES = 12L * 1024 * 1024
+
+        /** A plain HTTPS GET with the User-Agent "MyPlay" and nothing about the phone, at most [maxBytes]. */
+        /** All of [input], or an IOException once it passes [maxBytes]. */
+        internal fun readCapped(input: java.io.InputStream, maxBytes: Long): ByteArray {
+            val out = java.io.ByteArrayOutputStream()
+            val buf = ByteArray(16 * 1024)
+            var total = 0L
+            while (true) {
+                val n = input.read(buf)
+                if (n < 0) break
+                total += n
+                if (total > maxBytes) throw java.io.IOException("answer too large (over $maxBytes bytes)")
+                out.write(buf, 0, n)
+            }
+            return out.toByteArray()
+        }
+
+        internal fun get(url: String, maxBytes: Long = MAX_JSON_BYTES): String {
             val c = URL(url).openConnection() as HttpURLConnection
             return try {
                 c.connectTimeout = TIMEOUT_MS
                 c.readTimeout = TIMEOUT_MS
                 c.setRequestProperty("User-Agent", "MyPlay")
                 if (c.responseCode !in 200..299) throw java.io.IOException("HTTP ${c.responseCode}")
-                c.inputStream.bufferedReader().use { it.readText() }
+                if (c.contentLengthLong > maxBytes) throw java.io.IOException("answer too large (${c.contentLengthLong} bytes)")
+                c.inputStream.use { readCapped(it, maxBytes) }.toString(Charsets.UTF_8)
             } finally {
                 c.disconnect()
             }
