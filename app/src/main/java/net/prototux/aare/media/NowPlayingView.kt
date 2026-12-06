@@ -28,6 +28,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.MusicNote
@@ -93,7 +94,22 @@ internal fun NowPlayingView(hub: DefaultMediaHub, source: PlaybackSource, state:
         }
         return
     }
+    // AB-1: MyPlay's own audiobooks offer the chapter's text, only while parked.
+    val ownBook = source.packageName == androidx.compose.ui.platform.LocalContext.current.packageName &&
+        net.prototux.aare.books.LocalBookTextAllowed.current
+    var bookText by remember { mutableStateOf(false) }
+    if (!ownBook) bookText = false
     Box(Modifier.fillMaxSize()) {
+        if (bookText) {
+            net.prototux.aare.books.BookTextPane(info)
+            Box(Modifier.align(Alignment.TopEnd).padding(12.dp)) {
+                CircleButton(Icons.Rounded.MusicNote, stringResource(R.string.media_now_playing_label), onClick = { bookText = false }, filled = true)
+            }
+            return@Box
+        }
+        if (ownBook) Box(Modifier.align(Alignment.TopEnd).padding(12.dp)) {
+            CircleButton(Icons.AutoMirrored.Rounded.MenuBook, stringResource(R.string.myplay_books_text), onClick = { bookText = true })
+        }
         // a soft backdrop of the art, fading into the background
         if (info.art != null) {
             Image(info.art.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alpha = 0.22f)

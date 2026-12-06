@@ -172,4 +172,8 @@
     <string name="myplay_books_chapter" translatable="false">Chapter %1$d</string>
     <string name="myplay_books_resume_at" translatable="false">Go on at chapter %1$d</string>
     <string name="myplay_books_length" translatable="false">%1$d h %2$02d min</string>
+    <string name="myplay_books_text" translatable="false">Text</string>
+    <string name="myplay_books_text_loading" translatable="false">Getting the book\'s text…</string>
+    <string name="myplay_books_text_none" translatable="false">No text to follow for this chapter</string>
+    <string name="myplay_books_text_offline" translatable="false">The book\'s text couldn\'t be fetched</string>
 </resources>
