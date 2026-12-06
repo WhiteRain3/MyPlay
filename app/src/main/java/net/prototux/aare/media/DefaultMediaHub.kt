@@ -62,6 +62,11 @@ class DefaultMediaHub(context: Context, scope: CoroutineScope) : MediaHub {
     private val _transport = MutableStateFlow(MediaTransport())
     override val transport: StateFlow<MediaTransport> = _transport.asStateFlow()
 
+    /** KP-1: every source and its state, as last seen (declared before init, which starts following them). */
+    private var allSources: List<Pair<PlaybackSource, SourceState>> = emptyList()
+    private val _sessions = MutableStateFlow<List<PlaybackInfo>>(emptyList())
+    override val sessions: StateFlow<List<PlaybackInfo>> = _sessions.asStateFlow()
+
     /** The playing source's state, for its queue (skipTo needs the entry). */
     private var currentState: SourceState? = null
 
@@ -79,6 +84,8 @@ class DefaultMediaHub(context: Context, scope: CoroutineScope) : MediaHub {
             else combine(list.map { s -> s.state.map { s as PlaybackSource to it } }) { it.toList() }
         }
         combine(ours, others) { a, b -> a + b }.collect { all ->
+            allSources = all
+            _sessions.value = all.mapNotNull { it.second.info }
             val key = pickSource(all.map { (s, st) -> st.candidate(s) }, _current.value?.key)
             val pick = all.firstOrNull { it.first.key == key }
             _current.value = pick?.first
@@ -124,6 +131,23 @@ class DefaultMediaHub(context: Context, scope: CoroutineScope) : MediaHub {
 
     override fun pause() {
         target()?.pause()
+    }
+
+    private fun sourceOf(packageName: String) = allSources.firstOrNull { it.first.packageName == packageName && it.second.info != null }
+
+    override fun playPause(packageName: String): Boolean {
+        val (source, _) = sourceOf(packageName) ?: return false
+        source.playPause()
+        return true
+    }
+
+    override fun seekBy(packageName: String, deltaMs: Long): Boolean {
+        val (source, state) = sourceOf(packageName) ?: return false
+        val info = state.info ?: return false
+        if (!state.canSeek) return false
+        source.seekTo(net.prototux.aare.car.PlayerKnob.seekTarget(info.positionMs, info.sampledAtMs, info.playing,
+            info.durationMs, deltaMs, android.os.SystemClock.elapsedRealtime()))
+        return true
     }
 
     override fun seekTo(positionMs: Long) {

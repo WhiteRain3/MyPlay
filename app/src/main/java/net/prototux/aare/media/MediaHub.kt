@@ -93,6 +93,17 @@ interface MediaHub {
     /** MyPlay (N7): the library of the media app [packageName], for MyPlay's own car screen; null when it has none. */
     fun library(packageName: String): MediaLibrary? = null
 
+    /** KP-1: every media session's playback now (one per source), for a phone app on the car's own player. */
+    val sessions: StateFlow<List<PlaybackInfo>> get() = noSessions
+
+    /** KP-1: play or pause [packageName]'s own session (not whatever plays); false when it has none. */
+    fun playPause(packageName: String): Boolean = false
+
+    /** KP-1: seek [packageName]'s own session by [deltaMs] from where it is now; false when it can't seek. */
+    fun seekBy(packageName: String, deltaMs: Long): Boolean = false
+
     /** Disconnects everything. */
     fun release()
 }
+
+private val noSessions: StateFlow<List<PlaybackInfo>> = kotlinx.coroutines.flow.MutableStateFlow(emptyList())
