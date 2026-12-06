@@ -91,7 +91,9 @@ class ProjectionService : Service() {
     private var lanSession = false
     /** Consecutive LAN sessions closed before the version exchange (the head unit's own dropped first try). */
     private var lanVersionDrops = 0
-    private var projection: MediaProjection? = null
+    // LB-7: held through [ConsentHolder], so a late stop from a replaced consent can't clear the new one.
+    private val consent = ConsentHolder<MediaProjection>()
+    private val projection: MediaProjection? get() = consent.current
     private var usbAccessory: UsbAccessory? = null
     private var usbRetries = 0
     /** Waiting for the head unit of a dropped USB link to come back ([awaitUsbHeadUnit]). */
@@ -131,6 +133,9 @@ class ProjectionService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // LB-8: Stop (the notification's) ends at once, without announcing the service again first:
+        // with the consent gone, Android 14 refuses a media-projection foreground start.
+        if (intent?.action == ACTION_STOP) { stopEverything(); return START_NOT_STICKY }
         goForeground()
         when (intent?.action) {
             ACTION_USB -> IntentCompat.getParcelableExtra(intent, UsbManager.EXTRA_ACCESSORY, UsbAccessory::class.java)?.let { openUsb(it) }
@@ -138,7 +143,6 @@ class ProjectionService : Service() {
             ACTION_PROBE_WIRELESS -> probeConnectedWireless()
             ACTION_AUDIO_CONSENT -> acceptAudioConsent(intent)
             ACTION_DOWNLOAD_CERT -> downloadCertificate()
-            ACTION_STOP -> { stopEverything(); return START_NOT_STICKY }
             // MyPlay (car screenshot): only from the notification's action, only while the car shows our screen.
             ACTION_SCREENSHOT -> net.prototux.aare.video.CarScreenshot.take(this)
         }
@@ -535,11 +539,13 @@ class ProjectionService : Service() {
         // The service must be a media-projection foreground service before taking the token.
         goForeground(mediaProjection = true)
         val mpm = getSystemService(MediaProjectionManager::class.java)
-        projection?.stop()
-        projection = runCatching { mpm.getMediaProjection(code, data) }.onFailure { log("audio capture: ${it.message}") }.getOrNull()
-        projection?.registerCallback(object : MediaProjection.Callback() {
+        consent.replace(null)?.let { runCatching { it.stop() } }
+        val p = runCatching { mpm.getMediaProjection(code, data) }.onFailure { log("audio capture: ${it.message}") }.getOrNull()
+        consent.replace(p)
+        p?.registerCallback(object : MediaProjection.Callback() {
             override fun onStop() {
-                projection = null
+                // LB-7: the consent this replaced says it stopped (late): the new one stays.
+                if (!consent.stopped(p)) return
                 net.prototux.aare.mirror.PhoneMirror.release()
                 _state.update { it.copy(audioCapture = false) }
                 if (destroyed) return
@@ -556,8 +562,6 @@ class ProjectionService : Service() {
     // ------------------------------------------------------------------ foreground, notification
 
     private fun goForeground(mediaProjection: Boolean = projection != null) {
-        var types = ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
-        if (mediaProjection) types = types or ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
         fun start(t: Int) {
             // Service types arrived in Android 10.
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) startForeground(NOTIFICATION_ID, notification(_state.value.status), t)
@@ -580,7 +584,7 @@ class ProjectionService : Service() {
         val locationType = if (location) ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION else 0
         // Android 14 refuses either extra type when we were started from the background: try with
         // both, then each, then neither.
-        val attempts = listOf(types or micType or locationType, types or micType, types or locationType, types).distinct()
+        val attempts = foregroundAttempts(ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION, mediaProjection, micType, locationType)
         runCatching {
             var last: Throwable? = null
             for (t in attempts) {
