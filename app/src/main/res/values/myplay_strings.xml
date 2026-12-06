@@ -162,4 +162,14 @@
     <!-- KP-1: the knob as a phone app's video player: what a turn does -->
     <string name="myplay_player_back" translatable="false">↺ %1$d s</string>
     <string name="myplay_player_on" translatable="false">%1$d s ↻</string>
+    <!-- AB-1: the audiobooks (LibriVox readings, Gutenberg texts) -->
+    <string name="myplay_books_name" translatable="false">Audiobooks</string>
+    <string name="myplay_books_continue" translatable="false">Continue listening</string>
+    <string name="myplay_books_languages" translatable="false">Languages</string>
+    <string name="myplay_books_genres" translatable="false">Genres</string>
+    <string name="myplay_books_newest" translatable="false">Newest</string>
+    <string name="myplay_books_credit" translatable="false">Free public-domain readings from LibriVox (librivox.org); texts from Project Gutenberg (gutenberg.org)</string>
+    <string name="myplay_books_chapter" translatable="false">Chapter %1$d</string>
+    <string name="myplay_books_resume_at" translatable="false">Go on at chapter %1$d</string>
+    <string name="myplay_books_length" translatable="false">%1$d h %2$02d min</string>
 </resources>

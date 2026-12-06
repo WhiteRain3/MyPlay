@@ -82,7 +82,9 @@ internal class MediaDiscovery(private val context: Context, private val scope: C
         for (action in listOf(ACTION_MEDIA3_LIBRARY, ACTION_LEGACY_BROWSER)) {
             for (ri in pm.services(Intent(action))) {
                 val si = ri.serviceInfo ?: continue
-                if (si.packageName == context.packageName || !si.exported) continue
+                // AB-1: of MyPlay's own services, only its audiobooks are a media app.
+                if (si.packageName == context.packageName && !si.name.endsWith(".books.AudiobookService")) continue
+                if (!si.exported) continue
                 services.putIfAbsent(si.packageName, ri)
             }
         }
@@ -91,11 +93,13 @@ internal class MediaDiscovery(private val context: Context, private val scope: C
             val si = ri.serviceInfo
             try {
                 val appInfo = pm.appInfo(si.packageName)
-                if (declaresCarMedia(pm, appInfo)) car += si.packageName
+                val own = si.packageName == context.packageName
+                if (own || declaresCarMedia(pm, appInfo)) car += si.packageName
                 MediaApp(
                     packageName = si.packageName,
                     service = ComponentName(si.packageName, si.name),
-                    label = appInfo.loadLabel(pm).toString(),
+                    // AB-1: MyPlay's audiobooks by their own name, not the app's.
+                    label = (if (own) ri.loadLabel(pm) else appInfo.loadLabel(pm)).toString(),
                     icon = runCatching { appInfo.loadIcon(pm).toBitmap(ICON_PX, ICON_PX) }.getOrNull(),
                 )
             } catch (e: Exception) {

@@ -41,6 +41,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <!-- AB-1: the audiobooks play as a normal media app. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Do Not Disturb while driving (car/DrivingMode), once the user allows it. -->
     <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
@@ -144,6 +146,18 @@
             android:name=".service.ProjectionService"
             android:exported="false"
             android:foregroundServiceType="connectedDevice|mediaProjection|microphone|location" />
+
+        <!-- AB-1: free public-domain audiobooks (LibriVox), a media library like any media app. -->
+        <service
+            android:name=".books.AudiobookService"
+            android:exported="true"
+            android:label="@string/myplay_books_name"
+            android:foregroundServiceType="mediaPlayback">
+            <intent-filter>
+                <action android:name="androidx.media3.session.MediaLibraryService" />
+                <action android:name="android.media.browse.MediaBrowserService" />
+            </intent-filter>
+        </service>
 
         <service
             android:name=".notify.CarNotificationListener"

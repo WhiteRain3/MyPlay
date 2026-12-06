@@ -46,6 +46,7 @@ class MyPlayBackupKeysTest {
     private companion object {
         /** MyPlay settings left out of backups on purpose, each with its reason. */
         val NOT_BACKED_UP: Set<String> = setOf(
+            "myplay_books", // AB-1: the file of where each audiobook was left: listening history, stays on this phone
             "myplay_backup_last_saved", // when this phone last saved a backup: belongs to the phone, not to the settings
             "myplay_places", // saved places (#5): addresses are personal and stay on this phone, not in a backup file
             "myplay_parked_here", // where I parked (#11): goes with the spot it keeps, which belongs to this phone
