@@ -98,9 +98,10 @@ internal fun NowPlayingView(hub: DefaultMediaHub, source: PlaybackSource, state:
     val ownBook = source.packageName == androidx.compose.ui.platform.LocalContext.current.packageName &&
         net.prototux.aare.books.LocalBookTextAllowed.current
     var bookText by remember { mutableStateOf(false) }
-    if (!ownBook) bookText = false
+    // The pane goes when the gate drops (driving); written from an effect, not during composition.
+    LaunchedEffect(ownBook) { if (!ownBook) bookText = false }
     Box(Modifier.fillMaxSize()) {
-        if (bookText) {
+        if (bookText && ownBook) {
             net.prototux.aare.books.BookTextPane(info)
             Box(Modifier.align(Alignment.TopEnd).padding(12.dp)) {
                 CircleButton(Icons.Rounded.MusicNote, stringResource(R.string.media_now_playing_label), onClick = { bookText = false }, filled = true)

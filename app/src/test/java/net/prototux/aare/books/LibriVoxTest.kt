@@ -64,4 +64,21 @@ class LibriVoxTest {
         assertEquals(0L, b.totalSecs)
         assertEquals(emptyList<LibriVox.Book>(), LibriVox.parse("""{"books":"nope"}"""))
     }
+
+    /** The Reviewer: only https chapters; content:, file: and the like are dropped. */
+    @Test fun onlyHttpsChapters() {
+        val a = """{"books":[{"id":"1","title":"T","sections":[
+            {"section_number":"1","listen_url":"content://evil/x"},
+            {"section_number":"2","listen_url":"file:///sdcard/x.mp3"},
+            {"section_number":"3","listen_url":"HTTP://archive.org/a.mp3"},
+            {"section_number":"4","listen_url":"https://archive.org/b.mp3"}]}]}"""
+        assertEquals(listOf("https://archive.org/a.mp3", "https://archive.org/b.mp3"), LibriVox.parse(a).single().sections.map { it.url })
+    }
+
+    @Test fun answersAreCapped() {
+        val small = AudiobookService.readCapped(java.io.ByteArrayInputStream(ByteArray(100)), 1_000)
+        assertEquals(100, small.size)
+        val big = runCatching { AudiobookService.readCapped(java.io.ByteArrayInputStream(ByteArray(2_000)), 1_000) }
+        assertTrue(big.exceptionOrNull() is java.io.IOException)
+    }
 }

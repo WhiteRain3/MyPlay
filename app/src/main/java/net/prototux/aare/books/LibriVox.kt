@@ -67,11 +67,13 @@ object LibriVox {
         val id = o.optString("id").takeIf { it.isNotBlank() } ?: return null
         val title = o.optString("title").trim().takeIf { it.isNotEmpty() } ?: return null
         val sections = o.optJSONArray("sections").objects().mapNotNull { s ->
-            val url = s.optString("listen_url").trim().takeIf { it.startsWith("http") } ?: return@mapNotNull null
+            // https only (the Reviewer): http is upgraded; any other scheme (content:, file:) drops the chapter.
+            val url = s.optString("listen_url").trim().replaceFirst(Regex("^http://", RegexOption.IGNORE_CASE), "https://")
+                .takeIf { it.startsWith("https://", ignoreCase = true) } ?: return@mapNotNull null
             Section(
                 number = s.optString("section_number").toIntOrNull() ?: 0,
                 title = s.optString("title").trim(),
-                url = url.replaceFirst("http://", "https://"),
+                url = url,
                 secs = s.optString("playtime").toLongOrNull() ?: 0,
             )
         }.sortedBy { it.number }

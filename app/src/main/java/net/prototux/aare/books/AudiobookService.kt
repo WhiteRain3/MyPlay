@@ -239,15 +239,36 @@ class AudiobookService : MediaLibraryService() {
         private const val NEWEST_DAYS = 60L
         private const val TIMEOUT_MS = 15_000
 
-        /** A plain HTTPS GET with the User-Agent "MyPlay" and nothing about the phone. */
-        internal fun get(url: String): String {
+        /** The most a catalogue answer may be (the Reviewer: a bad response is bounded). */
+        const val MAX_JSON_BYTES = 5L * 1024 * 1024
+        /** The most a book's text may be (the longest Gutenberg books are a few MB). */
+        const val MAX_TEXT_BYTES = 12L * 1024 * 1024
+
+        /** A plain HTTPS GET with the User-Agent "MyPlay" and nothing about the phone, at most [maxBytes]. */
+        /** All of [input], or an IOException once it passes [maxBytes]. */
+        internal fun readCapped(input: java.io.InputStream, maxBytes: Long): ByteArray {
+            val out = java.io.ByteArrayOutputStream()
+            val buf = ByteArray(16 * 1024)
+            var total = 0L
+            while (true) {
+                val n = input.read(buf)
+                if (n < 0) break
+                total += n
+                if (total > maxBytes) throw java.io.IOException("answer too large (over $maxBytes bytes)")
+                out.write(buf, 0, n)
+            }
+            return out.toByteArray()
+        }
+
+        internal fun get(url: String, maxBytes: Long = MAX_JSON_BYTES): String {
             val c = URL(url).openConnection() as HttpURLConnection
             return try {
                 c.connectTimeout = TIMEOUT_MS
                 c.readTimeout = TIMEOUT_MS
                 c.setRequestProperty("User-Agent", "MyPlay")
                 if (c.responseCode !in 200..299) throw java.io.IOException("HTTP ${c.responseCode}")
-                c.inputStream.bufferedReader().use { it.readText() }
+                if (c.contentLengthLong > maxBytes) throw java.io.IOException("answer too large (${c.contentLengthLong} bytes)")
+                c.inputStream.use { readCapped(it, maxBytes) }.toString(Charsets.UTF_8)
             } finally {
                 c.disconnect()
             }

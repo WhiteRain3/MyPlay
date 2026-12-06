@@ -66,7 +66,7 @@ internal object BookText {
     private fun text(context: Context, n: Int): String {
         val file = File(File(context.cacheDir, "books").apply { mkdirs() }, "pg$n.txt")
         if (file.isFile && file.length() > 0) return file.readText()
-        val t = AudiobookService.get(Gutenberg.textUrl(n))
+        val t = AudiobookService.get(Gutenberg.textUrl(n), AudiobookService.MAX_TEXT_BYTES)
         runCatching { file.writeText(t) }
         return t
     }
