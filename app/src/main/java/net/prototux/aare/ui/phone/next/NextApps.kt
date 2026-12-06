@@ -81,6 +81,7 @@ import net.prototux.aare.ui.phone.withMirrorTurn
 import net.prototux.aare.ui.phone.withYouTubeApp
 import net.prototux.aare.ui.phone.swappedVideoApp
 import net.prototux.aare.host.myplayVideoApp
+import net.prototux.aare.car.myplayHostedSeekSeconds
 import net.prototux.aare.ui.phone.youTubeAppOnCar
 
 /** VA-16: the Video app swap runs here, not on the page, so it finishes even if the page is left. */
@@ -323,6 +324,7 @@ fun NextPhoneAppsPage() {
     val awake by rememberSetting("standalone_keep_screen_awake") { standaloneKeepScreenAwake }
     val allowed by rememberSetting("standalone_app_pkgs") { standaloneAppPackages }
     val turns by rememberSetting("myplay_mirror_turns") { myplayMirrorTurns }
+    val seekSeconds by rememberSetting("myplay_hosted_seek_s") { myplayHostedSeekSeconds } // KP-1
     val resumed = rememberResumeTicks()
     val shizuku = rememberShizukuStep()
     val available = remember(resumed, shizuku) { runCatching { AppLauncher.available(ctx) }.getOrDefault(false) }
@@ -394,7 +396,17 @@ fun NextPhoneAppsPage() {
             }
             item { NextSection(stringResource(R.string.next_apps_while_open_label)) }
             item {
-                NextCard { NextSwitchRow(stringResource(R.string.next_apps_no_sleep_label), awake, { settings.standaloneKeepScreenAwake = it }, Icons.Outlined.LightMode) }
+                NextCard {
+                    NextSwitchRow(stringResource(R.string.next_apps_no_sleep_label), awake, { settings.standaloneKeepScreenAwake = it }, Icons.Outlined.LightMode)
+                    NextDivider()
+                    // KP-1: while a phone app plays video on the car, the knob is its player; a turn skips this far.
+                    NextPickerRow(
+                        stringResource(R.string.next_apps_seek_label),
+                        listOf(10, 30).map { Choice(it, stringResource(R.string.next_apps_seek_seconds_label, it)) },
+                        seekSeconds, { settings.myplayHostedSeekSeconds = it }, default = 10,
+                        icon = Icons.Outlined.Tv, info = stringResource(R.string.next_apps_seek_info),
+                    )
+                }
             }
         }
         item { NextSection(stringResource(R.string.next_apps_youtube_app_section_label)) }

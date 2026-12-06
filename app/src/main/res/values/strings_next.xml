@@ -429,6 +429,9 @@
     <string name="next_apps_touch_label" translatable="false">Allow touch on phone screen</string>
     <string name="next_apps_touch_help" translatable="false">Turn on MyPlay in Accessibility</string>
     <string name="next_apps_knob_a11y_label" translatable="false">Use the knob in phone apps</string>
+    <string name="next_apps_seek_label" translatable="false">Knob turn in a video</string>
+    <string name="next_apps_seek_seconds_label" translatable="false">Skip %1$d s</string>
+    <string name="next_apps_seek_info" translatable="false">While a phone app plays a video on the car, the knob is its player: push to play or pause, turn to skip back or on by this much. A double push or up and down reach the app\'s own controls.</string>
     <string name="next_a11y_root_label" translatable="false">Turn on with root</string>
     <string name="next_a11y_root_busy_label" translatable="false">Asking root…</string>
     <string name="next_a11y_root_info" translatable="false">Root skips Android\'s screen, so: MyPlay replays the car\'s touches on the phone\'s screen and checks which app is in front. It reads the text, buttons and fields of the phone app shown on the car, no other app, never the phone\'s own screen. Keeps and sends nothing. Turn off in Accessibility settings.</string>

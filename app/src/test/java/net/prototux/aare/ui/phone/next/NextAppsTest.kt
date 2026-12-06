@@ -119,6 +119,16 @@ class NextAppsTest {
         assertEquals(null, settings.prefs.getString("myplay_video_app", null))
     }
 
+    @Test fun theKnobTurnInAVideoSkips10Or30Seconds() {
+        // KP-1: myplay_hosted_seek_s, 10 by default.
+        settings.prefs.edit().putBoolean("standalone_apps", true).commit()
+        rule.setContent { NextPhoneAppsPage() }
+        rule.onNodeWithText("Knob turn in a video").performClick()
+        rule.onNodeWithText("Skip 30 s").performClick()
+        rule.waitForIdle()
+        assertEquals(30, settings.prefs.getInt("myplay_hosted_seek_s", 0))
+    }
+
     @Test fun shizukuSteps() {
         assertEquals(ShizukuStep.INSTALL, shizukuStep(installed = false, running = false, allowed = false))
         assertEquals(ShizukuStep.START, shizukuStep(installed = true, running = false, allowed = false))
