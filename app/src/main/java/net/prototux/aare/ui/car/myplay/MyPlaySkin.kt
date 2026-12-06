@@ -114,7 +114,11 @@ enum class TurnDirection { STRAIGHT, SLIGHT_LEFT, LEFT, SHARP_LEFT, SLIGHT_RIGHT
  * The trip: the arrival time, formatted by the engine in the phone's 12 or 24 hour style (N1-2),
  * the distance and time left, and how much of the route is behind (0..1; null until known).
  */
-data class TripSlot(val arrival: String?, val distanceLeft: String?, val timeLeft: String? = null, val progress: Float? = null)
+data class TripSlot(
+    val arrival: String?, val distanceLeft: String?, val timeLeft: String? = null, val progress: Float? = null,
+    /** LB-11: with no route, this drive so far ("12.3 km · 18 min"); arrival, distance and time left are null then. */
+    val thisDrive: String? = null,
+)
 
 /**
  * The song; its position as the player last told it ([positionMs] at [updatedAtMs], moving while
