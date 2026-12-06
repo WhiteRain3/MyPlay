@@ -95,6 +95,13 @@ internal class HostedKnob(
     /** KF-1 (the Reviewer's low 3): parked now; a ring a click asked for opens only while this holds. */
     @Volatile var parked = true
 
+    /** KP-1: the app's own play or pause control shows (read by the service); false when unknown. */
+    @Volatile var controlsShown = false
+        private set
+
+    /** KP-1: read the app again soon (after a wake tap). */
+    fun refresh() { refreshAsked++ }
+
     /** KF-2: the one log line of what accessibility sees of this app is written (once per app). */
     var censusLogged = false
 
@@ -107,6 +114,8 @@ internal class HostedKnob(
             walker.update(places)
             on = KnobRoute.of(serviceOn(), android.os.Build.VERSION.SDK_INT, displayId(), places.size) == KnobRoute.Route.WALKER
             focus = walker.focus?.bounds
+            // KP-1: whether the app's own player controls show now (so a wake tap wouldn't hide them).
+            controlsShown = places.any { net.prototux.aare.car.PlayerKnob.isPlayerControl(it.description, it.viewId) }
             val asked = refreshAsked
             withTimeoutOrNull(REFRESH_MS) { snapshotFlow { refreshAsked }.first { it != asked } }
         }

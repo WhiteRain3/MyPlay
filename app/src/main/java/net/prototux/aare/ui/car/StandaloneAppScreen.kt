@@ -1,6 +1,7 @@
 package net.prototux.aare.ui.car
 
 import kotlinx.coroutines.launch
+import net.prototux.aare.car.myplayHostedSeekSeconds
 import android.graphics.SurfaceTexture
 import android.view.KeyEvent
 import net.prototux.aare.car.KnobRoute
@@ -17,6 +18,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.PauseCircle
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -147,6 +149,29 @@ internal fun StandaloneAppScreen(runtime: CarRuntime, driving: Boolean, packageN
             },
         )
     }
+    // KP-1: while the app plays video, the knob is its player (its media session), ahead of the walker.
+    val player = remember(packageName) {
+        val videoApp = runCatching {
+            context.packageManager.getApplicationInfo(packageName, 0).category == android.content.pm.ApplicationInfo.CATEGORY_VIDEO
+        }.getOrDefault(false)
+        HostedPlayer(
+            packageName, knob,
+            playPause = { runtime.media.playPause(packageName) },
+            seekBy = { runtime.media.seekBy(packageName, it) },
+            seekStepMs = { runtime.settings.myplayHostedSeekSeconds * 1_000L },
+            wakeTap = {
+                val t = android.os.SystemClock.uptimeMillis()
+                val x = knob.displayW / 2f
+                val y = knob.displayH / 2f
+                launcher.touch(t, t, MotionEvent.ACTION_DOWN, x, y, 0)
+                launcher.touch(t, t + TAP_MS, MotionEvent.ACTION_UP, x, y, 0)
+            },
+            videoApp = videoApp,
+        )
+    }
+    val sessions by runtime.media.sessions.collectAsState()
+    LaunchedEffect(player, sessions) { player.sessionChanged(sessions.firstOrNull { it.packageName == packageName }) }
+    LaunchedEffect(player, started, driving) { if (started && !driving) player.run() }
     // KF-1: a button given "Search in the app" (the knob's hold, say) jumps our focus to search.
     DisposableEffect(knob) {
         val search: () -> Boolean = { knob.searchJump() }
@@ -254,8 +279,12 @@ internal fun StandaloneAppScreen(runtime: CarRuntime, driving: Boolean, packageN
                 takeRing = started && knob.writer == null,
                 // HA-1: the knob hint once a session, not each time an app opens.
                 hintOnce = { if (runtime.ui.mirrorHintShown) false else { runtime.ui.mirrorHintShown = true; true } },
-                intercept = { code, shift, down, t -> knob.intercept(knobScope, code, shift, down, t, turn) },
+                intercept = { code, shift, down, t ->
+                    player.intercept(knobScope, code, shift, down, t) { knob.intercept(knobScope, code, shift, down, t, turn) }
+                },
             )
+            // KP-1: the player line (position, play or pause, what a turn does) while the knob plays the video.
+            HostedPlayerOverlay(player, runtime.settings.myplayHostedSeekSeconds, Modifier.align(Alignment.BottomCenter))
             if (a11yHint) HostedA11yHint(Modifier.align(Alignment.BottomCenter))
             // LR-1: typing into the app's text field (inside the parked picture only).
             HostedTextInput(knob)
