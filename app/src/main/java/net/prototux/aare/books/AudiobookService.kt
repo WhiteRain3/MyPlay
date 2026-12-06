@@ -244,7 +244,6 @@ class AudiobookService : MediaLibraryService() {
         /** The most a book's text may be (the longest Gutenberg books are a few MB). */
         const val MAX_TEXT_BYTES = 12L * 1024 * 1024
 
-        /** A plain HTTPS GET with the User-Agent "MyPlay" and nothing about the phone, at most [maxBytes]. */
         /** All of [input], or an IOException once it passes [maxBytes]. */
         internal fun readCapped(input: java.io.InputStream, maxBytes: Long): ByteArray {
             val out = java.io.ByteArrayOutputStream()
@@ -260,6 +259,7 @@ class AudiobookService : MediaLibraryService() {
             return out.toByteArray()
         }
 
+        /** A plain HTTPS GET with the User-Agent "MyPlay" and nothing about the phone, at most [maxBytes]. */
         internal fun get(url: String, maxBytes: Long = MAX_JSON_BYTES): String {
             val c = URL(url).openConnection() as HttpURLConnection
             return try {
