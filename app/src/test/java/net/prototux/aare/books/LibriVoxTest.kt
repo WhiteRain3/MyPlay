@@ -1,0 +1,55 @@
+package net.prototux.aare.books
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** AB-1: the LibriVox catalogue client (a hand-written answer in the API's documented shape). */
+class LibriVoxTest {
+    private val answer = """
+        {"books":[{"id":"42","title":"A Sample Voyage","description":"<p>A <b>tale</b> &amp; more.</p>",
+          "url_text_source":"http://www.gutenberg.org/etext/1234","language":"English","totaltimesecs":3700,
+          "authors":[{"id":"7","first_name":"Ann","last_name":"Writer"}],
+          "genres":[{"id":"1","name":"Action & Adventure Fiction"}],
+          "sections":[
+            {"id":"2","section_number":"2","title":"The Storm","listen_url":"http://archive.org/download/x/x_02.mp3","playtime":"1800"},
+            {"id":"1","section_number":"1","title":"The Harbour","listen_url":"https://archive.org/download/x/x_01.mp3","playtime":1900},
+            {"id":"3","section_number":"3","title":"No file","listen_url":""}
+          ]},
+          {"id":"","title":"No id"},
+          {"id":"43","title":"Bare"}]}
+    """.trimIndent()
+
+    @Test fun readsABook() {
+        val books = LibriVox.parse(answer)
+        assertEquals(listOf("42", "43"), books.map { it.id })
+        val b = books[0]
+        assertEquals("A Sample Voyage", b.title)
+        assertEquals("Ann Writer", b.author)
+        assertEquals("English", b.language)
+        assertEquals(listOf("Action & Adventure Fiction"), b.genres)
+        assertEquals(3700, b.totalSecs)
+        assertEquals("A tale & more.", b.description)
+        assertEquals(1234, Gutenberg.ebookNumber(b.textSource))
+        // In order, https, the one without a file left out; numbers as strings or numbers.
+        assertEquals(listOf(1, 2), b.sections.map { it.number })
+        assertEquals("https://archive.org/download/x/x_02.mp3", b.sections[1].url)
+        assertEquals(listOf(1900L, 1800L), b.sections.map { it.secs })
+    }
+
+    @Test fun nothingFoundOrNonsenseIsEmpty() {
+        assertEquals(emptyList<LibriVox.Book>(), LibriVox.parse("""{"error":"Audiobooks could not be found"}"""))
+        assertEquals(emptyList<LibriVox.Book>(), LibriVox.parse("<html>"))
+        assertEquals(emptyList<LibriVox.Book>(), LibriVox.parse(""))
+    }
+
+    @Test fun theRequest() {
+        val u = LibriVox.url(LibriVox.Query(title = "treasure island", author = "Robert Louis Stevenson", offset = 50))
+        assertTrue(u.startsWith("https://librivox.org/api/feed/audiobooks/?format=json&extended=1"))
+        assertTrue(u.contains("&title=treasure+island"))
+        assertTrue("last name only", u.contains("&author=Stevenson"))
+        assertTrue(u.endsWith("&limit=50&offset=50"))
+        assertTrue(LibriVox.url(LibriVox.Query(genre = "Children's Fiction")).contains("&genre=Children%27s+Fiction"))
+    }
+}

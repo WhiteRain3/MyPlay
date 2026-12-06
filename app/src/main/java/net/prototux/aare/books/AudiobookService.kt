@@ -1,0 +1,257 @@
+package net.prototux.aare.books
+
+import android.content.Context
+import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.session.LibraryResult
+import androidx.media3.session.MediaLibraryService
+import androidx.media3.session.MediaSession
+import com.google.common.collect.ImmutableList
+import com.google.common.util.concurrent.Futures
+import com.google.common.util.concurrent.ListenableFuture
+import com.google.common.util.concurrent.MoreExecutors
+import net.prototux.aare.DiagLog
+import net.prototux.aare.R
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
+
+/**
+ * AB-1: MyPlay's audiobooks, free public-domain readings from LibriVox, as a media library like
+ * any media app: the car's media screen browses it with the knob (languages, genres, the newest,
+ * search with the letter ring) and plays it as a normal media session, so it carries on while
+ * driving. The steering wheel's next and previous go chapter by chapter; a book goes on where it
+ * stopped. MyPlay's own implementation.
+ */
+class AudiobookService : MediaLibraryService() {
+    private var session: MediaLibrarySession? = null
+    private val io = MoreExecutors.listeningDecorator(Executors.newFixedThreadPool(2) { r -> Thread(r, "myplay-books").apply { isDaemon = true } })
+    private val books = ConcurrentHashMap<String, LibriVox.Book>()
+    private val searches = ConcurrentHashMap<String, List<LibriVox.Book>>()
+    private val main = Handler(Looper.getMainLooper())
+    private lateinit var store: BookStore
+
+    override fun onCreate() {
+        super.onCreate()
+        store = BookStore(this)
+        val player = ExoPlayer.Builder(this)
+            .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_SPEECH).build(), true)
+            .setHandleAudioBecomingNoisy(true)
+            .build()
+        player.addListener(object : Player.Listener {
+            override fun onIsPlayingChanged(isPlaying: Boolean) { save(player) }
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) { save(player) }
+        })
+        session = MediaLibrarySession.Builder(this, player, Callback()).build()
+        main.postDelayed(saver, SAVE_EVERY_MS)
+    }
+
+    private val saver = object : Runnable {
+        override fun run() {
+            session?.player?.let { if (it.isPlaying) save(it) }
+            main.postDelayed(this, SAVE_EVERY_MS)
+        }
+    }
+
+    /** Where the book is now, kept for "Continue listening". */
+    private fun save(player: Player) {
+        val item = player.currentMediaItem ?: return
+        val node = BookTree.parse(item.mediaId) as? BookTree.Node.Chapter ?: return
+        val md = item.mediaMetadata
+        store.put(BookTree.Progress(node.bookId, node.index, player.currentPosition.coerceAtLeast(0),
+            md.albumTitle?.toString().orEmpty(), md.artist?.toString().orEmpty(), System.currentTimeMillis()))
+    }
+
+    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? = session
+
+    override fun onDestroy() {
+        main.removeCallbacks(saver)
+        session?.let { s -> save(s.player); s.player.release(); s.release() }
+        session = null
+        io.shutdownNow()
+        super.onDestroy()
+    }
+
+    // ---- the catalogue ----
+
+    private fun fetch(q: LibriVox.Query): List<LibriVox.Book> {
+        val list = runCatching { LibriVox.parse(get(LibriVox.url(q))) }
+            .onFailure { DiagLog.add("audiobooks: LibriVox didn't answer: ${it.message}") }
+            .getOrDefault(emptyList())
+        list.forEach { books[it.id] = it }
+        return list
+    }
+
+    private fun book(id: String): LibriVox.Book? = books[id] ?: fetch(LibriVox.Query(id = id)).firstOrNull { it.id == id }
+
+    private fun booksFor(node: BookTree.Node): List<LibriVox.Book> = when (node) {
+        BookTree.Node.Newest -> fetch(LibriVox.Query(since = System.currentTimeMillis() / 1000 - NEWEST_DAYS * 86_400))
+        is BookTree.Node.Genre -> {
+            // The catalogue can't filter by language: two pages of the genre, then this language's.
+            val pages = if (node.language == null) 1 else 2
+            BookTree.inLanguage((0 until pages).flatMap { fetch(LibriVox.Query(genre = node.genre, offset = it * LibriVox.PAGE)) }, node.language)
+        }
+        else -> emptyList()
+    }
+
+    // ---- the tree as media items ----
+
+    private fun folder(node: BookTree.Node, title: String, subtitle: String? = null, type: Int = MediaMetadata.MEDIA_TYPE_FOLDER_AUDIO_BOOKS) =
+        MediaItem.Builder().setMediaId(BookTree.id(node)).setMediaMetadata(
+            MediaMetadata.Builder().setTitle(title).setSubtitle(subtitle).setIsBrowsable(true).setIsPlayable(false).setMediaType(type).build(),
+        ).build()
+
+    private fun bookItem(b: LibriVox.Book) = folder(
+        BookTree.Node.Book(b.id), b.title, listOfNotNull(b.author.ifEmpty { null }, hours(b.totalSecs)).joinToString(" · "),
+        MediaMetadata.MEDIA_TYPE_AUDIO_BOOK,
+    )
+
+    private fun chapterItem(b: LibriVox.Book, i: Int): MediaItem {
+        val s = b.sections[i]
+        return MediaItem.Builder().setMediaId(BookTree.id(BookTree.Node.Chapter(b.id, i))).setUri(Uri.parse(s.url))
+            .setMediaMetadata(
+                MediaMetadata.Builder().setTitle(s.title.ifEmpty { getString(R.string.myplay_books_chapter, i + 1) })
+                    .setArtist(b.author).setAlbumTitle(b.title).setTrackNumber(i + 1).setTotalTrackCount(b.sections.size)
+                    .setIsBrowsable(false).setIsPlayable(true).setMediaType(MediaMetadata.MEDIA_TYPE_AUDIO_BOOK_CHAPTER).build(),
+            ).build()
+    }
+
+    private fun resumeItem(p: BookTree.Progress) = MediaItem.Builder().setMediaId(BookTree.id(BookTree.Node.Resume(p.bookId)))
+        .setMediaMetadata(
+            MediaMetadata.Builder().setTitle(p.title).setSubtitle(getString(R.string.myplay_books_resume_at, p.index + 1))
+                .setArtist(p.author).setIsBrowsable(false).setIsPlayable(true).setMediaType(MediaMetadata.MEDIA_TYPE_AUDIO_BOOK).build(),
+        ).build()
+
+    private fun children(parentId: String): List<MediaItem> = when (val n = BookTree.parse(parentId)) {
+        BookTree.Node.Root -> listOf(
+            folder(BookTree.Node.Continue, getString(R.string.myplay_books_continue)),
+            folder(BookTree.Node.Languages, getString(R.string.myplay_books_languages)),
+            folder(BookTree.Node.Genres, getString(R.string.myplay_books_genres)),
+            folder(BookTree.Node.Newest, getString(R.string.myplay_books_newest)),
+            // The sources, credited where the books are chosen.
+            MediaItem.Builder().setMediaId("credit").setMediaMetadata(
+                MediaMetadata.Builder().setTitle(getString(R.string.myplay_books_credit)).setIsBrowsable(false).setIsPlayable(false).build(),
+            ).build(),
+        )
+        BookTree.Node.Continue -> BookTree.continueList(store.all()).map(::resumeItem)
+        BookTree.Node.Languages -> LibriVox.LANGUAGES.map { folder(BookTree.Node.Language(it), it) }
+        BookTree.Node.Genres -> LibriVox.GENRES.map { folder(BookTree.Node.Genre(it, null), it) }
+        is BookTree.Node.Language -> LibriVox.GENRES.map { folder(BookTree.Node.Genre(it, n.language), it) }
+        BookTree.Node.Newest, is BookTree.Node.Genre -> booksFor(n).filter { it.sections.isNotEmpty() }.map(::bookItem)
+        is BookTree.Node.Book -> book(n.id)?.let { b -> b.sections.indices.map { chapterItem(b, it) } }.orEmpty()
+        else -> emptyList()
+    }
+
+    private fun <T> page(all: List<T>, page: Int, size: Int): ImmutableList<T> {
+        if (size <= 0) return ImmutableList.copyOf(all)
+        val from = (page * size).coerceAtMost(all.size)
+        return ImmutableList.copyOf(all.subList(from, (from + size).coerceAtMost(all.size)))
+    }
+
+    /** A book's chapters as the player's list, starting at the asked chapter and place. */
+    private fun playlist(item: MediaItem): MediaSession.MediaItemsWithStartPosition? {
+        val node = BookTree.parse(item.mediaId) ?: return null
+        val id = when (node) { is BookTree.Node.Chapter -> node.bookId; is BookTree.Node.Resume -> node.bookId; else -> return null }
+        val b = book(id)?.takeIf { it.sections.isNotEmpty() } ?: return null
+        val (index, pos) = BookTree.start(node, store.get(id))
+        val at = index.coerceIn(0, b.sections.size - 1)
+        return MediaSession.MediaItemsWithStartPosition(b.sections.indices.map { chapterItem(b, it) }, at, pos)
+    }
+
+    private inner class Callback : MediaLibrarySession.Callback {
+        override fun onGetLibraryRoot(session: MediaLibrarySession, browser: MediaSession.ControllerInfo, params: LibraryParams?): ListenableFuture<LibraryResult<MediaItem>> =
+            Futures.immediateFuture(LibraryResult.ofItem(folder(BookTree.Node.Root, getString(R.string.myplay_books_name)), params))
+
+        override fun onGetChildren(session: MediaLibrarySession, browser: MediaSession.ControllerInfo, parentId: String, page: Int, pageSize: Int, params: LibraryParams?): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> =
+            io.submit<LibraryResult<ImmutableList<MediaItem>>> { LibraryResult.ofItemList(page(children(parentId), page, pageSize), params) }
+
+        override fun onGetItem(session: MediaLibrarySession, browser: MediaSession.ControllerInfo, mediaId: String): ListenableFuture<LibraryResult<MediaItem>> =
+            io.submit<LibraryResult<MediaItem>> {
+                val item = when (val n = BookTree.parse(mediaId)) {
+                    is BookTree.Node.Book -> book(n.id)?.let(::bookItem)
+                    is BookTree.Node.Chapter -> book(n.bookId)?.takeIf { n.index < it.sections.size }?.let { chapterItem(it, n.index) }
+                    else -> null
+                }
+                if (item != null) LibraryResult.ofItem(item, null) else LibraryResult.ofError(LibraryResult.RESULT_ERROR_BAD_VALUE)
+            }
+
+        override fun onSearch(session: MediaLibrarySession, browser: MediaSession.ControllerInfo, query: String, params: LibraryParams?): ListenableFuture<LibraryResult<Void>> =
+            io.submit<LibraryResult<Void>> {
+                // A title or an author: both asked, titles first, each book once.
+                val found = (fetch(LibriVox.Query(title = query)) + fetch(LibriVox.Query(author = query)))
+                    .distinctBy { it.id }.filter { it.sections.isNotEmpty() }
+                searches[query] = found
+                session.notifySearchResultChanged(browser, query, found.size, params)
+                LibraryResult.ofVoid()
+            }
+
+        override fun onGetSearchResult(session: MediaLibrarySession, browser: MediaSession.ControllerInfo, query: String, page: Int, pageSize: Int, params: LibraryParams?): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> =
+            Futures.immediateFuture(LibraryResult.ofItemList(page(searches[query].orEmpty().map(::bookItem), page, pageSize), params))
+
+        override fun onSetMediaItems(mediaSession: MediaSession, controller: MediaSession.ControllerInfo, mediaItems: MutableList<MediaItem>, startIndex: Int, startPositionMs: Long): ListenableFuture<MediaSession.MediaItemsWithStartPosition> =
+            io.submit<MediaSession.MediaItemsWithStartPosition> {
+                mediaItems.singleOrNull()?.let(::playlist)
+                    ?: MediaSession.MediaItemsWithStartPosition(mediaItems.mapNotNull(::resolved), startIndex, startPositionMs)
+            }
+
+        override fun onAddMediaItems(mediaSession: MediaSession, controller: MediaSession.ControllerInfo, mediaItems: MutableList<MediaItem>): ListenableFuture<MutableList<MediaItem>> =
+            io.submit<MutableList<MediaItem>> { mediaItems.mapNotNull(::resolved).toMutableList() }
+    }
+
+    /** A chapter as the player needs it (a controller sends ids without the file). */
+    private fun resolved(item: MediaItem): MediaItem? {
+        val n = BookTree.parse(item.mediaId) as? BookTree.Node.Chapter ?: return null
+        val b = book(n.bookId) ?: return null
+        return if (n.index < b.sections.size) chapterItem(b, n.index) else null
+    }
+
+    private fun hours(secs: Long): String? = if (secs <= 0) null else getString(R.string.myplay_books_length, secs / 3600, (secs % 3600) / 60)
+
+    companion object {
+        private const val SAVE_EVERY_MS = 15_000L
+        private const val NEWEST_DAYS = 60L
+        private const val TIMEOUT_MS = 15_000
+
+        /** A plain HTTPS GET with the User-Agent "MyPlay" and nothing about the phone. */
+        internal fun get(url: String): String {
+            val c = URL(url).openConnection() as HttpURLConnection
+            return try {
+                c.connectTimeout = TIMEOUT_MS
+                c.readTimeout = TIMEOUT_MS
+                c.setRequestProperty("User-Agent", "MyPlay")
+                if (c.responseCode !in 200..299) throw java.io.IOException("HTTP ${c.responseCode}")
+                c.inputStream.bufferedReader().use { it.readText() }
+            } finally {
+                c.disconnect()
+            }
+        }
+    }
+}
+
+/** AB-1: where each book was left, on the phone only (not a setting, not in backups). */
+internal class BookStore(context: Context) {
+    private val prefs = context.getSharedPreferences("myplay_books", Context.MODE_PRIVATE)
+
+    fun all(): List<BookTree.Progress> = prefs.getStringSet(KEY, emptySet()).orEmpty().mapNotNull(BookTree::decode)
+
+    fun get(bookId: String): BookTree.Progress? = all().firstOrNull { it.bookId == bookId }
+
+    fun put(p: BookTree.Progress) {
+        val rest = all().filter { it.bookId != p.bookId }
+        val keep = BookTree.continueList(rest + p, MAX)
+        prefs.edit().putStringSet(KEY, keep.map(BookTree::encode).toSet()).apply()
+    }
+
+    private companion object {
+        const val KEY = "progress"
+        const val MAX = 30
+    }
+}

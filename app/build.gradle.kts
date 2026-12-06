@@ -145,6 +145,8 @@ dependencies {
     implementation(libs.androidx.car.app)
     implementation(libs.androidx.car.app.projected)
     implementation(libs.media3.session)
+    // AB-1: the audiobooks' own player (Apache 2.0, as media3-session).
+    implementation(libs.media3.exoplayer)
     implementation(libs.kotlinx.coroutines.android)
     // Car audio without the screen-capture consent: through Shizuku (adb rights), or Android's
     // audio-policy interface when installed as a privileged app (tools/magisk).

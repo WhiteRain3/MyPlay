@@ -1166,7 +1166,10 @@ class CarRuntime(
                         when (app.kind) {
                             CarAppKind.MEDIA -> {
                                 val m = mediaApps.firstOrNull { it.packageName == app.packageName }
-                                if (m != null) media.Screen(m, ui.drivingRestricted, mod)
+                                // AB-1: an audiobook's text only while parked (the car's own word, as for video).
+                                if (m != null) androidx.compose.runtime.CompositionLocalProvider(
+                                    net.prototux.aare.books.LocalBookTextAllowed provides ui.videoParked,
+                                ) { media.Screen(m, ui.drivingRestricted, mod) }
                             }
                             CarAppKind.MESSAGING -> MessagingScreen(app, ui.drivingRestricted, this@CarRuntime, mod)
                             // SO-2: the phone's screen is a picture too: it follows the car alone, never passenger mode.
