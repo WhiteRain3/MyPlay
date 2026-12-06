@@ -176,4 +176,7 @@
     <string name="myplay_books_text_loading" translatable="false">Getting the book\'s text…</string>
     <string name="myplay_books_text_none" translatable="false">No text to follow for this chapter</string>
     <string name="myplay_books_text_offline" translatable="false">The book\'s text couldn\'t be fetched</string>
+    <string name="myplay_books_unreachable" translatable="false">Couldn\'t reach LibriVox: check the phone\'s internet</string>
+    <string name="myplay_books_none_found" translatable="false">No books found</string>
+    <string name="myplay_books_no_chapters" translatable="false">This book has no chapters to play yet</string>
 </resources>

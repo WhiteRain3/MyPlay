@@ -52,4 +52,16 @@ class LibriVoxTest {
         assertTrue(u.endsWith("&limit=50&offset=50"))
         assertTrue(LibriVox.url(LibriVox.Query(genre = "Children's Fiction")).contains("&genre=Children%27s+Fiction"))
     }
+
+    /** The dispatcher: unknown fields, odd shapes and a book with no chapters are read without trouble. */
+    @Test fun oddAnswersAreReadDefensively() {
+        val odd = """{"books":[42,"x",null,{"id":7,"title":"T","new_field":{"a":1},"sections":"none","authors":[{"x":1}],
+            "genres":[null],"totaltimesecs":"n/a"}],"extra":true}"""
+        val b = LibriVox.parse(odd).single()
+        assertEquals("7", b.id)
+        assertEquals(emptyList<LibriVox.Section>(), b.sections)
+        assertEquals("", b.author)
+        assertEquals(0L, b.totalSecs)
+        assertEquals(emptyList<LibriVox.Book>(), LibriVox.parse("""{"books":"nope"}"""))
+    }
 }
