@@ -431,6 +431,15 @@
     <string name="next_apps_touch_label" translatable="false">Allow touch on phone screen</string>
     <string name="next_apps_touch_help" translatable="false">Turn on MyPlay in Accessibility</string>
     <string name="next_apps_knob_a11y_label" translatable="false">Use the knob in phone apps</string>
+    <string name="next_books_label" translatable="false">Audiobooks</string>
+    <string name="next_books_help" translatable="false">Free LibriVox readings, also on the car</string>
+    <string name="next_books_search_label" translatable="false">Title or author</string>
+    <string name="next_books_clear_label" translatable="false">Clear search</string>
+    <string name="next_books_loading_help" translatable="false">Loading…</string>
+    <string name="next_books_empty_help" translatable="false">Nothing here</string>
+    <string name="next_books_error_help" translatable="false">Couldn\'t reach LibriVox</string>
+    <string name="next_books_retry_label" translatable="false">Try again</string>
+    <string name="next_books_playing_help" translatable="false">Playing: %1$s</string>
     <string name="next_apps_seek_label" translatable="false">Knob turn in a video</string>
     <string name="next_apps_seek_seconds_label" translatable="false">Skip %1$d s</string>
     <string name="next_apps_seek_info" translatable="false">While a phone app plays a video on the car, the knob is its player: push to play or pause, turn to skip back or on by this much. A double push or up and down reach the app\'s own controls.</string>

@@ -29,6 +29,7 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.NotificationsNone
 import androidx.compose.material.icons.outlined.Smartphone
 import androidx.compose.material.icons.outlined.TouchApp
+import androidx.compose.material.icons.outlined.Headphones
 import androidx.compose.material.icons.outlined.Tv
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowDownward
@@ -163,6 +164,10 @@ fun NextAppsRoot() {
                     if (!standalone) stringResource(R.string.next_car_off_label) else stringResource(R.string.next_apps_count_label, allowed.size),
                     Icons.Outlined.Smartphone, note = RowNote.Help(stringResource(R.string.next_apps_phone_apps_help)),
                 ) { nav.open("apps/phone-apps") }
+                NextDivider()
+                // AB-1: the car's audiobooks, browsed and played from the phone too.
+                NextValueRow(stringResource(R.string.next_books_label), icon = Icons.Outlined.Headphones,
+                    note = RowNote.Help(stringResource(R.string.next_books_help))) { nav.open("apps/audiobooks") }
             }
         }
         if (l == null) item { NextNote(stringResource(R.string.next_apps_loading_help)) }

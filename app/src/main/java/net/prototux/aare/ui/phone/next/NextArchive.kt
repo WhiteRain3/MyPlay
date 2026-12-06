@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Archive
+import androidx.compose.material.icons.outlined.Headphones
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.GridView
@@ -255,6 +256,7 @@ fun NextAboutPage() {
                 { NextValueRow(stringResource(R.string.next_about_thanks_label), icon = Icons.Outlined.FavoriteBorder) { sheet = "thanks" } },
                 { NextValueRow(stringResource(R.string.next_about_licences_label), icon = Icons.Outlined.Description) { sheet = "oss" } },
                 { NextValueRow(stringResource(R.string.next_about_map_data_label), "OpenStreetMap", Icons.Outlined.Map) { sheet = "osm" } },
+                { NextValueRow(stringResource(R.string.next_books_label), "LibriVox", Icons.Outlined.Headphones) { sheet = "books" } },
             ))
             Spacer(Modifier.height(12.dp))
         }
@@ -282,6 +284,13 @@ fun NextAboutPage() {
                     }
                 }
             }
+        }
+        // AB-1: the audiobooks' credit.
+        "books" -> NextSheet(stringResource(R.string.next_books_label), { sheet = null }) {
+            Text(stringResource(R.string.myplay_books_credit), style = NextType.Value, color = NextColors.Text2)
+            Spacer(Modifier.height(16.dp))
+            NextButton("librivox.org", { open("https://librivox.org") }, Modifier.fillMaxWidth(), ButtonKind.GHOST)
+            NextButton("gutenberg.org", { open("https://www.gutenberg.org") }, Modifier.fillMaxWidth(), ButtonKind.GHOST)
         }
         "osm" -> NextSheet(stringResource(R.string.next_about_map_data_label), { sheet = null }) {
             Text(stringResource(R.string.phone_osm_notice), style = NextType.Value, color = NextColors.Text2)
