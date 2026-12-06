@@ -542,6 +542,8 @@ class ProjectionService : Service() {
         consent.replace(null)?.let { runCatching { it.stop() } }
         val p = runCatching { mpm.getMediaProjection(code, data) }.onFailure { log("audio capture: ${it.message}") }.getOrNull()
         consent.replace(p)
+        // LB-7 (the Reviewer): the old consent's own stop is ignored above, so with no new one its mirror goes here.
+        if (p == null) net.prototux.aare.mirror.PhoneMirror.release()
         p?.registerCallback(object : MediaProjection.Callback() {
             override fun onStop() {
                 // LB-7: the consent this replaced says it stopped (late): the new one stays.

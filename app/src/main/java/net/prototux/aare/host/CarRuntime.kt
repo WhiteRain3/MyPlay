@@ -996,7 +996,10 @@ class CarRuntime(
     fun videoWheelJump(forward: Boolean): Boolean {
         val p = media.playback.value ?: return false
         val at = CarVideo.positionNow(p.positionMs, p.sampledAtMs, p.playing, p.durationMs, android.os.SystemClock.elapsedRealtime())
-        val to = CarVideo.wheelJump(settings.myplayVideoWheelJump, p.packageName in realApps(), media.transport.value.canSeek,
+        // Only a phone app on the car: shown, playing as sound only, or kept for a moment; not one playing on the phone itself.
+        val shown = (ui.screen as? CarScreen.App)?.appId?.let { id -> ui.apps.firstOrNull { it.id == id }?.packageName }
+        val onCar = p.packageName in realApps() && p.packageName in setOfNotNull(shown, ui.soundOnly, hostedApps.keptPackage)
+        val to = CarVideo.wheelJump(settings.myplayVideoWheelJump, onCar, media.transport.value.canSeek,
             at, p.durationMs, forward) ?: return false
         media.seekTo(to)
         return true
