@@ -45,7 +45,7 @@ internal class HostedPlayer(
     private val playPause: () -> Boolean,
     private val seekBy: (Long) -> Boolean,
     private val seekStepMs: () -> Long,
-    /** A tap on the video's middle, which shows the app's controls. */
+    /** A tap on the video, clear of its central buttons ([PlayerKnob.wakePoint]), which shows the app's controls. */
     private val wakeTap: () -> Unit,
     /** The app says it is a video app (its category): keep its controls up even with no session. */
     private val videoApp: Boolean,
@@ -84,8 +84,8 @@ internal class HostedPlayer(
             PlayerKnob.Action.None -> { schedule(scope); true }
             PlayerKnob.Action.PlayPause -> { playPause(); show(); true }
             PlayerKnob.Action.Pass -> {
-                // Focus mode over a video, or a video app with no session: keep its controls up.
-                if (down && (player || (session == null && videoApp))) wake(force = false)
+                // Focus mode over a playing video, or a video app with no session: keep its controls up.
+                if (down && (player || session == null)) wake(force = false)
                 walker()
             }
         }
@@ -111,6 +111,8 @@ internal class HostedPlayer(
     }
 
     private fun wake(force: Boolean) {
+        // Never while the video is paused (its controls stay up, and a tap could play it again).
+        if (!PlayerKnob.mayWake(session != null, session?.playing == true, videoApp)) return
         val now = SystemClock.uptimeMillis()
         val reads = knob.on
         if (!force && !PlayerKnob.shouldWake(reads, knob.controlsShown, lastWakeAt, now)) return

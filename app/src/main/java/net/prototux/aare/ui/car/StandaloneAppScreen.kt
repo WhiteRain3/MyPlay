@@ -161,8 +161,7 @@ internal fun StandaloneAppScreen(runtime: CarRuntime, driving: Boolean, packageN
             seekStepMs = { runtime.settings.myplayHostedSeekSeconds * 1_000L },
             wakeTap = {
                 val t = android.os.SystemClock.uptimeMillis()
-                val x = knob.displayW / 2f
-                val y = knob.displayH / 2f
+                val (x, y) = net.prototux.aare.car.PlayerKnob.wakePoint(knob.displayW, knob.displayH)
                 launcher.touch(t, t, MotionEvent.ACTION_DOWN, x, y, 0)
                 launcher.touch(t, t + TAP_MS, MotionEvent.ACTION_UP, x, y, 0)
             },

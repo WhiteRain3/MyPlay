@@ -102,4 +102,15 @@ class PlayerKnobTest {
         assertEquals("4:05", PlayerKnob.clock(245_000))
         assertEquals("1:02:03", PlayerKnob.clock(3_723_000))
     }
+
+    /** The Reviewer's KP-1 HOLD: never wake a paused video's controls, nor tap its centre. */
+    @Test fun wakeOnlyAPlayingVideoAndNeverTheCentre() {
+        assertFalse(PlayerKnob.mayWake(hasSession = true, playing = false, videoApp = true))
+        assertTrue(PlayerKnob.mayWake(hasSession = true, playing = true, videoApp = false))
+        assertTrue(PlayerKnob.mayWake(hasSession = false, playing = false, videoApp = true))
+        assertFalse(PlayerKnob.mayWake(hasSession = false, playing = false, videoApp = false))
+        val (x, y) = PlayerKnob.wakePoint(1000, 600)
+        assertEquals(500f, x)
+        assertTrue("above the central band", y < 600 * 0.4f)
+    }
 }

@@ -134,6 +134,23 @@ class PlayerKnob(
             else -> now - lastWakeAt >= CONTROLS_GUESS_MS
         }
 
+        /**
+         * Whether the app's controls may be woken at all (the Reviewer's KP-1 HOLD): with a session,
+         * only while it plays (a paused video keeps its controls up, and a tap could play it again);
+         * with none, only for a video app.
+         */
+        fun mayWake(hasSession: Boolean, playing: Boolean, videoApp: Boolean): Boolean =
+            if (hasSession) playing else videoApp
+
+        /**
+         * Where the wake tap goes on a [w] x [h] display: the middle of the top third, clear of the
+         * player's central play, pause and skip buttons (the Reviewer: never the centre).
+         */
+        fun wakePoint(w: Int, h: Int): Pair<Float, Float> = w * 0.5f to h * WAKE_Y
+
+        /** How far down the wake tap goes: above the central controls, below the top bar. */
+        const val WAKE_Y = 0.3f
+
         /** "1:02:03" or "4:05". */
         fun clock(ms: Long): String {
             val s = (ms.coerceAtLeast(0) / 1000)
