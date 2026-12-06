@@ -550,6 +550,11 @@ class CarRuntime(
             youTubeApp = youTube
             youTubeCandidates = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { VideoApps.candidates(context) }
             applyApps(found, messaging, launchable)
+            // LB-3: a link sent before the car connected opens now that the car has its apps.
+            if (isCar) PendingCarLink.take(android.os.SystemClock.elapsedRealtime())?.let { (link, at) ->
+                DiagLog.add("send to car: a link sent before the car connected opens now")
+                openVideo(link, sentAtMs = at)
+            }
         }
     }
 
@@ -954,7 +959,7 @@ class CarRuntime(
      * plays. While driving the app's screen waits (paused), and the link opens once parked. Main
      * thread; false (and a notice on the car) when no app allowed on the car screen can open it.
      */
-    fun openVideo(link: String?, packageName: String? = null): Boolean {
+    fun openVideo(link: String?, packageName: String? = null, sentAtMs: Long = android.os.SystemClock.elapsedRealtime()): Boolean {
         val allowed = realApps()
         val pkg = packageName?.takeIf { it in allowed } ?: link?.let {
             val handlers = runCatching {
@@ -978,7 +983,8 @@ class CarRuntime(
             return false
         }
         media.playback.value?.takeIf { it.packageName == entry.packageName && it.playing }?.let { media.pause() }
-        ui.videoLink = CarVideo.Link(entry.packageName, link, android.os.SystemClock.elapsedRealtime())
+        // LB-3: the wait for parking counts from when it was sent, held before the car connected or not.
+        ui.videoLink = CarVideo.Link(entry.packageName, link, sentAtMs)
         actions.openApp(entry)
         return true
     }
