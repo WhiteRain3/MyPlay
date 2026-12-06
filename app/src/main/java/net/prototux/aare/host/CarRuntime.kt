@@ -987,7 +987,9 @@ class CarRuntime(
     fun openPlayingOnCar(): Boolean {
         val p = media.playback.value ?: return false
         if (p.packageName !in realApps()) return false
-        return openVideo(CarVideo.linkForMediaId(p.mediaId), p.packageName)
+        // LB-2: at the point the phone had reached, not from the start.
+        val at = CarVideo.positionNow(p.positionMs, p.sampledAtMs, p.playing, p.durationMs, android.os.SystemClock.elapsedRealtime())
+        return openVideo(CarVideo.linkForMediaId(p.mediaId)?.let { CarVideo.startingAt(it, at) }, p.packageName)
     }
 
     // ------------------------------------------------------------------ actions from the car UI
