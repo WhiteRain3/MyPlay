@@ -19,6 +19,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -93,22 +94,38 @@ fun OrbitRing(
 /**
  * Look C (designs 19, 22): ORBIT's spinner: a [track] circle and an arc of [colour] a little over
  * a quarter round, turning once a second (the turn read in the draw phase only).
+ *
+ * LB-10: it turns in [SpinnerSteps] (12 a second), not every frame: each frame the car screen
+ * draws is one more frame sent to the car, and the phone warms with them while the maps app works
+ * out a route.
  */
 @Composable
 fun OrbitSpinner(size: Dp, stroke: Dp, colour: Color, track: Color, modifier: Modifier = Modifier) {
-    val turn = androidx.compose.animation.core.rememberInfiniteTransition(label = "orbit spinner")
-    val angle = turn.animateFloat(
-        0f, 360f,
-        androidx.compose.animation.core.infiniteRepeatable(tween(1_000, easing = androidx.compose.animation.core.LinearEasing)),
-        label = "orbit spinner angle",
-    )
+    val angle = remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    LaunchedEffect(Unit) {
+        val start = android.os.SystemClock.uptimeMillis()
+        while (true) {
+            angle.floatValue = SpinnerSteps.angle(android.os.SystemClock.uptimeMillis() - start)
+            delay(SpinnerSteps.STEP_MS)
+        }
+    }
     Canvas(modifier.requiredSize(size)) {
         val w = stroke.toPx()
         val inset = w / 2
         val arcSize = Size(this.size.width - w, this.size.height - w)
         drawArc(track, 0f, 360f, false, Offset(inset, inset), arcSize, style = Stroke(w))
-        drawArc(colour, angle.value - 90f, SPINNER_SWEEP, false, Offset(inset, inset), arcSize, style = Stroke(w, cap = StrokeCap.Round))
+        drawArc(colour, angle.floatValue - 90f, SPINNER_SWEEP, false, Offset(inset, inset), arcSize, style = Stroke(w, cap = StrokeCap.Round))
     }
+}
+
+/** LB-10: the spinner's steps: a turn a second in 12 steps of 30 degrees. Pure. */
+object SpinnerSteps {
+    const val PER_TURN = 12
+    const val STEP_MS = 1_000L / PER_TURN
+    private const val STEP_DEGREES = 360f / PER_TURN
+
+    /** The spinner's angle [elapsedMs] after it showed: whole steps only. */
+    fun angle(elapsedMs: Long): Float = ((elapsedMs.coerceAtLeast(0) / STEP_MS) % PER_TURN) * STEP_DEGREES
 }
 
 /** The spinner's arc, in degrees (the sheet's: about 28 % of the ring). */

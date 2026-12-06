@@ -682,6 +682,11 @@ object OrbitSkin : MyPlaySkin {
                             // one value only, the time left (else the distance, else the arrival), larger.
                             (trip?.timeLeft ?: trip?.distanceLeft ?: trip?.arrival)?.let {
                                 FitText(it, TextStyle(fontSize = 26.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold, color = g.text), 150.dp)
+                            } ?: trip?.thisDrive?.let {
+                                // LB-11: no route: this drive so far, smaller and quieter than a route's time left.
+                                Box(Modifier.testTag(THIS_DRIVE_TAG)) {
+                                    FitText(it, TextStyle(fontSize = 18.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold, color = g.secondary), 150.dp)
+                                }
                             }
                         }
                     }
@@ -750,6 +755,8 @@ object OrbitSkin : MyPlaySkin {
 
     const val HUB_SPEED_TAG = "orbit_hub_speed"
     const val SPEED_SOURCE_TAG = "orbit_speed_source"
+    /** LB-11: this drive so far in the speed hub, with no route. */
+    const val THIS_DRIVE_TAG = "orbit_this_drive"
     const val LIMIT_SIGN_TAG = "orbit_limit_sign"
     /** Option A, SL-1: the limit sign when the limit is an estimate (DEFAULTED: dashed ring). */
     const val LIMIT_SIGN_GUESSED_TAG = "orbit_limit_sign_guessed"

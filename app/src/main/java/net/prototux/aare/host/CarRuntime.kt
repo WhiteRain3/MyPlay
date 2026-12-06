@@ -550,6 +550,11 @@ class CarRuntime(
             youTubeApp = youTube
             youTubeCandidates = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { VideoApps.candidates(context) }
             applyApps(found, messaging, launchable)
+            // LB-3: a link sent before the car connected opens now that the car has its apps.
+            if (isCar) PendingCarLink.take(android.os.SystemClock.elapsedRealtime())?.let { (link, at) ->
+                DiagLog.add("send to car: a link sent before the car connected opens now")
+                openVideo(link, sentAtMs = at)
+            }
         }
     }
 
@@ -954,7 +959,7 @@ class CarRuntime(
      * plays. While driving the app's screen waits (paused), and the link opens once parked. Main
      * thread; false (and a notice on the car) when no app allowed on the car screen can open it.
      */
-    fun openVideo(link: String?, packageName: String? = null): Boolean {
+    fun openVideo(link: String?, packageName: String? = null, sentAtMs: Long = android.os.SystemClock.elapsedRealtime()): Boolean {
         val allowed = realApps()
         val pkg = packageName?.takeIf { it in allowed } ?: link?.let {
             val handlers = runCatching {
@@ -978,8 +983,25 @@ class CarRuntime(
             return false
         }
         media.playback.value?.takeIf { it.packageName == entry.packageName && it.playing }?.let { media.pause() }
-        ui.videoLink = CarVideo.Link(entry.packageName, link, android.os.SystemClock.elapsedRealtime())
+        // LB-3: the wait for parking counts from when it was sent, held before the car connected or not.
+        ui.videoLink = CarVideo.Link(entry.packageName, link, sentAtMs)
         actions.openApp(entry)
+        return true
+    }
+
+    /**
+     * LB-4: the wheel's next ([forward]) or previous as a jump within the video a phone app on the
+     * car plays, when the owner chose that; false (do the usual next or previous) otherwise.
+     */
+    fun videoWheelJump(forward: Boolean): Boolean {
+        val p = media.playback.value ?: return false
+        val at = CarVideo.positionNow(p.positionMs, p.sampledAtMs, p.playing, p.durationMs, android.os.SystemClock.elapsedRealtime())
+        // Only a phone app on the car: shown, playing as sound only, or kept for a moment; not one playing on the phone itself.
+        val shown = (ui.screen as? CarScreen.App)?.appId?.let { id -> ui.apps.firstOrNull { it.id == id }?.packageName }
+        val onCar = p.packageName in realApps() && p.packageName in setOfNotNull(shown, ui.soundOnly, hostedApps.keptPackage)
+        val to = CarVideo.wheelJump(settings.myplayVideoWheelJump, onCar, media.transport.value.canSeek,
+            at, p.durationMs, forward) ?: return false
+        media.seekTo(to)
         return true
     }
 
@@ -987,7 +1009,9 @@ class CarRuntime(
     fun openPlayingOnCar(): Boolean {
         val p = media.playback.value ?: return false
         if (p.packageName !in realApps()) return false
-        return openVideo(CarVideo.linkForMediaId(p.mediaId), p.packageName)
+        // LB-2: at the point the phone had reached, not from the start.
+        val at = CarVideo.positionNow(p.positionMs, p.sampledAtMs, p.playing, p.durationMs, android.os.SystemClock.elapsedRealtime())
+        return openVideo(CarVideo.linkForMediaId(p.mediaId)?.let { CarVideo.startingAt(it, at) }, p.packageName)
     }
 
     // ------------------------------------------------------------------ actions from the car UI

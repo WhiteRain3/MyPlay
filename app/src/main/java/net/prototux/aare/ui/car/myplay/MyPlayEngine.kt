@@ -908,7 +908,7 @@ private fun EngineShellThemed(
                     val hubMod = edge.align(Alignment.BottomStart).slot(Slot.HUB).stop(STOP_HUB)
                     // O8: the speed and its limit in the hub (ORBIT), read only while shown.
                     if (skin.speedInHub && skin.showsSpeed && state.speedSource != SpeedSourceMode.OFF) {
-                        EngineSpeed(state, sources.speed) { skin.HubSpeed(slots.trip, it, hubMod) }
+                        EngineSpeed(state, sources.speed) { skin.HubSpeed(slots.trip ?: LocalDriveSoFar.current?.let { d -> TripSlot(null, null, thisDrive = d) }, it, hubMod) }
                     } else skin.Hub(slots.trip, hubMod)
                 }
                 // N8: at the top of the home: in a call its strip, and a notice under it; their parts are home stops.
@@ -1165,17 +1165,20 @@ private fun EngineSpeed(state: CarUiState, source: SpeedSource, content: @Compos
         delay(WHY_LOG_AFTER_MS)
         if (why != null) net.prototux.aare.DiagLog.add("Speed limit: ${why.line}")
     }
+    // LB-11: this drive so far, for the speed hub when there is no route.
+    var soFar by remember { mutableStateOf<String?>(null) }
     // Again each second, so a speed the car stopped sending goes away.
     LaunchedEffect(feed, inputs) {
         while (true) {
             feed.update(inputs.copy(margin = source.margin()))
             net.prototux.aare.car.DriveSummary.sample(feed.reading, System.currentTimeMillis()) // MyPlay: the drive's summary line
+            soFar = net.prototux.aare.car.DriveSummary.soFar(System.currentTimeMillis())
             delay(SPEED_TICK_MS)
         }
     }
     DisposableEffect(feed) { onDispose { feed.release(); limits?.close(); SpeedLimitDiag.why = null; net.prototux.aare.car.DriveSummary.pause() } }
     // #7: the limit sign's one pulse when the limit changes (LP-1: its own switch).
-    CompositionLocalProvider(LocalLimitPulse provides state.limitPulse,
+    CompositionLocalProvider(LocalLimitPulse provides state.limitPulse, LocalDriveSoFar provides soFar,
         LocalSpeedSourceMark provides net.prototux.aare.host.templates.MapAreaDebug.show) { content(feed.reading) }
 }
 
@@ -1263,6 +1266,9 @@ internal const val MUSIC_OPENS_ON = MUSIC_NEXT
 
 /** SP-1: whether the speed shows where it comes from (CAR or GPS): the phone's picture, and the Developer check. */
 val LocalSpeedSourceMark = androidx.compose.runtime.staticCompositionLocalOf { false }
+
+/** LB-11: this drive so far ("12.3 km · 18 min"), from the car session's tally; null before a minute or outside one. */
+val LocalDriveSoFar = androidx.compose.runtime.compositionLocalOf<String?> { null }
 
 /** HN-2: the hints round the hub (their layer). */
 internal const val SLOT_HINTS = "slot_hints"

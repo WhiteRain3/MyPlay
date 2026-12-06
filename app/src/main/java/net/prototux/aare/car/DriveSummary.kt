@@ -40,6 +40,9 @@ internal class DriveTally {
         metres += reading.kmh / 3.6 * dtMs / 1_000.0
     }
 
+    /** LB-11: how far this drive has gone by the speed shown, in km. */
+    val km: Double get() = metres / 1_000.0
+
     /** The log line for a drive of [durationMs]. */
     fun line(durationMs: Long): String {
         val minutes = (durationMs / 60_000.0).roundToInt()
@@ -85,11 +88,35 @@ internal object DriveSummary {
     /** The speed left the screen: the next sample starts afresh. */
     @Synchronized fun pause() { lastAt = null }
 
+    /**
+     * LB-11: this drive so far for the car screen ("12.3 km · 18 min"), or null outside a session or
+     * before there is anything to say ([DriveSoFar.text]). Only on the screen: nothing is kept.
+     */
+    @Synchronized fun soFar(nowMs: Long): String? {
+        val t = tally ?: return null
+        return DriveSoFar.text(t.km, nowMs - startedAt)
+    }
+
     /** The session ended at [nowMs]: the line for the log, or null if none started. */
     @Synchronized fun end(nowMs: Long): String? {
         val t = tally ?: return null
         tally = null
         lastAt = null
         return t.line(nowMs - startedAt)
+    }
+}
+
+/** LB-11: this drive's distance and time, as the car's drive view shows them. Pure. */
+internal object DriveSoFar {
+    /** Before this, nothing is shown (a drive that has only just begun). */
+    const val FROM_MS = 60_000L
+
+    /** "12.3 km · 18 min", "104 km · 1 h 05"; null under [FROM_MS] (or a clock gone back). */
+    fun text(km: Double, durationMs: Long): String? {
+        if (durationMs < FROM_MS) return null
+        val distance = if (km >= 100) String.format(Locale.ROOT, "%.0f km", km) else String.format(Locale.ROOT, "%.1f km", km.coerceAtLeast(0.0))
+        val minutes = durationMs / 60_000
+        val time = if (minutes < 60) "$minutes min" else String.format(Locale.ROOT, "%d h %02d", minutes / 60, minutes % 60)
+        return "$distance · $time"
     }
 }

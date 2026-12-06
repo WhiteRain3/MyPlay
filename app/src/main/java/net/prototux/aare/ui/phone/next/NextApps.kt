@@ -82,6 +82,7 @@ import net.prototux.aare.ui.phone.withYouTubeApp
 import net.prototux.aare.ui.phone.swappedVideoApp
 import net.prototux.aare.host.myplayVideoApp
 import net.prototux.aare.car.myplayHostedSeekSeconds
+import net.prototux.aare.host.myplayVideoWheelJump
 import net.prototux.aare.ui.phone.youTubeAppOnCar
 
 /** VA-16: the Video app swap runs here, not on the page, so it finishes even if the page is left. */
@@ -330,6 +331,7 @@ fun NextPhoneAppsPage() {
     val available = remember(resumed, shizuku) { runCatching { AppLauncher.available(ctx) }.getOrDefault(false) }
     // VA-4: the YouTube app is the owner's "Video app", or the one MyPlay finds (a patched build first).
     val videoChoice by rememberSetting("myplay_video_app") { myplayVideoApp }
+    val wheelJump by rememberSetting("myplay_video_wheel_jump") { myplayVideoWheelJump } // LB-4
     val youTubePkg by produceState<String?>(null, videoChoice, resumed) {
         value = withContext(Dispatchers.IO) { runCatching { net.prototux.aare.host.VideoApps.youTubeApp(ctx, settings) }.getOrNull() }
     }
@@ -370,6 +372,16 @@ fun NextPhoneAppsPage() {
                     stringResource(R.string.next_apps_launch_label), enabled, { settings.standaloneApps = it }, Icons.Outlined.Smartphone,
                     note = RowNote.Warn(stringResource(R.string.next_apps_parked_warn_help)), info = stringResource(R.string.next_apps_launch_info),
                     enabled = available || enabled,
+                )
+            }
+        }
+        // LB-4: the wheel's next and previous in a video app: the next video (default), or a jump in it.
+        if (enabled) item {
+            Spacer(Modifier.height(12.dp))
+            NextCard {
+                NextSwitchRow(
+                    stringResource(R.string.next_apps_wheel_jump_label), wheelJump, { settings.myplayVideoWheelJump = it }, Icons.Outlined.Tv,
+                    info = stringResource(R.string.next_apps_wheel_jump_info),
                 )
             }
         }

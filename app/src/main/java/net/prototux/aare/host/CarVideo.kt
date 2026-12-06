@@ -45,4 +45,68 @@ object CarVideo {
         if (linkIn(id) == id) return id
         return if (VIDEO_ID.matches(id)) "https://youtu.be/$id" else null
     }
+
+    /** LB-4: how far the wheel's next jumps on in a video app's video. */
+    const val JUMP_ON_MS = 30_000L
+    /** LB-4: how far the wheel's previous jumps back. */
+    const val JUMP_BACK_MS = 10_000L
+
+    /**
+     * LB-4: where the wheel's next ([forward]) or previous should jump to in the video playing, or
+     * null for the usual next or last video: when the owner hasn't chosen to [jump], the playing app
+     * isn't a [videoApp] on the car, or it [canSeek] not. Never before the start, nor past
+     * [durationMs] when that is known (0: a live stream, no end known).
+     */
+    fun wheelJump(jump: Boolean, videoApp: Boolean, canSeek: Boolean, positionMs: Long, durationMs: Long, forward: Boolean): Long? {
+        if (!jump || !videoApp || !canSeek) return null
+        val to = if (forward) positionMs + JUMP_ON_MS else positionMs - JUMP_BACK_MS
+        val atLeast0 = to.coerceAtLeast(0)
+        return if (durationMs > 0) atLeast0.coerceAtMost(durationMs) else atLeast0
+    }
+
+    /** LB-2: below this, "where the phone was" is the start anyway; no time is added. */
+    const val MIN_START_MS = 5_000L
+
+    /**
+     * LB-2: where a session's video is now, in ms: its last [positionMs], moved on by the time since
+     * [sampledAtMs] while [playing]; never past [durationMs] when that is known.
+     */
+    fun positionNow(positionMs: Long, sampledAtMs: Long, playing: Boolean, durationMs: Long, nowMs: Long): Long {
+        val moved = if (playing && sampledAtMs > 0) (nowMs - sampledAtMs).coerceAtLeast(0) else 0
+        val at = (positionMs + moved).coerceAtLeast(0)
+        return if (durationMs > 0) at.coerceAtMost(durationMs) else at
+    }
+
+    /**
+     * LB-2: [link] to start at [positionMs] when it is a YouTube link with no start time of its own
+     * (YouTube's `t`, in whole seconds); else [link] as it is. Under [MIN_START_MS]: as it is.
+     */
+    fun startingAt(link: String, positionMs: Long): String {
+        if (positionMs < MIN_START_MS || !isYouTube(link) || startSeconds(link) != null) return link
+        if (link.startsWith("vnd.youtube:", ignoreCase = true)) return link
+        val fragment = link.substringAfter('#', "")
+        val base = link.substringBefore('#')
+        val sep = if ('?' in base) '&' else '?'
+        return base + sep + "t=" + (positionMs / 1000) + (if (fragment.isNotEmpty()) "#$fragment" else "")
+    }
+
+    private val START = Regex("""^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s?)?$""")
+
+    /**
+     * LB-2: a YouTube link's own start time in seconds (`t=95`, `t=95s`, `t=1m35s`, `t=1h2m3s`,
+     * or `start=95`); null when it has none or [link] isn't YouTube.
+     */
+    fun startSeconds(link: String): Long? {
+        if (!isYouTube(link)) return null
+        val query = link.substringBefore('#').substringAfter('?', "")
+        val value = query.split('&').firstNotNullOfOrNull { part ->
+            val k = part.substringBefore('=')
+            if ((k == "t" || k == "start") && '=' in part) part.substringAfter('=') else null
+        } ?: return null
+        if (value.isEmpty()) return null
+        val m = START.matchEntire(value.lowercase()) ?: return null
+        val (h, min, sec) = m.destructured
+        if (h.isEmpty() && min.isEmpty() && sec.isEmpty()) return null
+        return (h.toLongOrNull() ?: 0) * 3600 + (min.toLongOrNull() ?: 0) * 60 + (sec.toLongOrNull() ?: 0)
+    }
 }
