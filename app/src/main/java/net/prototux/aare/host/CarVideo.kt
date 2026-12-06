@@ -46,6 +46,24 @@ object CarVideo {
         return if (VIDEO_ID.matches(id)) "https://youtu.be/$id" else null
     }
 
+    /** LB-4: how far the wheel's next jumps on in a video app's video. */
+    const val JUMP_ON_MS = 30_000L
+    /** LB-4: how far the wheel's previous jumps back. */
+    const val JUMP_BACK_MS = 10_000L
+
+    /**
+     * LB-4: where the wheel's next ([forward]) or previous should jump to in the video playing, or
+     * null for the usual next or last video: when the owner hasn't chosen to [jump], the playing app
+     * isn't a [videoApp] on the car, or it [canSeek] not. Never before the start, nor past
+     * [durationMs] when that is known (0: a live stream, no end known).
+     */
+    fun wheelJump(jump: Boolean, videoApp: Boolean, canSeek: Boolean, positionMs: Long, durationMs: Long, forward: Boolean): Long? {
+        if (!jump || !videoApp || !canSeek) return null
+        val to = if (forward) positionMs + JUMP_ON_MS else positionMs - JUMP_BACK_MS
+        val atLeast0 = to.coerceAtLeast(0)
+        return if (durationMs > 0) atLeast0.coerceAtMost(durationMs) else atLeast0
+    }
+
     /** LB-2: below this, "where the phone was" is the start anyway; no time is added. */
     const val MIN_START_MS = 5_000L
 

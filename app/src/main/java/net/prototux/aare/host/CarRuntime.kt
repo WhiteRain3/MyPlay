@@ -989,6 +989,19 @@ class CarRuntime(
         return true
     }
 
+    /**
+     * LB-4: the wheel's next ([forward]) or previous as a jump within the video a phone app on the
+     * car plays, when the owner chose that; false (do the usual next or previous) otherwise.
+     */
+    fun videoWheelJump(forward: Boolean): Boolean {
+        val p = media.playback.value ?: return false
+        val at = CarVideo.positionNow(p.positionMs, p.sampledAtMs, p.playing, p.durationMs, android.os.SystemClock.elapsedRealtime())
+        val to = CarVideo.wheelJump(settings.myplayVideoWheelJump, p.packageName in realApps(), media.transport.value.canSeek,
+            at, p.durationMs, forward) ?: return false
+        media.seekTo(to)
+        return true
+    }
+
     /** VA-6: the video app playing (on the phone) opened on the car screen, at the same video when its session says which. */
     fun openPlayingOnCar(): Boolean {
         val p = media.playback.value ?: return false

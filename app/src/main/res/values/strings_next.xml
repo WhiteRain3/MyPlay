@@ -413,6 +413,8 @@
     <string name="next_apps_launch_label" translatable="false">Launch phone apps on the car</string>
     <string name="next_apps_parked_warn_help" translatable="false">Use them only when parked</string>
     <string name="next_apps_launch_info" translatable="false">Ordinary phone apps were not made for a car screen. Open them only when the car is parked.</string>
+    <string name="next_apps_wheel_jump_label" translatable="false">Wheel skips within a video</string>
+    <string name="next_apps_wheel_jump_info" translatable="false">In a phone app\'s video on the car (YouTube, MovieBox Pro), the steering wheel\'s next and previous jump 30 seconds on and 10 seconds back, instead of going to the next or last video. Off: the next or last video.</string>
     <string name="next_apps_allowed_label" translatable="false">Allowed</string>
     <string name="next_apps_add_label" translatable="false">Add apps</string>
     <string name="next_apps_while_open_label" translatable="false">While they are open</string>

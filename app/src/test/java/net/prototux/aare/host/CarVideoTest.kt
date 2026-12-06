@@ -82,4 +82,22 @@ class CarVideoTest {
         assertEquals("a clock going back moves nothing", 10_000L, CarVideo.positionNow(10_000, 5_000, true, 0, 4_000))
         assertEquals("no sample time", 10_000L, CarVideo.positionNow(10_000, 0, true, 0, 4_000))
     }
+    // LB-4: the wheel's next and previous in a video app's video.
+
+    @Test fun theWheelJumpsWhenChosen() {
+        assertEquals(130_000L, CarVideo.wheelJump(true, true, true, 100_000, 600_000, forward = true))
+        assertEquals(90_000L, CarVideo.wheelJump(true, true, true, 100_000, 600_000, forward = false))
+    }
+
+    @Test fun theWheelGoesToTheNextVideoOtherwise() {
+        assertNull("not chosen (the default)", CarVideo.wheelJump(false, true, true, 100_000, 600_000, forward = true))
+        assertNull("a music app", CarVideo.wheelJump(true, false, true, 100_000, 600_000, forward = true))
+        assertNull("can't seek", CarVideo.wheelJump(true, true, false, 100_000, 600_000, forward = false))
+    }
+
+    @Test fun theJumpStaysInTheVideo() {
+        assertEquals("not before the start", 0L, CarVideo.wheelJump(true, true, true, 4_000, 600_000, forward = false))
+        assertEquals("not past the end", 600_000L, CarVideo.wheelJump(true, true, true, 590_000, 600_000, forward = true))
+        assertEquals("live: no end known", 130_000L, CarVideo.wheelJump(true, true, true, 100_000, 0, forward = true))
+    }
 }

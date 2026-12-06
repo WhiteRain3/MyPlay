@@ -128,6 +128,14 @@ var Settings.myplayVideoAppsAdded: Boolean
  * VA-4: the owner's "Video app": the package to treat as the YouTube app (a patched build among
  * several), chosen on the phone's Apps page; null: [MyPlayAppList.youTubeApp] picks.
  */
+/**
+ * LB-4: in a phone app's video (YouTube, MovieBox Pro) the wheel's next and previous jump 30 s on
+ * and 10 s back instead of going to the next or last video. Off by default (next video).
+ */
+var Settings.myplayVideoWheelJump: Boolean
+    get() = prefs.getBoolean("myplay_video_wheel_jump", false)
+    set(v) = prefs.edit { putBoolean("myplay_video_wheel_jump", v) }
+
 var Settings.myplayVideoApp: String?
     get() = prefs.getString("myplay_video_app", null)?.takeIf { it.isNotBlank() }
     set(v) = prefs.edit { if (v.isNullOrBlank()) remove("myplay_video_app") else putString("myplay_video_app", v) }

@@ -262,8 +262,8 @@ class CarInputs(
             ButtonAction.HOME_OR_APPS -> if (runtime.ui.screen == net.prototux.aare.ui.car.CarScreen.Dashboard) runtime.actions.openLauncher() else runtime.assistantClosedThenHome()
             ButtonAction.ASSISTANT -> runtime.assistant()
             ButtonAction.PLAY_PAUSE -> media.playPause()
-            ButtonAction.NEXT -> media.next()
-            ButtonAction.PREVIOUS -> media.previous()
+            ButtonAction.NEXT -> next()
+            ButtonAction.PREVIOUS -> previous()
             ButtonAction.SKIP_SONGS -> {
                 repeat(kotlin.math.abs(steps)) { if (steps > 0) media.next() else media.previous() }
             }
@@ -354,8 +354,8 @@ class CarInputs(
             KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_HEADSETHOOK -> if (!down) media.playPause()
             KeyEvent.KEYCODE_MEDIA_PLAY -> if (!down && runtime.ui.nowPlaying?.playing != true) media.playPause()
             KeyEvent.KEYCODE_MEDIA_PAUSE, KeyEvent.KEYCODE_MEDIA_STOP -> if (!down) media.pause()
-            KeyEvent.KEYCODE_MEDIA_NEXT -> if (!down) media.next()
-            KeyEvent.KEYCODE_MEDIA_PREVIOUS -> if (!down) media.previous()
+            KeyEvent.KEYCODE_MEDIA_NEXT -> if (!down) next()
+            KeyEvent.KEYCODE_MEDIA_PREVIOUS -> if (!down) previous()
             KEYCODE_MEDIA -> if (!down) runtime.ui.app(runtime.ui.activeMediaAppId)?.let(runtime.actions::openApp)
             KEYCODE_NAVIGATION, KEYCODE_TURN_CARD -> if (!down) runtime.ui.app(runtime.ui.activeNavAppId)?.let(runtime.actions::openApp)
             // The car's dedicated Phone button opens the phone app; the Call/Endcall keys answer and hang up.
@@ -397,8 +397,8 @@ class CarInputs(
             CarKeyAction.BACK -> back()
             CarKeyAction.ASSISTANT -> runtime.assistant()
             CarKeyAction.PLAY_PAUSE -> media.playPause()
-            CarKeyAction.NEXT -> media.next()
-            CarKeyAction.PREVIOUS -> media.previous()
+            CarKeyAction.NEXT -> next()
+            CarKeyAction.PREVIOUS -> previous()
             CarKeyAction.OPEN_NAVIGATION -> runtime.ui.app(runtime.ui.activeNavAppId)?.let(runtime.actions::openApp)
             CarKeyAction.OPEN_MEDIA -> runtime.ui.app(runtime.ui.activeMediaAppId)?.let(runtime.actions::openApp)
             CarKeyAction.OPEN_PHONE -> runtime.ui.app(CarRuntime.PHONE_ID)?.let(runtime.actions::openApp)
@@ -411,6 +411,12 @@ class CarInputs(
      * folder) comes first, as it would for the phone's own Back; then the runtime's back stack.
      * The assistant overlay closes before anything under it handles Back.
      */
+    /** LB-4: next, or a jump on in a video app's video when the owner chose that. */
+    private fun next() { if (!runtime.videoWheelJump(forward = true)) media.next() }
+
+    /** LB-4: previous, or a jump back in a video app's video when the owner chose that. */
+    private fun previous() { if (!runtime.videoWheelJump(forward = false)) media.previous() }
+
     private fun back() {
         // MyPlay (R5): a ringing call is declined by Back.
         if (CallKeys.backDeclines(runtime.ui.call, Calls.canEnd(context))) { runtime.actions.endCall(); return }
