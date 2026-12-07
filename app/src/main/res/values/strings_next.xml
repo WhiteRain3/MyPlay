@@ -435,8 +435,8 @@
     <string name="next_lyrics_label" translatable="false">Lyrics</string>
     <string name="next_lyrics_on_label" translatable="false">On</string>
     <string name="next_lyrics_switch_label" translatable="false">Lyrics on the car</string>
-    <string name="next_lyrics_switch_help" translatable="false">Looks up each song as it plays; shown when parked</string>
-    <string name="next_lyrics_switch_info" translatable="false">Shows the words of the song playing on the car, from any music app, only while parked. MyPlay looks up each song as it plays: in your music files first (lyrics inside or beside them), then on LRCLIB online, sending its title, artist, album and length. Only local lyrics files: nothing is sent.</string>
+    <string name="next_lyrics_switch_help" translatable="false">Looked up when you open lyrics on the car, parked</string>
+    <string name="next_lyrics_switch_info" translatable="false">Shows the words of the song playing on the car, from any music app, only while parked. When you open lyrics on the car, the song\'s title, artist, album and length are sent to LRCLIB (lrclib.net) to find them. Lyrics saved in your music files are read on the phone only.</string>
     <string name="next_lyrics_local_label" translatable="false">Only local lyrics files</string>
     <string name="next_lyrics_local_help" translatable="false">Nothing sent to LRCLIB online</string>
     <string name="next_lyrics_music_label" translatable="false">Allow music files</string>
