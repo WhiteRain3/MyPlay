@@ -46,33 +46,51 @@ class LyricsEngine(
     private val scope: CoroutineScope,
     playback: StateFlow<PlaybackInfo?>,
     private val settings: Settings,
+    /** The internet request (tests pass their own). */
+    http: (String) -> String? = ::get,
 ) {
     private val app = context.applicationContext
     private val cache = LyricsCache(File(app.filesDir, "lyrics"))
-    private val lookup = LyricsLookup(cache, ::get, LocalLyrics(app)::find)
+    private val lookup = LyricsLookup(cache, http, LocalLyrics(app)::find)
     private val _state = MutableStateFlow<LyricsState>(LyricsState.Idle)
     val state: StateFlow<LyricsState> = _state.asStateFlow()
 
+    /** Whether the lyrics view is open on the car now: only then is LRCLIB asked (the dispatcher's privacy call). */
+    private val viewing = MutableStateFlow(false)
+
+    /** The car's lyrics view opened or closed. */
+    fun viewing(open: Boolean) { viewing.value = open }
+
     init {
         scope.launch {
-            playback.map { it?.let(::songOf) }.distinctUntilChanged().collectLatest { song ->
-                if (song == null) { _state.value = LyricsState.Idle; return@collectLatest }
-                if (!settings.myplayLyrics) { _state.value = LyricsState.Off; return@collectLatest }
-                _state.value = LyricsState.Looking
-                delay(SETTLE_MS) // a skip through several songs looks up only the one that stays
-                val t0 = SystemClock.elapsedRealtime()
-                val r = withContext(Dispatchers.IO) {
-                    runCatching { lookup.find(song, onlineAllowed = !settings.myplayLyricsLocalOnly) }.getOrDefault(LyricsLookup.Result.Unreachable)
+            // Each song is looked up on the phone (nothing leaves it) as it plays; on the internet
+            // only while the lyrics are open, so songs nobody opens the lyrics for are never sent.
+            var done: Pair<LyricsLookup.Song, Boolean>? = null
+            kotlinx.coroutines.flow.combine(playback.map { it?.let(::songOf) }.distinctUntilChanged(), viewing) { song, open -> song to open }
+                .distinctUntilChanged()
+                .collectLatest { (song, open) ->
+                    if (song == null) { _state.value = LyricsState.Idle; done = null; return@collectLatest }
+                    if (!settings.myplayLyrics) { _state.value = LyricsState.Off; return@collectLatest }
+                    val online = open && !settings.myplayLyricsLocalOnly
+                    val last = done
+                    // Already looked up for this song as far as allowed now: nothing to do.
+                    if (last != null && last.first == song && (last.second || !online)) return@collectLatest
+                    if (open) _state.value = LyricsState.Looking
+                    delay(SETTLE_MS) // a skip through several songs looks up only the one that stays
+                    val t0 = SystemClock.elapsedRealtime()
+                    val r = withContext(Dispatchers.IO) {
+                        runCatching { lookup.find(song, onlineAllowed = online) }.getOrDefault(LyricsLookup.Result.Unreachable)
+                    }
+                    val ms = SystemClock.elapsedRealtime() - t0
+                    done = song to (online || r is LyricsLookup.Result.Found || r == LyricsLookup.Result.Instrumental)
+                    _state.value = when (r) {
+                        is LyricsLookup.Result.Found -> LyricsState.Found(r.lyrics, r.offsetMs, r.key, r.source)
+                        LyricsLookup.Result.Instrumental -> LyricsState.Instrumental
+                        LyricsLookup.Result.NotFound -> LyricsState.NotFound
+                        LyricsLookup.Result.Unreachable -> LyricsState.Unreachable
+                    }
+                    if (online || r is LyricsLookup.Result.Found) DiagLog.add("lyrics: " + logLine(r, ms))
                 }
-                val ms = SystemClock.elapsedRealtime() - t0
-                _state.value = when (r) {
-                    is LyricsLookup.Result.Found -> LyricsState.Found(r.lyrics, r.offsetMs, r.key, r.source)
-                    LyricsLookup.Result.Instrumental -> LyricsState.Instrumental
-                    LyricsLookup.Result.NotFound -> LyricsState.NotFound
-                    LyricsLookup.Result.Unreachable -> LyricsState.Unreachable
-                }
-                DiagLog.add("lyrics: " + logLine(r, ms))
-            }
         }
     }
 

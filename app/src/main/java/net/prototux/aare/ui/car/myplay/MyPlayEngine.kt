@@ -299,6 +299,11 @@ private fun EngineShellThemed(
     var lyricsWanted by remember { mutableStateOf(false) }
     // The Reviewer's low 2: shown only while the gate is open, in the same frame driving starts.
     val lyricsOpen = lyricsWanted && musicPage.lyrics
+    // LY-1 (privacy): LRCLIB is asked only while the lyrics are open, also when the song changes meanwhile.
+    DisposableEffect(lyricsOpen) {
+        sources.lyrics.viewing(lyricsOpen)
+        onDispose { sources.lyrics.viewing(false) }
+    }
     val lyricsKnob = remember { net.prototux.aare.lyrics.LyricsKnob() }
     var lyricsNudgedAt by remember { mutableStateOf(0L) }
     val lyricsState = sources.lyrics.state()
