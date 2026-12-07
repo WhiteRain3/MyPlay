@@ -64,6 +64,12 @@ object Lrc {
         return (min * 60 + sec) * 1000 + fracMs
     }
 
+    /** "[mm:ss.xx]" for [ms]. */
+    fun stamp(ms: Long): String {
+        val t = ms.coerceAtLeast(0)
+        return "[%02d:%02d.%02d]".format(t / 60_000, (t / 1000) % 60, (t % 1000) / 10)
+    }
+
     /** Plain lyrics as given (one line each). */
     fun plain(text: String): Lyrics =
         Lyrics(text.replace("\r\n", "\n").lines().map { it.trim() }.dropWhile { it.isBlank() }.dropLastWhile { it.isBlank() }.map { Line(-1, it) }, false)

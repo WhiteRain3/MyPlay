@@ -119,7 +119,7 @@ class MyPlayEngineTest {
 
     /** [otherStop]: a focusable in the overlay, as a notice's buttons would be (N2-1). */
     private fun show(night: Boolean = true, guidance: Boolean = false, otherStop: Boolean = false, phone: PhoneSource? = null, settings: SettingsSource? = null,
-                     carLines: (@Composable () -> List<Pair<String, String>>)? = null): CarUiState {
+                     carLines: (@Composable () -> List<Pair<String, String>>)? = null, lyrics: LyricsSource? = null): CarUiState {
         val state = PadWalkStates.state(CarLayout.MAP_BEHIND, CarScreen.Dashboard).apply {
             enginePreview = true
             this.night = night
@@ -133,7 +133,8 @@ class MyPlayEngineTest {
                     overlay = { m -> if (otherStop) Box(m.size(40.dp).focusable().testTag("other_stop")) }, skin = TestSkin,
                     sources = EngineSources.of(state, actions, LocalContext.current).let { if (phone != null) it.copy(phone = phone) else it }
                         .let { if (settings != null) it.copy(settings = settings) else it }
-                        .let { if (carLines != null) it.copy(carLines = carLines) else it })
+                        .let { if (carLines != null) it.copy(carLines = carLines) else it }
+                        .let { if (lyrics != null) it.copy(lyrics = lyrics) else it })
             }
         }
         rule.waitForIdle()
@@ -274,8 +275,8 @@ class MyPlayEngineTest {
     }
 
     /** N7: the Music world with the test skin. */
-    private fun openMusic(canSeek: Boolean = true): CarUiState {
-        val state = show(otherStop = true)
+    private fun openMusic(canSeek: Boolean = true, lyrics: LyricsSource? = null): CarUiState {
+        val state = show(otherStop = true, lyrics = lyrics)
         rule.runOnIdle {
             // Paused, so the position does not move while the test runs.
             state.nowPlaying = NowPlaying("music", PadWalkStates.SONG_TITLE, "The Synthwaves", null, playing = false,
@@ -319,6 +320,53 @@ class MyPlayEngineTest {
         assertEquals("app:music", asked.last())
         rule.runOnIdle { rule.activity.onBackPressedDispatcher.onBackPressed() }
         rule.onNodeWithTag(SLOT_CHOOSER).assertExists()
+    }
+
+    /** LY-1: a lyrics source for the tests: parked or not, three lines, the nudges it got. */
+    private class FakeLyrics : LyricsSource {
+        var parked by androidx.compose.runtime.mutableStateOf(true)
+        val nudges = mutableListOf<Long>()
+        override val allowed get() = parked
+        @Composable override fun state(): net.prototux.aare.lyrics.LyricsState = net.prototux.aare.lyrics.LyricsState.Found(
+            net.prototux.aare.lyrics.Lrc.parse("[00:10.00]one\n[01:30.00]two\n[01:40.00]three"), 0, "k", "lrclib",
+        )
+        override fun nudge(deltaMs: Long) { nudges += deltaMs }
+    }
+
+    /** LY-1: the lyrics view: only while parked; turn browses, push jumps there, turning while pushed nudges; driving closes it. */
+    @Test @Config(qualifiers = "w1280dp-h720dp-land-mdpi")
+    fun theLyricsOnlyWhileParked() {
+        val lyrics = FakeLyrics().apply { parked = false }
+        openMusic(lyrics = lyrics)
+        assertTrue("no Lyrics stop while moving", rule.onAllNodes(hasTestTag(MUSIC_LYRICS)).fetchSemanticsNodes().isEmpty())
+        rule.runOnIdle { lyrics.parked = true }
+        rule.onNodeWithTag(MUSIC_LYRICS).performClick()
+        rule.onNodeWithTag(net.prototux.aare.lyrics.LYRICS_VIEW_TAG).assertExists()
+        val engine = rule.onNodeWithTag(ENGINE_TAG)
+        // At 1:35 the line sung is "two"; a turn browses on to "three", a push jumps the song there.
+        engine.performKeyInput { pressKey(Key.Tab) }
+        engine.performKeyInput { pressKey(Key.DirectionCenter) }
+        assertEquals("seek:100000", asked.last())
+        // A turn while the push is held nudges the timing instead, and seeks nothing.
+        val seeks = asked.size
+        engine.performKeyInput { keyDown(Key.DirectionCenter); pressKey(Key.Tab); keyUp(Key.DirectionCenter) }
+        assertEquals(listOf(250L), lyrics.nudges)
+        assertEquals(seeks, asked.size)
+        // Driving off: the lyrics close to the music screen (the music goes on).
+        rule.runOnIdle { lyrics.parked = false }
+        rule.waitForIdle()
+        assertTrue(rule.onAllNodes(hasTestTag(net.prototux.aare.lyrics.LYRICS_VIEW_TAG)).fetchSemanticsNodes().isEmpty())
+        rule.onNodeWithTag(MUSIC_NEXT).assertExists()
+    }
+
+    @Test @Config(qualifiers = "w1280dp-h720dp-land-mdpi")
+    fun backClosesTheLyrics() {
+        openMusic(lyrics = FakeLyrics())
+        rule.onNodeWithTag(MUSIC_LYRICS).performClick()
+        rule.onNodeWithTag(net.prototux.aare.lyrics.LYRICS_VIEW_TAG).assertExists()
+        rule.runOnIdle { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        assertTrue(rule.onAllNodes(hasTestTag(net.prototux.aare.lyrics.LYRICS_VIEW_TAG)).fetchSemanticsNodes().isEmpty())
+        rule.onNodeWithTag(SLOT_MUSIC).assertExists()
     }
 
     /** O1: the song's push opens the music panel; its knob and pad stay in it; the music app is one stop in it. */

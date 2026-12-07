@@ -79,6 +79,7 @@ import androidx.compose.material.icons.rounded.ToggleOn
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Pause
@@ -1212,6 +1213,8 @@ object OrbitSkin : MyPlaySkin {
                     MusicButton(MUSIC_PLAY, if (song.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, 100.dp, true, ringed, accent, night, stop, Modifier.offset(262.dp - 50.dp, 586.dp - 50.dp))
                     MusicButton(MUSIC_NEXT, Icons.Rounded.SkipNext, 76.dp, false, ringed, accent, night, stop, Modifier.offset(376.dp - 38.dp, 586.dp - 38.dp))
                     MusicButton(MUSIC_LIBRARY, Icons.Rounded.LibraryMusic, 76.dp, false, ringed, accent, night, stop, Modifier.offset(472.dp - 38.dp, 548.dp - 38.dp))
+                    // LY-1: the lyrics, while parked, at the end of the arc.
+                    if (page.lyrics) MusicButton(net.prototux.aare.ui.car.myplay.MUSIC_LYRICS, Icons.Rounded.Lyrics, 64.dp, false, ringed, accent, night, stop, Modifier.offset(552.dp - 32.dp, 470.dp - 32.dp))
                     if (page.transport.upNext.isNotEmpty()) {
                         Column(Modifier.offset(640.dp, 110.dp).width(480.dp)) {
                             Text(stringResource(R.string.myplay_music_up_next).uppercase(), style = TextStyle(fontSize = 22.sp, letterSpacing = 2.sp).floating(g.secondary),

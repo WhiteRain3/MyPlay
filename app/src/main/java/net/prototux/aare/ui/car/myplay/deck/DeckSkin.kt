@@ -41,6 +41,7 @@ import net.prototux.aare.ui.car.myplay.PhonePage
 import net.prototux.aare.ui.car.myplay.PhoneRow
 import net.prototux.aare.ui.car.myplay.SettingsPage
 import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SkipNext
@@ -647,6 +648,8 @@ object DeckSkin : MyPlaySkin by OrbitSkin {
                         MusicKey(MUSIC_PLAY, if (song.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, true, ringed, hue, night, stop)
                         MusicKey(MUSIC_NEXT, Icons.Rounded.SkipNext, false, ringed, hue, night, stop)
                         MusicKey(MUSIC_LIBRARY, Icons.Rounded.LibraryMusic, false, ringed, hue, night, stop)
+                        // LY-1: the lyrics, while parked.
+                        if (page.lyrics) MusicKey(net.prototux.aare.ui.car.myplay.MUSIC_LYRICS, Icons.Rounded.Lyrics, false, ringed, hue, night, stop)
                     }
                 }
                 if (page.transport.upNext.isNotEmpty()) {

@@ -122,6 +122,7 @@ object TestSkin : MyPlaySkin {
                     item(MUSIC_PLAY, if (song.playing) "PAUSE" else "PLAY")
                     item(MUSIC_NEXT, "NEXT")
                     item(MUSIC_LIBRARY, "LIBRARY")
+                    if (page.lyrics) item(MUSIC_LYRICS, "LYRICS")
                 }
             } else {
                 Text("NOTHING PLAYING", color = t.dim, fontSize = 18.sp)

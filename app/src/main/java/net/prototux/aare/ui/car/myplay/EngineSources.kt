@@ -58,6 +58,22 @@ interface MusicSource {
     fun library(): MediaLibrary? = null
 }
 
+/** LY-1: the lyrics for the song playing. */
+interface LyricsSource {
+    /** Lyrics may show now: there is a lyrics engine and the car says it's parked (as for video). */
+    val allowed: Boolean
+    @Composable fun state(): net.prototux.aare.lyrics.LyricsState
+    fun nudge(deltaMs: Long)
+
+    companion object {
+        val None = object : LyricsSource {
+            override val allowed = false
+            @Composable override fun state(): net.prototux.aare.lyrics.LyricsState = net.prototux.aare.lyrics.LyricsState.Off
+            override fun nudge(deltaMs: Long) = Unit
+        }
+    }
+}
+
 interface CallSource {
     val call: CarCall?
     fun answer()
@@ -146,6 +162,8 @@ data class EngineSources(
     val settings: SettingsSource = object : SettingsSource { override fun items() = emptyList<SettingItem>() },
     /** The phone's picture of the car screen: the engine takes no focus and reads no speed. */
     val picture: Boolean = false,
+    /** LY-1: lyrics (none by default; the car's own sources have them). */
+    val lyrics: LyricsSource = LyricsSource.None,
 ) {
     companion object {
         /** The car's sources: the car state and actions; no phone list or mirror yet (N8, N9). */
@@ -206,6 +224,13 @@ data class EngineSources(
                 // Already in the owner's order, as the app grid shows them (CarRuntime.applyApps).
                 override val apps get() = state.launcherApps
                 override fun open(app: CarAppEntry) = actions.openApp(app)
+            },
+            // LY-1: only while the car says it's parked (videoParked: the car's own word, never passenger mode).
+            lyrics = object : LyricsSource {
+                override val allowed get() = state.videoParked && actions.lyrics() != null
+                @Composable override fun state(): net.prototux.aare.lyrics.LyricsState =
+                    actions.lyrics()?.state?.collectAsState()?.value ?: net.prototux.aare.lyrics.LyricsState.Off
+                override fun nudge(deltaMs: Long) { actions.lyrics()?.nudge(deltaMs) }
             },
         )
 

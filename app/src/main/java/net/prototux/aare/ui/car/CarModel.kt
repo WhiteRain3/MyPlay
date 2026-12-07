@@ -281,6 +281,8 @@ interface CarActions {
     fun mediaSkipTo(queueId: Long) = Unit
     /** MyPlay (N7): the playing (or last) music app's library, for MyPlay's own screen; null when there is none. */
     fun mediaLibrary(): net.prototux.aare.media.MediaLibrary? = null
+    /** LY-1: the lyrics for the song playing (the car's own engine), or none. */
+    fun lyrics(): net.prototux.aare.lyrics.LyricsEngine? = null
     fun dismissNotice(notice: CarNotice)
     fun answerCall()
     fun endCall()

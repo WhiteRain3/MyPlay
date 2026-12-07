@@ -294,7 +294,12 @@ private fun EngineShellThemed(
     }
     // N7: the Music world: its stops, which holds the ring, and a pad seek not yet confirmed.
     val music = sources.music
-    val musicPage = MusicPage(slots.song, music.transport)
+    // LY-1: the Lyrics stop only while parked (the car's word) and with a song.
+    val musicPage = MusicPage(slots.song, music.transport, lyrics = sources.lyrics.allowed && slots.song != null)
+    var lyricsOpen by remember { mutableStateOf(false) }
+    val lyricsKnob = remember { net.prototux.aare.lyrics.LyricsKnob() }
+    var lyricsNudgedAt by remember { mutableStateOf(0L) }
+    val lyricsState = sources.lyrics.state()
     // N7: the music app's library, while it is open inside the Music world.
     var library by remember { mutableStateOf<MediaLibrary?>(null) }
     var libraryRing by remember { mutableStateOf(0) }
@@ -333,9 +338,34 @@ private fun EngineShellThemed(
         }
         // N7: the library drawn by the skin when the app offers one, else the app's own screen.
         put(MUSIC_LIBRARY) { music.library()?.let { library = it } ?: run { memory.origin = musicBoxes[MUSIC_LIBRARY]; openMusic() } }
+        if (musicPage.lyrics) put(MUSIC_LYRICS) { lyricsOpen = true }
         for (u in musicPage.transport.upNext) put(upNextStop(u.queueId)) { music.skipTo(u.queueId) }
     }
     val musicRing = musicChosen.takeIf { it in musicActions } ?: if (musicPage.song != null) MUSIC_OPENS_ON else MUSIC_LIBRARY
+    // LY-1: driving starts (or the song ends, or the Music world is left): the lyrics close, the music goes on.
+    LaunchedEffect(musicPage.lyrics, model.place) { if (!musicPage.lyrics || model.place != Place.InWorld(World.MUSIC)) lyricsOpen = false }
+    /** LY-1: the lyrics and the line sung now, for the knob. */
+    fun lyricsNow(): Pair<net.prototux.aare.lyrics.LyricsState.Found?, Int> {
+        val f = lyricsState as? net.prototux.aare.lyrics.LyricsState.Found ?: return null to -1
+        val p = music.nowPlaying ?: return f to -1
+        val pos = net.prototux.aare.lyrics.LyricsClock(p.positionMs, p.updatedAtMs, if (p.playing) 1f else 0f, p.playing, p.durationMs)
+            .at(SystemClock.elapsedRealtime())
+        val i = if (f.lyrics.synced) net.prototux.aare.lyrics.Lrc.current(f.lyrics, pos, f.offsetMs)
+            else net.prototux.aare.lyrics.Lrc.proportional(f.lyrics, pos, p.durationMs)
+        return f to i
+    }
+    fun lyricsTurn(dir: Int) {
+        val (f, i) = lyricsNow()
+        when (val a = lyricsKnob.turn(dir, SystemClock.uptimeMillis(), f?.lyrics?.lines?.size ?: 0, i)) {
+            is net.prototux.aare.lyrics.LyricsKnob.Action.Nudge -> { sources.lyrics.nudge(a.deltaMs); lyricsNudgedAt = SystemClock.uptimeMillis() }
+            else -> Unit
+        }
+    }
+    fun lyricsPushUp() {
+        val (f, i) = lyricsNow()
+        val a = lyricsKnob.pushUp(f?.lyrics, i, f?.offsetMs ?: 0)
+        if (a is net.prototux.aare.lyrics.LyricsKnob.Action.Seek && music.transport.canSeek) music.seekTo(a.ms)
+    }
     var pendingSeek by remember { mutableStateOf<Long?>(null) }
     val np = music.nowPlaying
     // R5-9: the player's report confirms the seek; R5-4: or it stops counting after a while.
@@ -618,6 +648,8 @@ private fun EngineShellThemed(
     BackHandler(enabled = panelOpen) { panelOpen = false; chosen = STOP_SONG }
     // Declared later, so it comes first: Back goes up the library, then out of it.
     BackHandler(enabled = lib != null) { if (lib?.canGoBack == true) lib.back() else library = null }
+    // LY-1: Back closes the lyrics, back to the music screen.
+    BackHandler(enabled = lyricsOpen) { lyricsOpen = false }
 
     /** O6: what a home pad key does while the ring is hidden. */
     fun runPad(action: HomePadAction) {
@@ -730,7 +762,17 @@ private fun EngineShellThemed(
         }
         // N2-1: until the worlds draw their own stops, a world keeps the knob and pad (only Back,
         // through the BackHandler, leaves), so a turn cannot carry focus off the engine.
-        is Place.InWorld -> if (p.world == World.MUSIC && lib != null) {
+        is Place.InWorld -> if (p.world == World.MUSIC && lyricsOpen) {
+            // LY-1: turn browses the lines, a push jumps there (on its release), turning while pushed nudges the timing.
+            when (key) {
+                Key.Tab -> lyricsTurn(if (shift) -1 else 1)
+                Key.DirectionUp -> lyricsTurn(-1)
+                Key.DirectionDown -> lyricsTurn(1)
+                Key.Enter, Key.DirectionCenter, Key.NumPadEnter -> lyricsKnob.pushDown(SystemClock.uptimeMillis())
+                else -> Unit
+            }
+            key in WORLD_KEYS
+        } else if (p.world == World.MUSIC && lib != null) {
             val n = lib.rows.size
             when (key) {
                 Key.Tab -> if (n > 0) libraryRing = (libraryRing + if (shift) -1 else 1).coerceIn(0, n - 1)
@@ -812,7 +854,12 @@ private fun EngineShellThemed(
         BoxWithConstraints(
             Modifier.fillMaxSize().background(tokens.background).then(modifier).testTag(ENGINE_TAG)
                 .focusRequester(focus)
-                .onPreviewKeyEvent { e -> if (e.type == KeyEventType.KeyDown) inputs++; e.type == KeyEventType.KeyDown && onKey(e.key, e.isShiftPressed) }
+                .onPreviewKeyEvent { e ->
+                    if (e.type == KeyEventType.KeyDown) inputs++
+                    // LY-1: the lyrics act on the push's release (a turn while it is held nudges instead).
+                    if (e.type == KeyEventType.KeyUp && lyricsOpen && e.key in LYRICS_PUSH_KEYS) { lyricsPushUp(); true }
+                    else e.type == KeyEventType.KeyDown && onKey(e.key, e.isShiftPressed)
+                }
                 // O2: a touch anywhere is input too (only looked at, never taken).
                 .pointerInput(Unit) { awaitPointerEventScope { while (true) { awaitPointerEvent(PointerEventPass.Initial); inputs++ } } }
                 .focusable(),
@@ -990,6 +1037,13 @@ private fun EngineShellThemed(
                                     .testTag(libraryRowTag(i))
                             },
                             Modifier.fillMaxSize().testTag(SLOT_LIBRARY),
+                        )
+                    } else if (p.world == World.MUSIC && lyricsOpen) {
+                        net.prototux.aare.lyrics.LyricsView(
+                            lyricsState,
+                            music.nowPlaying?.let { np -> net.prototux.aare.lyrics.LyricsClock(np.positionMs, np.updatedAtMs, if (np.playing) 1f else 0f, np.playing, np.durationMs) },
+                            lyricsKnob, tokens.accent, tokens.onSurface,
+                            Modifier.fillMaxSize().background(tokens.background).testTag(SLOT_MUSIC), nudgeShownAt = lyricsNudgedAt,
                         )
                     } else if (p.world == World.MUSIC) {
                         skin.MusicWorld(
@@ -1263,6 +1317,9 @@ internal fun appTag(app: CarAppEntry) = "app_${app.id}"
  */
 internal const val PANEL_OPENS_ON = PANEL_NEXT
 internal const val MUSIC_OPENS_ON = MUSIC_NEXT
+
+/** LY-1: the push keys whose release the lyrics view acts on. */
+private val LYRICS_PUSH_KEYS = setOf(Key.Enter, Key.DirectionCenter, Key.NumPadEnter)
 
 /** SP-1: whether the speed shows where it comes from (CAR or GPS): the phone's picture, and the Developer check. */
 val LocalSpeedSourceMark = androidx.compose.runtime.staticCompositionLocalOf { false }

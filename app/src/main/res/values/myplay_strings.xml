@@ -179,4 +179,13 @@
     <string name="myplay_books_unreachable" translatable="false">Couldn\'t reach LibriVox: check the phone\'s internet</string>
     <string name="myplay_books_none_found" translatable="false">No books found</string>
     <string name="myplay_books_no_chapters" translatable="false">This book has no chapters to play yet</string>
+    <!-- LY-1: lyrics for the song playing (car: parked only) -->
+    <string name="myplay_lyrics" translatable="false">Lyrics</string>
+    <string name="myplay_lyrics_looking" translatable="false">Looking up the lyrics…</string>
+    <string name="myplay_lyrics_none" translatable="false">No lyrics found</string>
+    <string name="myplay_lyrics_instrumental" translatable="false">Instrumental</string>
+    <string name="myplay_lyrics_off" translatable="false">Lyrics are off (phone: Lyrics)</string>
+    <string name="myplay_lyrics_unreachable" translatable="false">Couldn\'t reach LRCLIB: check the phone\'s internet</string>
+    <string name="myplay_lyrics_not_synced" translatable="false">Not synced</string>
+    <string name="myplay_lyrics_credit" translatable="false">Lyrics from LRCLIB (lrclib.net), a free and open lyrics database</string>
 </resources>

@@ -165,7 +165,12 @@ data class BackdropParts(
 )
 
 /** N7: what the Music world shows. */
-data class MusicPage(val song: SongSlot?, val transport: MediaTransport)
+data class MusicPage(
+    val song: SongSlot?,
+    val transport: MediaTransport,
+    /** LY-1: offer the Lyrics stop (parked, a song playing). */
+    val lyrics: Boolean = false,
+)
 
 /** N7: one level of a music app's library, as the skin draws it. */
 data class LibraryPage(val title: String, val rows: List<LibraryRow>, val loading: Boolean, val error: String?)
@@ -203,6 +208,8 @@ const val MUSIC_PREV = "music_prev"
 const val MUSIC_PLAY = "music_play"
 const val MUSIC_NEXT = "music_next"
 const val MUSIC_LIBRARY = "music_library"
+/** LY-1: the music world's Lyrics stop. */
+const val MUSIC_LYRICS = "music_lyrics"
 fun upNextStop(queueId: Long) = "music_up_$queueId"
 
 /** O1: the music panel's stops (and their test tags). */

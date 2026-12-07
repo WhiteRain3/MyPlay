@@ -1016,6 +1016,11 @@ class CarRuntime(
 
     // ------------------------------------------------------------------ actions from the car UI
 
+    /** LY-1: lyrics for whatever plays; the car session's own (not the phone's picture of it). */
+    private val lyricsEngine: net.prototux.aare.lyrics.LyricsEngine? by lazy {
+        if (primary) net.prototux.aare.lyrics.LyricsEngine(context, scope, media.playback, settings) else null
+    }
+
     val actions = object : CarActions {
         override fun openApp(app: CarAppEntry) {
             // No screen of its own and not a recent app: the projection stays as it is until the car takes focus.
@@ -1050,6 +1055,7 @@ class CarRuntime(
         override fun mediaPrevious() = media.previous()
         override fun mediaSeekTo(positionMs: Long) = media.seekTo(positionMs) // MyPlay (N7)
         override fun mediaSkipTo(queueId: Long) = media.skipTo(queueId) // MyPlay (N7)
+        override fun lyrics() = lyricsEngine // LY-1
         override fun mediaLibrary() = ui.app(ui.nowPlaying?.appId ?: ui.activeMediaAppId)?.packageName?.let(media::library) // MyPlay (N7)
         override fun dismissNotice(notice: CarNotice) { ui.notices.remove(notice) }
         override fun answerCall() = Calls.answer(context)

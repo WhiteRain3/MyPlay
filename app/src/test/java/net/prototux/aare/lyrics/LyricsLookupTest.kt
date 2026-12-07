@@ -79,4 +79,13 @@ class LyricsLookupTest {
         assertEquals(null, cache.get("k1", now))
         assertEquals("p3", cache.get("k3", now)?.plain)
     }
+
+    /** The owner: the log says how the lookup went, never which song. */
+    @Test fun theLogLineNamesNoSong() {
+        val l = lookup { url -> if ("/get?" in url) synced else null }
+        val line = LyricsEngine.logLine(l.find(song, true), 420)
+        assertEquals("found synced (lrclib, 420 ms)", line)
+        assertTrue("Clocks" !in line && "Coldplay" !in line)
+        assertEquals("not found (5 ms)", LyricsEngine.logLine(LyricsLookup.Result.NotFound, 5))
+    }
 }
