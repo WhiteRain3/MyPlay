@@ -15,7 +15,7 @@ object NextRoutes {
         "screen", "screen/design", "screen/looks", "screen/colours", "screen/colours/own",
         "screen/wallpaper", "screen/wallpaper/edit", "screen/map-colours", "screen/size",
         "car", "car/buttons", "car/buttons/pad-shortcuts", "car/buttons/timing", "car/buttons/teach",
-        "car/maps", "car/speed", "car/messages", "car/voice",
+        "car/maps", "car/speed", "car/messages", "car/voice", "car/lyrics",
         "apps", "apps/phone-apps", "apps/phone-apps/shizuku", "apps/phone-screen", "apps/browser", "apps/audiobooks",
         "more", "more/updates", "more/whats-new", "more/cars", "more/connection", "more/backup",
         "more/diagnostics", "more/diagnostics/car-check", "more/diagnostics/car-data", "more/diagnostics/log",

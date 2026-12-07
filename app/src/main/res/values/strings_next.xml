@@ -432,6 +432,15 @@
     <string name="next_apps_touch_help" translatable="false">Turn on MyPlay in Accessibility</string>
     <string name="next_apps_knob_a11y_label" translatable="false">Use the knob in phone apps</string>
     <string name="next_books_label" translatable="false">Audiobooks</string>
+    <string name="next_lyrics_label" translatable="false">Lyrics</string>
+    <string name="next_lyrics_on_label" translatable="false">On</string>
+    <string name="next_lyrics_switch_label" translatable="false">Lyrics on the car</string>
+    <string name="next_lyrics_switch_help" translatable="false">While parked, for the song playing</string>
+    <string name="next_lyrics_switch_info" translatable="false">Shows the words of the song playing on the car, from any music app, only while parked. MyPlay looks in your music files first (lyrics inside or beside them), then asks LRCLIB online with the song\'s title, artist and length.</string>
+    <string name="next_lyrics_local_label" translatable="false">Only local lyrics files</string>
+    <string name="next_lyrics_local_help" translatable="false">Never ask LRCLIB online</string>
+    <string name="next_lyrics_music_label" translatable="false">Allow music files</string>
+    <string name="next_lyrics_music_help" translatable="false">For lyrics inside or beside your songs</string>
     <string name="next_books_help" translatable="false">Free LibriVox readings, also on the car</string>
     <string name="next_books_search_label" translatable="false">Title or author</string>
     <string name="next_books_clear_label" translatable="false">Clear search</string>

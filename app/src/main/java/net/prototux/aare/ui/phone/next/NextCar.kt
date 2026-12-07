@@ -2,6 +2,8 @@ package net.prototux.aare.ui.phone.next
 
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.material.icons.outlined.Block
+import androidx.compose.material.icons.outlined.Lyrics
+import net.prototux.aare.lyrics.myplayLyrics
 import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material.icons.outlined.Call
 import androidx.compose.material.icons.outlined.MusicNote
@@ -170,6 +172,7 @@ fun NextCarRoot() {
     val passenger by rememberSetting("ignore_driving") { ignoreDriving }
     val micTicks = rememberResumeTicks()
     val micOk = remember(micTicks) { micGranted(ctx) }
+    val lyricsOn by rememberSetting("myplay_lyrics") { myplayLyrics }
     val state by ProjectionService.state.collectAsState()
     val audioReady = remember(state.audioCapture) {
         runCatching { CaptureMethods.audioPolicyAvailable(ctx) || CaptureMethods.shizukuAvailable() || CaptureMethods.rootAvailable(ctx) }
@@ -210,6 +213,12 @@ fun NextCarRoot() {
                         assistant?.let { appLabel(ctx, it) } ?: stringResource(R.string.next_car_same_as_phone_label),
                         Icons.Outlined.Mic,
                         note = if (!micOk) RowNote.Warn(stringResource(R.string.next_voice_mic_off_help)) else null) { nav.open("car/voice") }
+                },
+                {
+                    // LY-1: the song's words on the car, parked only.
+                    NextValueRow(stringResource(R.string.next_lyrics_label),
+                        stringResource(if (lyricsOn) R.string.next_lyrics_on_label else R.string.next_car_off_label),
+                        Icons.Outlined.Lyrics) { nav.open("car/lyrics") }
                 },
             ))
             Spacer(Modifier.height(12.dp))

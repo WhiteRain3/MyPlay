@@ -48,6 +48,7 @@ object NextPages {
         "car/speed" to R.string.next_car_speed_label,
         "car/messages" to R.string.next_car_messages_label,
         "car/voice" to R.string.next_car_voice_label,
+        "car/lyrics" to R.string.next_lyrics_label,
         "apps" to R.string.next_tab_apps_label,
         "apps/phone-apps" to R.string.next_apps_phone_apps_label,
         "apps/phone-apps/shizuku" to R.string.next_shz_title_label,
@@ -104,6 +105,7 @@ fun NextPage(route: String) {
         "car/speed" -> NextSpeedPage()
         "car/messages" -> NextMessagesPage()
         "car/voice" -> NextVoicePage()
+        "car/lyrics" -> NextLyricsPage()
         "apps" -> NextAppsRoot()
         "apps/phone-apps" -> NextPhoneAppsPage()
         "apps/phone-apps/shizuku" -> NextShizukuHelpPage()

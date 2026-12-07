@@ -666,13 +666,16 @@ internal fun micGranted(ctx: android.content.Context): Boolean =
 
 /** Asks for the microphone; refused for good, MyPlay's system settings open instead (today's rule, permissionBlocked). */
 @Composable
-internal fun rememberMicPermission(): () -> Unit {
+internal fun rememberMicPermission(): () -> Unit = rememberPermission(android.Manifest.permission.RECORD_AUDIO)
+
+/** Asks for [p]; refused for good, MyPlay's system settings open instead (today's rule, permissionBlocked). */
+@Composable
+internal fun rememberPermission(p: String): () -> Unit {
     val ctx = LocalContext.current
     val activity = ctx as? android.app.Activity
     val settings = remember { Settings(ctx) }
     var before by remember { mutableStateOf(false) }
     var asked by remember { mutableStateOf(false) }
-    val p = android.Manifest.permission.RECORD_AUDIO
     fun rationale() = activity != null && androidx.core.app.ActivityCompat.shouldShowRequestPermissionRationale(activity, p)
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         if (!ok && activity != null && net.prototux.aare.ui.permissionBlocked(before, rationale(), asked)) {

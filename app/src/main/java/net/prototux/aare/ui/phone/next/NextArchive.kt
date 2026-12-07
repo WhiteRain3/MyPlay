@@ -24,6 +24,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.Headphones
+import androidx.compose.material.icons.outlined.Lyrics
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.GridView
@@ -257,6 +258,7 @@ fun NextAboutPage() {
                 { NextValueRow(stringResource(R.string.next_about_licences_label), icon = Icons.Outlined.Description) { sheet = "oss" } },
                 { NextValueRow(stringResource(R.string.next_about_map_data_label), "OpenStreetMap", Icons.Outlined.Map) { sheet = "osm" } },
                 { NextValueRow(stringResource(R.string.next_books_label), "LibriVox", Icons.Outlined.Headphones) { sheet = "books" } },
+                { NextValueRow(stringResource(R.string.next_lyrics_label), "LRCLIB", Icons.Outlined.Lyrics) { sheet = "lyrics" } },
             ))
             Spacer(Modifier.height(12.dp))
         }
@@ -291,6 +293,12 @@ fun NextAboutPage() {
             Spacer(Modifier.height(16.dp))
             NextButton("librivox.org", { open("https://librivox.org") }, Modifier.fillMaxWidth(), ButtonKind.GHOST)
             NextButton("gutenberg.org", { open("https://www.gutenberg.org") }, Modifier.fillMaxWidth(), ButtonKind.GHOST)
+        }
+        // LY-1: the lyrics' credit.
+        "lyrics" -> NextSheet(stringResource(R.string.next_lyrics_label), { sheet = null }) {
+            Text(stringResource(R.string.myplay_lyrics_credit), style = NextType.Value, color = NextColors.Text2)
+            Spacer(Modifier.height(16.dp))
+            NextButton("lrclib.net", { open("https://lrclib.net") }, Modifier.fillMaxWidth(), ButtonKind.GHOST)
         }
         "osm" -> NextSheet(stringResource(R.string.next_about_map_data_label), { sheet = null }) {
             Text(stringResource(R.string.phone_osm_notice), style = NextType.Value, color = NextColors.Text2)
