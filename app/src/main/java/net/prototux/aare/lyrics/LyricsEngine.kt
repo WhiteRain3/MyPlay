@@ -75,7 +75,8 @@ class LyricsEngine(
                     val last = done
                     // Already looked up for this song as far as allowed now: nothing to do.
                     if (last != null && last.first == song && (last.second || !online)) return@collectLatest
-                    if (open) _state.value = LyricsState.Looking
+                    // A new song: the last one's lyrics go at once, open or not (the Reviewer: not a frame of them on opening).
+                    if (open || last?.first != song) _state.value = LyricsState.Looking
                     delay(SETTLE_MS) // a skip through several songs looks up only the one that stays
                     val t0 = SystemClock.elapsedRealtime()
                     val r = withContext(Dispatchers.IO) {
