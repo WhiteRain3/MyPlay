@@ -35,6 +35,9 @@ class LyricsKnob(private val followMs: Long = FOLLOW_MS) {
      * nudge. Following again afterwards.
      */
     fun pushUp(lyrics: Lrc.Lyrics?, current: Int, offsetMs: Long): Action {
+        // A release whose push wasn't ours (the push that opened the lyrics, or one that went
+        // elsewhere) does nothing (the Reviewer: it jumped the song back on opening).
+        if (heldAt < 0) { browse = null; return Action.None }
         val nudged = turnedWhileHeld
         heldAt = -1
         turnedWhileHeld = false

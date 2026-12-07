@@ -54,4 +54,17 @@ class EmbeddedLyricsTest {
     @Test fun stamp() {
         assertEquals("[01:02.25]", Lrc.stamp(62_250))
     }
+
+    /** The Reviewer: malformed tags give nothing, never an exception. */
+    @Test fun malformedTagsGiveNothing() {
+        val huge = "USLT".toByteArray() + be32(Int.MAX_VALUE - 2) + byteArrayOf(0, 0) + ByteArray(8)
+        assertNull(EmbeddedLyrics.read(id3v23(huge)))
+        // An extended header flag with too few bytes, and a negative extended size.
+        assertNull(EmbeddedLyrics.read("ID3".toByteArray() + byteArrayOf(3, 0, 0x40) + safe(2) + ByteArray(2)))
+        assertNull(EmbeddedLyrics.read("ID3".toByteArray() + byteArrayOf(3, 0, 0x40) + safe(20) + be32(-100) + ByteArray(16)))
+        // FLAC: a vorbis block with a negative vendor length, and one too short for its count.
+        val bad = le32(-5) + ByteArray(8)
+        assertNull(EmbeddedLyrics.read("fLaC".toByteArray() + byteArrayOf(0x84.toByte(), 0, 0, bad.size.toByte()) + bad))
+        assertNull(EmbeddedLyrics.read("fLaC".toByteArray() + byteArrayOf(0x84.toByte(), 0, 0, 2) + ByteArray(2)))
+    }
 }

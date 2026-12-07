@@ -296,7 +296,9 @@ private fun EngineShellThemed(
     val music = sources.music
     // LY-1: the Lyrics stop only while parked (the car's word) and with a song.
     val musicPage = MusicPage(slots.song, music.transport, lyrics = sources.lyrics.allowed && slots.song != null)
-    var lyricsOpen by remember { mutableStateOf(false) }
+    var lyricsWanted by remember { mutableStateOf(false) }
+    // The Reviewer's low 2: shown only while the gate is open, in the same frame driving starts.
+    val lyricsOpen = lyricsWanted && musicPage.lyrics
     val lyricsKnob = remember { net.prototux.aare.lyrics.LyricsKnob() }
     var lyricsNudgedAt by remember { mutableStateOf(0L) }
     val lyricsState = sources.lyrics.state()
@@ -338,12 +340,12 @@ private fun EngineShellThemed(
         }
         // N7: the library drawn by the skin when the app offers one, else the app's own screen.
         put(MUSIC_LIBRARY) { music.library()?.let { library = it } ?: run { memory.origin = musicBoxes[MUSIC_LIBRARY]; openMusic() } }
-        if (musicPage.lyrics) put(MUSIC_LYRICS) { lyricsOpen = true }
+        if (musicPage.lyrics) put(MUSIC_LYRICS) { lyricsWanted = true }
         for (u in musicPage.transport.upNext) put(upNextStop(u.queueId)) { music.skipTo(u.queueId) }
     }
     val musicRing = musicChosen.takeIf { it in musicActions } ?: if (musicPage.song != null) MUSIC_OPENS_ON else MUSIC_LIBRARY
     // LY-1: driving starts (or the song ends, or the Music world is left): the lyrics close, the music goes on.
-    LaunchedEffect(musicPage.lyrics, model.place) { if (!musicPage.lyrics || model.place != Place.InWorld(World.MUSIC)) lyricsOpen = false }
+    LaunchedEffect(musicPage.lyrics, model.place) { if (!musicPage.lyrics || model.place != Place.InWorld(World.MUSIC)) lyricsWanted = false }
     /** LY-1: the lyrics and the line sung now, for the knob. */
     fun lyricsNow(): Pair<net.prototux.aare.lyrics.LyricsState.Found?, Int> {
         val f = lyricsState as? net.prototux.aare.lyrics.LyricsState.Found ?: return null to -1
@@ -649,7 +651,7 @@ private fun EngineShellThemed(
     // Declared later, so it comes first: Back goes up the library, then out of it.
     BackHandler(enabled = lib != null) { if (lib?.canGoBack == true) lib.back() else library = null }
     // LY-1: Back closes the lyrics, back to the music screen.
-    BackHandler(enabled = lyricsOpen) { lyricsOpen = false }
+    BackHandler(enabled = lyricsOpen) { lyricsWanted = false }
 
     /** O6: what a home pad key does while the ring is hidden. */
     fun runPad(action: HomePadAction) {

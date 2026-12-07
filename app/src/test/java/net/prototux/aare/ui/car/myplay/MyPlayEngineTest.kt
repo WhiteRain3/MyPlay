@@ -359,6 +359,23 @@ class MyPlayEngineTest {
         rule.onNodeWithTag(MUSIC_NEXT).assertExists()
     }
 
+    /** The Reviewer's HOLD: the push that opens the lyrics doesn't jump the song (its release isn't the view's). */
+    @Test @Config(qualifiers = "w1280dp-h720dp-land-mdpi")
+    fun openingTheLyricsDoesNotSeek() {
+        openMusic(lyrics = FakeLyrics())
+        val engine = rule.onNodeWithTag(ENGINE_TAG)
+        // Walk the ring to the Lyrics stop and push it with the knob (down and up).
+        repeat(12) {
+            if (rule.onAllNodes(hasTestTag(MUSIC_LYRICS).and(androidx.compose.ui.test.isSelected())).fetchSemanticsNodes().isEmpty())
+                engine.performKeyInput { pressKey(Key.Tab) }
+        }
+        rule.onNodeWithTag(MUSIC_LYRICS).assertIsSelected()
+        val before = asked.toList()
+        engine.performKeyInput { pressKey(Key.DirectionCenter) }
+        rule.onNodeWithTag(net.prototux.aare.lyrics.LYRICS_VIEW_TAG).assertExists()
+        assertEquals("no seek on opening", before, asked)
+    }
+
     @Test @Config(qualifiers = "w1280dp-h720dp-land-mdpi")
     fun backClosesTheLyrics() {
         openMusic(lyrics = FakeLyrics())
