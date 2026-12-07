@@ -40,4 +40,13 @@ class LyricsKnobTest {
         k.pushDown(0)
         assertEquals(LyricsKnob.Action.None, k.pushUp(Lrc.plain("a\nb"), 0, 0))
     }
+
+    /** The Reviewer: a release without its push (the push that opened the lyrics) does nothing. */
+    @Test fun aReleaseWithoutItsPushDoesNothing() {
+        val k = LyricsKnob()
+        assertEquals(LyricsKnob.Action.None, k.pushUp(lyrics, current = 1, offsetMs = 0))
+        k.turn(1, 0, 3, current = 0)
+        assertEquals(LyricsKnob.Action.None, k.pushUp(lyrics, current = 0, offsetMs = 0))
+        assertNull("and browsing ends", k.browse)
+    }
 }

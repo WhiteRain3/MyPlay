@@ -32,7 +32,10 @@ object EmbeddedLyrics {
         val end = (10 + synchsafe(b, 6)).coerceAtMost(b.size)
         var p = 10
         if (flags and 0x40 != 0) { // extended header
-            p += if (major == 4) synchsafe(b, p) else (int32(b, p) + 4)
+            if (p + 4 > end) return null
+            val ext = if (major == 4) synchsafe(b, p).toLong() else int32(b, p).toLong() + 4
+            if (ext < 0 || p + ext > end) return null
+            p += ext.toInt()
         }
         var synced: String? = null
         var plain: String? = null
@@ -41,7 +44,7 @@ object EmbeddedLyrics {
             if (id[0] == '\u0000') break
             val size = if (major == 4) synchsafe(b, p + 4) else int32(b, p + 4)
             val body = p + 10
-            if (size <= 0 || body + size > end) break
+            if (size <= 0 || size > end - body) break // no overflow: compared as a remainder
             when (id) {
                 "USLT" -> if (plain == null) plain = uslt(b, body, size)
                 "SYLT" -> if (synced == null) synced = sylt(b, body, size)
@@ -88,7 +91,7 @@ object EmbeddedLyrics {
             val type = header and 0x7F
             val len = ((b[p + 1].toInt() and 0xFF) shl 16) or ((b[p + 2].toInt() and 0xFF) shl 8) or (b[p + 3].toInt() and 0xFF)
             val body = p + 4
-            if (body + len > b.size) return null
+            if (len < 0 || len > b.size - body) return null
             if (type == 4) return vorbis(b, body, len)
             if (last) return null
             p = body + len
@@ -99,15 +102,19 @@ object EmbeddedLyrics {
     private fun vorbis(b: ByteArray, at: Int, len: Int): Found? {
         val end = at + len
         var p = at
-        val vendor = le32(b, p); p += 4 + vendor
+        if (p + 4 > end) return null
+        val vendor = le32(b, p)
+        if (vendor < 0 || vendor > end - p - 4) return null
+        p += 4 + vendor
         if (p + 4 > end) return null
         val count = le32(b, p); p += 4
+        if (count < 0) return null
         var synced: String? = null
         var plain: String? = null
         repeat(count.coerceAtMost(10_000)) {
             if (p + 4 > end) return@repeat
             val n = le32(b, p); p += 4
-            if (n < 0 || p + n > end) return Found(synced, plain)
+            if (n < 0 || n > end - p) return Found(synced, plain)
             val c = String(b, p, n, Charsets.UTF_8); p += n
             val eq = c.indexOf('=')
             if (eq > 0) {
