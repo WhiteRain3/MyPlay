@@ -435,10 +435,10 @@
     <string name="next_lyrics_label" translatable="false">Lyrics</string>
     <string name="next_lyrics_on_label" translatable="false">On</string>
     <string name="next_lyrics_switch_label" translatable="false">Lyrics on the car</string>
-    <string name="next_lyrics_switch_help" translatable="false">While parked, for the song playing</string>
-    <string name="next_lyrics_switch_info" translatable="false">Shows the words of the song playing on the car, from any music app, only while parked. MyPlay looks in your music files first (lyrics inside or beside them), then asks LRCLIB online with the song\'s title, artist and length.</string>
+    <string name="next_lyrics_switch_help" translatable="false">Looks up each song as it plays; shown when parked</string>
+    <string name="next_lyrics_switch_info" translatable="false">Shows the words of the song playing on the car, from any music app, only while parked. MyPlay looks up each song as it plays: in your music files first (lyrics inside or beside them), then on LRCLIB online, sending its title, artist, album and length. Only local lyrics files: nothing is sent.</string>
     <string name="next_lyrics_local_label" translatable="false">Only local lyrics files</string>
-    <string name="next_lyrics_local_help" translatable="false">Never ask LRCLIB online</string>
+    <string name="next_lyrics_local_help" translatable="false">Nothing sent to LRCLIB online</string>
     <string name="next_lyrics_music_label" translatable="false">Allow music files</string>
     <string name="next_lyrics_music_help" translatable="false">For lyrics inside or beside your songs</string>
     <string name="next_books_help" translatable="false">Free LibriVox readings, also on the car</string>
