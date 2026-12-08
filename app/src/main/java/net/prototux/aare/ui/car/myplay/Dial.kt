@@ -75,12 +75,13 @@ object Dial {
         return full + mapOf(a to full.getValue(b), b to full.getValue(a))
     }
 
-    /** The place the knob turns to from [from] by [steps]: the middle's next is up (forward) or left (back). */
+    /** The knob's cycle: round the dial, then the middle again (the Reviewer: the push's place stays reachable). */
+    private val KNOB = ROUND + DialSlot.CENTRE
+
+    /** The place the knob turns to from [from] by [steps]: from the middle, forward is up and back is left. */
     fun turn(from: DialSlot, steps: Int): DialSlot {
-        if (steps == 0) return from
-        val i = ROUND.indexOf(from)
-        if (i < 0) return if (steps > 0) ROUND[(steps - 1).mod(ROUND.size)] else ROUND[(ROUND.size + steps).mod(ROUND.size)]
-        return ROUND[(i + steps).mod(ROUND.size)]
+        val i = KNOB.indexOf(from)
+        return KNOB[(i + steps).mod(KNOB.size)]
     }
 
     /** The pad's direction for a place round the dial. */

@@ -562,11 +562,12 @@ private fun EngineShellThemed(
     fun runDial(slot: DialSlot) {
         when (val t = state.dial[slot] ?: DialTarget.Nothing) {
             is DialTarget.Of -> if (t.world == World.NAVIGATE) { model.back(); memory.origin = null; openMaps() } else { model.choose(t.world); freshWorld(t.world) }
-            DialTarget.Audiobooks -> { model.back(); state.app("media:${context.packageName}")?.let(actions::openApp) }
+            // An app no longer there leaves the dial up (the Reviewer: not a silent drop to home).
+            DialTarget.Audiobooks -> state.app("media:${context.packageName}")?.let { model.back(); actions.openApp(it) }
             // The lyrics open in the Music world while parked (their own gate); moving, the Music world.
             DialTarget.Lyrics -> { model.choose(World.MUSIC); freshWorld(World.MUSIC); lyricsWanted = true }
             DialTarget.Home -> model.back()
-            is DialTarget.App -> { model.back(); state.app(t.appId)?.let(actions::openApp) }
+            is DialTarget.App -> state.app(t.appId)?.let { model.back(); actions.openApp(it) }
             DialTarget.Nothing -> Unit
         }
     }
