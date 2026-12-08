@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CloudOff
+import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.LibraryMusic
 import androidx.compose.material.icons.outlined.Lyrics
 import androidx.compose.material3.Text
@@ -29,6 +30,7 @@ import net.prototux.aare.R
 import net.prototux.aare.Settings
 import net.prototux.aare.lyrics.myplayLyrics
 import net.prototux.aare.lyrics.myplayLyricsLocalOnly
+import net.prototux.aare.lyrics.myplayLyricsHome
 
 /** LY-1: the permission the lyrics in or beside the owner's music files need (READ_EXTERNAL_STORAGE before 13). */
 internal val MUSIC_PERMISSION: String =
@@ -58,6 +60,7 @@ fun NextLyricsPage() {
     val settings = remember { Settings(ctx) }
     val on by rememberSetting("myplay_lyrics") { myplayLyrics }
     val localOnly by rememberSetting("myplay_lyrics_local_only") { myplayLyricsLocalOnly }
+    val home by rememberSetting("myplay_lyrics_home") { myplayLyricsHome } // LY-2
     val ticks = rememberResumeTicks()
     val musicOk = remember(ticks) { musicGranted(ctx) }
     val askMusic = rememberPermission(MUSIC_PERMISSION)
@@ -67,6 +70,11 @@ fun NextLyricsPage() {
                 {
                     NextSwitchRow(stringResource(R.string.next_lyrics_switch_label), on, { settings.myplayLyrics = it }, Icons.Outlined.Lyrics,
                         note = RowNote.Help(stringResource(R.string.next_lyrics_switch_help)), info = stringResource(R.string.next_lyrics_switch_info))
+                },
+                {
+                    // LY-2: the line sung and the next by the song on the car's home, parked only.
+                    NextSwitchRow(stringResource(R.string.next_lyrics_home_label), home, { settings.myplayLyricsHome = it }, Icons.Outlined.Home,
+                        note = RowNote.Help(stringResource(R.string.next_lyrics_home_help)), info = stringResource(R.string.next_lyrics_home_info), enabled = on)
                 },
                 {
                     NextSwitchRow(stringResource(R.string.next_lyrics_local_label), localOnly, { v ->

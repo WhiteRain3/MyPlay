@@ -437,6 +437,9 @@
     <string name="next_lyrics_switch_label" translatable="false">Lyrics on the car</string>
     <string name="next_lyrics_switch_help" translatable="false">Looked up when you open lyrics on the car, parked</string>
     <string name="next_lyrics_switch_info" translatable="false">Shows the words of the song playing on the car, from any music app, only while parked. When you open lyrics on the car, the song\'s title, artist, album and length are sent to LRCLIB (lrclib.net) to find them. Lyrics saved in your music files are read on the phone only.</string>
+    <string name="next_lyrics_home_label" translatable="false">Show on home screen</string>
+    <string name="next_lyrics_home_help" translatable="false">The line sung and the next, when parked</string>
+    <string name="next_lyrics_home_info" translatable="false">The line sung and the next, by the song on the car\'s home, only while parked. While they show, the song is looked up on LRCLIB as with the lyrics view.</string>
     <string name="next_lyrics_local_label" translatable="false">Only local lyrics files</string>
     <string name="next_lyrics_local_help" translatable="false">Nothing sent to LRCLIB online</string>
     <string name="next_lyrics_music_label" translatable="false">Allow music files</string>

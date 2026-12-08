@@ -38,6 +38,16 @@ class NextLyricsTest {
         assertEquals(true, prefs.getBoolean("myplay_lyrics_local_only", false))
     }
 
+    @Test fun showOnHomeScreenWritesItsKey() {
+        // LY-2: myplay_lyrics_home, off by default; greyed while lyrics are off.
+        rule.setContent { NextLyricsPage() }
+        rule.onNode(isToggleable() and hasText("Show on home screen")).performClick()
+        rule.waitForIdle()
+        assertEquals(true, prefs.getBoolean("myplay_lyrics_home", false))
+        rule.onNode(isToggleable() and hasText("Lyrics on the car")).performClick()
+        rule.onNode(isToggleable() and hasText("Show on home screen")).assertIsNotEnabled()
+    }
+
     @Test fun localOnlyWithoutMusicFilesAsksForThem() {
         rule.setContent { NextLyricsPage() }
         rule.onNodeWithText("Allow music files").assertExists()

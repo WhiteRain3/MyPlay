@@ -102,6 +102,7 @@ object NextSearchIndex {
         SearchEntry(R.string.next_books_label, "apps/audiobooks"),
         SearchEntry(R.string.next_lyrics_switch_label, "car/lyrics"),
         SearchEntry(R.string.next_lyrics_local_label, "car/lyrics"),
+        SearchEntry(R.string.next_lyrics_home_label, "car/lyrics"),
         SearchEntry(R.string.next_apps_youtube_web_label, "apps"),
         SearchEntry(R.string.next_apps_no_sleep_label, "apps/phone-apps"),
         SearchEntry(R.string.next_apps_seek_label, "apps/phone-apps"),
