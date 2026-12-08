@@ -595,7 +595,7 @@ class OrbitHomeTest {
         rule.onNodeWithTag(STOP_HUB).assertExists()
     }
 
-    /** DE-1 lows: an app no longer on the car is "Missing app" on the dial; its push says so and the dial stays. */
+    /** DE-1 lows: an app no longer on the car is "Missing app" on the dial; its push says "App not on the car" and the dial stays. */
     @Test @Config(qualifiers = "w1280dp-h720dp-land-mdpi")
     fun aMissingAppSaysSoAndTheDialStays() {
         val state = show()
@@ -607,7 +607,7 @@ class OrbitHomeTest {
         rule.runOnIdle { asked.clear() }
         engine.performKeyInput { pressKey(Key.DirectionRight) }
         rule.onNodeWithTag(SLOT_CHOOSER).assertExists()
-        rule.runOnIdle { assertEquals(listOf("say:App not installed"), asked.toList()) }
+        rule.runOnIdle { assertEquals(listOf("say:App not on the car"), asked.toList()) }
     }
 
     /** OW-2: on the wheel, a tap on a faded neighbour only brings it to the middle; a second tap changes it. */

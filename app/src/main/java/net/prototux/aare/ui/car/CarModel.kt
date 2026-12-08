@@ -302,6 +302,6 @@ interface CarActions {
     fun navigateHome() = Unit
     /** VA-6: the video app playing opened on the car screen as the real app; false when the playing app can't be. */
     fun openPlayingOnCar(): Boolean = false
-    /** DE-1: a short notice on the car screen (a few seconds), e.g. "App not installed". */
+    /** DE-1: a short notice on the car screen (a few seconds), e.g. "App not on the car". */
     fun say(text: String) = Unit
 }
