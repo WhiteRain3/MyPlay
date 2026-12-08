@@ -434,6 +434,7 @@
     <string name="next_books_label" translatable="false">Audiobooks</string>
     <string name="next_lyrics_label" translatable="false">Lyrics</string>
     <string name="next_dial_label" translatable="false">Dial</string>
+    <string name="next_dial_loading_label" translatable="false">Loading…</string>
     <string name="next_dial_help" translatable="false">What each pad direction and the push open</string>
     <string name="next_dial_note_help" translatable="false">ORBIT\'s dial on the car. Changes apply at once.</string>
     <string name="next_dial_up_label" translatable="false">Up</string>

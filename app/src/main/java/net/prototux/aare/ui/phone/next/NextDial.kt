@@ -66,6 +66,13 @@ internal fun dialApps(ctx: Context, l: Lists, hidden: Set<String>, standalone: B
     return (car + media + messaging + phone).distinctBy { it.first }
 }
 
+/** A place's name: an app by its label once [apps] are known, [loading] until then (never "Missing app" early). */
+internal fun dialTargetName(ctx: Context, t: DialTarget, apps: List<Pair<String, String>>?, loading: String): String = when {
+    t !is DialTarget.App -> dialLabel(ctx, t)
+    apps == null -> loading
+    else -> dialLabel(ctx, t, apps.firstOrNull { it.first == t.appId }?.second)
+}
+
 /**
  * Car › Dial (DE-1): what each place of ORBIT's dial opens (up, right, down, left and the push): a
  * world, Audiobooks, the lyrics, home, an app or nothing. Two places can swap; Reset puts the dial
@@ -81,6 +88,9 @@ fun NextDialPage() {
     val allowed by rememberSetting("standalone_app_pkgs") { standaloneAppPackages }
     val lists by produceState<Lists?>(null) { value = loadLists(ctx) }
     val apps = remember(lists, hidden, standalone, allowed) { lists?.let { dialApps(ctx, it, hidden, standalone, allowed) }.orEmpty() }
+    // Until the lists arrive an app can't be named: "Loading…", not dialLabel's "Missing app".
+    val loading = stringResource(R.string.next_dial_loading_label)
+    fun nameOf(t: DialTarget): String = dialTargetName(ctx, t, lists?.let { apps }, loading)
     var swapping by rememberSaveable { mutableStateOf(false) }
     var first by rememberSaveable { mutableStateOf<String?>(null) }
     var resetting by rememberSaveable { mutableStateOf(false) }
@@ -96,7 +106,7 @@ fun NextDialPage() {
                 SLOTS.forEachIndexed { i, (slot, name, icon) ->
                     if (i > 0) NextDivider()
                     val current = dial[slot] ?: DialTarget.Nothing
-                    val label: (DialTarget) -> String = { t -> dialLabel(ctx, t, (t as? DialTarget.App)?.let { a -> apps.firstOrNull { it.first == a.appId }?.second }) }
+                    val label: (DialTarget) -> String = ::nameOf
                     val targets = Dial.choices(apps.map { it.first }).let { if (current in it) it else it + current }
                     NextPickerRow(
                         stringResource(name), targets.map { Choice(it.id, label(it)) }, current.id,
@@ -125,7 +135,7 @@ fun NextDialPage() {
                 if (i > 0) NextDivider(16.dp)
                 NextRow(
                     stringResource(name), icon = icon, role = Role.Button,
-                    note = RowNote.Help(dialLabel(ctx, dial[slot] ?: DialTarget.Nothing, (dial[slot] as? DialTarget.App)?.let { a -> apps.firstOrNull { it.first == a.appId }?.second })),
+                    note = RowNote.Help(nameOf(dial[slot] ?: DialTarget.Nothing)),
                     onClick = {
                         val a = first?.let { id -> DialSlot.entries.firstOrNull { it.id == id } }
                         when {

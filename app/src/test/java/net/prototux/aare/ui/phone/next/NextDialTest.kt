@@ -13,6 +13,7 @@ import net.prototux.aare.ui.car.myplay.Dial
 import net.prototux.aare.ui.car.myplay.DialSlot
 import net.prototux.aare.ui.car.myplay.DialTarget
 import net.prototux.aare.ui.car.myplay.World
+import net.prototux.aare.ui.car.myplay.dialLabel
 import net.prototux.aare.ui.car.myplay.myplayDial
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -61,6 +62,16 @@ class NextDialTest {
         // The dialog's button carries the same words as the page's: the last one is the dialog's.
         val nodes = onAllNodes(androidx.compose.ui.test.hasText(text) and androidx.compose.ui.test.hasClickAction())
         nodes[nodes.fetchSemanticsNodes().size - 1].performClick()
+    }
+
+    @Test fun anAppIsNeverMissingWhileTheListsLoad() {
+        // Review low on 9260503: before loadLists answers, an app place reads "Loading…", then its name.
+        val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val app = DialTarget.App("media:com.spotify.music")
+        assertEquals("Loading…", dialTargetName(ctx, app, null, "Loading…"))
+        assertEquals("Spotify", dialTargetName(ctx, app, listOf("media:com.spotify.music" to "Spotify"), "Loading…"))
+        assertEquals(dialLabel(ctx, app, null), dialTargetName(ctx, app, emptyList(), "Loading…")) // loaded, and not there
+        assertEquals(dialLabel(ctx, DialTarget.Home), dialTargetName(ctx, DialTarget.Home, null, "Loading…"))
     }
 
     @Test fun appsCarryTheCarsIds() {
