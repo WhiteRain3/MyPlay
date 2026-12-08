@@ -145,6 +145,8 @@ class CarUiState {
     var infoHome by mutableStateOf(false)
     /** LY-2: the lyrics' line sung and the next on the home, by the song (parked only). */
     var homeLyrics by mutableStateOf(false)
+    /** DE-1: the owner's dial: what each pad direction and the middle open. */
+    var dial by mutableStateOf(net.prototux.aare.ui.car.myplay.Dial.DEFAULT)
     /**
      * MyPlay (G-4): something holds the knob that a push must answer at once (the music panel, a
      * map alert's button); with a call or a notice with buttons, the car side then takes the

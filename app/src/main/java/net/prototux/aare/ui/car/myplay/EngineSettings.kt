@@ -116,7 +116,29 @@ internal class CarSettingsSource(private val context: Context, private val state
         SettingItem.Toggle("read_aloud", s(R.string.msg_toggle_read_aloud_title), settings.readMessagesAloud) { settings.readMessagesAloud = it },
         SettingItem.Toggle("car_audio", s(R.string.setup_switch_audio_next_connection), settings.carAudio) { settings.carAudio = it },
         passenger(),
-    )
+    ) + dialRows()
+
+    /**
+     * DE-1: the dial's edit mode in the car: a row per place (up, right, down, left, the push); the
+     * knob picks the row, a push steps it to the next choice (the worlds, Audiobooks, the lyrics,
+     * home, nothing, then the car's apps). Saved at once, as the phone's Dial page saves.
+     */
+    private fun dialRows(): List<SettingItem> {
+        val dial = settings.myplayDial
+        val apps = state.apps
+        val options = Dial.choices(apps.map { it.id }).map { t -> t.id to dialLabel(context, t, (t as? DialTarget.App)?.let { a -> apps.firstOrNull { it.id == a.appId }?.label }) }
+        return listOf(
+            DialSlot.UP to R.string.myplay_dial_up, DialSlot.RIGHT to R.string.myplay_dial_right, DialSlot.DOWN to R.string.myplay_dial_down,
+            DialSlot.LEFT to R.string.myplay_dial_left, DialSlot.CENTRE to R.string.myplay_dial_centre,
+        ).map { (slot, title) ->
+            val current = dial.getValue(slot)
+            // A target no longer offered (an app removed) is still shown as chosen.
+            val opts = if (options.any { it.first == current.id }) options else options + (current.id to dialLabel(context, current))
+            SettingItem.Choice("dial_${slot.id}", s(title), opts, current.id) { id ->
+                DialTarget.byId(id)?.let { settings.myplayDial = settings.myplayDial + (slot to it) }
+            }
+        }
+    }
 
     /**
      * S-1: passenger mode lifts every driving restriction. From the car it can always be turned off,

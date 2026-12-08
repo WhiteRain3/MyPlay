@@ -192,4 +192,12 @@
     <string name="myplay_lyrics_home_on" translatable="false">Lyrics on home: on</string>
     <string name="myplay_lyrics_home_off" translatable="false">Lyrics on home: off</string>
     <string name="myplay_lyrics_home_toggle" translatable="false">Toggle home lyrics</string>
+    <!-- DE-1: the owner's dial -->
+    <string name="myplay_dial_home" translatable="false">Home</string>
+    <string name="myplay_dial_nothing" translatable="false">Nothing</string>
+    <string name="myplay_dial_up" translatable="false">Dial: up</string>
+    <string name="myplay_dial_right" translatable="false">Dial: right</string>
+    <string name="myplay_dial_down" translatable="false">Dial: down</string>
+    <string name="myplay_dial_left" translatable="false">Dial: left</string>
+    <string name="myplay_dial_centre" translatable="false">Dial: push</string>
 </resources>

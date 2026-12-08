@@ -80,6 +80,10 @@ import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Lyrics
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Block
+import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Pause
@@ -1187,6 +1191,80 @@ object OrbitSkin : MyPlaySkin {
                 }
                 // O7: no line under the dial any more (the owner): each world is a pad direction.
             }
+        }
+    }
+
+    /**
+     * DE-1: the owner's dial: a place per pad direction (up first, clockwise) and the middle, each
+     * what the owner set; the ringed one lit, and shown in the middle disc.
+     */
+    @Composable
+    override fun Dial(entries: List<net.prototux.aare.ui.car.myplay.DialEntry>, ringed: net.prototux.aare.ui.car.myplay.DialSlot, modifier: Modifier) = Box(modifier.orbitRipple(0f, 1f)) {
+        Scaled {
+            val g = glass()
+            val night = LocalSkinTokens.current.night
+            val round = net.prototux.aare.ui.car.myplay.Dial.ROUND.mapNotNull { s -> entries.firstOrNull { it.slot == s } }
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(Modifier.size(DIAL), contentAlignment = Alignment.Center) {
+                    round.forEachIndexed { i, e ->
+                        val on = e.slot == ringed
+                        val accent = dialAccent(e, night)
+                        OrbitSector(i, round.size, on, accent, night, DIAL, 132.dp)
+                        val a = Math.toRadians(-90.0 + 360.0 / round.size * i)
+                        Column(
+                            Modifier.offset((205 * cos(a)).dp, (205 * sin(a)).dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            DialIcon(e, if (on) 52.dp else 44.dp, if (on) accent else g.secondary)
+                            Text(e.label, style = Orbit.Type.dial.copy(color = if (on) g.text else g.secondary), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.widthIn(max = 150.dp))
+                        }
+                    }
+                    val shown = entries.firstOrNull { it.slot == ringed } ?: entries.firstOrNull { it.slot == net.prototux.aare.ui.car.myplay.DialSlot.CENTRE }
+                    if (shown != null) {
+                        val w = shown.world
+                        if (w != null) WorldDisc(w, night) else {
+                            val accent = dialAccent(shown, night)
+                            OrbitDisc(240.dp, night, fill = g.glass.copy(alpha = 0.95f), edge = accent, edgeWidth = 3.dp) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    DialIcon(shown, 76.dp, accent)
+                                    Text(shown.label, style = TextStyle(fontSize = 34.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold, color = g.text),
+                                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 220.dp))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun dialAccent(e: net.prototux.aare.ui.car.myplay.DialEntry, night: Boolean): Color = Orbit.accent(
+        e.world ?: when (e.target) {
+            net.prototux.aare.ui.car.myplay.DialTarget.Audiobooks, net.prototux.aare.ui.car.myplay.DialTarget.Lyrics -> World.MUSIC
+            else -> World.APPS
+        }, night,
+    )
+
+    @Composable
+    private fun DialIcon(e: net.prototux.aare.ui.car.myplay.DialEntry, size: androidx.compose.ui.unit.Dp, tint: Color) {
+        val art = e.icon
+        when {
+            e.world != null -> Icon(Orbit.icon(e.world!!), null, Modifier.size(size), tint = tint)
+            art != null -> {
+                val image = remember(art) { art.asImageBitmap() }
+                Image(image, null, Modifier.size(size).clip(CircleShape), contentScale = ContentScale.Crop)
+            }
+            else -> Icon(
+                when (e.target) {
+                    net.prototux.aare.ui.car.myplay.DialTarget.Audiobooks -> Icons.AutoMirrored.Rounded.MenuBook
+                    net.prototux.aare.ui.car.myplay.DialTarget.Lyrics -> Icons.Rounded.Lyrics
+                    net.prototux.aare.ui.car.myplay.DialTarget.Home -> Icons.Rounded.Home
+                    net.prototux.aare.ui.car.myplay.DialTarget.Nothing -> Icons.Rounded.Block
+                    else -> Icons.Rounded.Apps
+                }, null, Modifier.size(size), tint = tint,
+            )
         }
     }
 

@@ -544,6 +544,9 @@ private fun EngineShellThemed(
             else -> appIndex
         }
     }
+    // DE-1: the owner's dial: the ring's place (the middle when it opens), and what each place opens.
+    var dialRing by remember { mutableStateOf(DialSlot.CENTRE) }
+    LaunchedEffect(model.place is Place.Chooser) { if (model.place is Place.Chooser) dialRing = DialSlot.CENTRE }
     /** A world just entered starts with its ring on its first stop. */
     fun freshWorld(w: World) {
         when (w) {
@@ -553,6 +556,18 @@ private fun EngineShellThemed(
             World.SETTINGS -> settingChosen = null
             World.CAR -> carChosen = null
             World.NAVIGATE -> placeRing = 0
+        }
+    }
+    /** DE-1: what the dial's [slot] opens: a world (Navigate: the maps app), Audiobooks, the lyrics, home, an app, or nothing. */
+    fun runDial(slot: DialSlot) {
+        when (val t = state.dial[slot] ?: DialTarget.Nothing) {
+            is DialTarget.Of -> if (t.world == World.NAVIGATE) { model.back(); memory.origin = null; openMaps() } else { model.choose(t.world); freshWorld(t.world) }
+            DialTarget.Audiobooks -> { model.back(); state.app("media:${context.packageName}")?.let(actions::openApp) }
+            // The lyrics open in the Music world while parked (their own gate); moving, the Music world.
+            DialTarget.Lyrics -> { model.choose(World.MUSIC); freshWorld(World.MUSIC); lyricsWanted = true }
+            DialTarget.Home -> model.back()
+            is DialTarget.App -> { model.back(); state.app(t.appId)?.let(actions::openApp) }
+            DialTarget.Nothing -> Unit
         }
     }
     // N13: the hand's push. Navigate is the maps app itself (as on the dial, N9); the others open their world.
@@ -749,13 +764,15 @@ private fun EngineShellThemed(
             Key.Enter, Key.DirectionCenter, Key.NumPadEnter -> { actionsOf[ring]?.invoke(); true }
             else -> false
         }
-        // O7: a dial with a world on each pad direction: one press opens that world.
-        is Place.Chooser -> if (skin.dial != null && dialIndex(key) != null) {
-            skin.dial!!.getOrNull(dialIndex(key)!!)?.let { w ->
-                // HN-3: up is Navigate, the maps app itself (as a push on it is); the dial closes.
-                if (w == World.NAVIGATE) { model.back(); memory.origin = null; openMaps() } else { model.choose(w); freshWorld(w) }
+        // O7, DE-1: the owner's dial: a pad direction opens what that place holds; the knob turns the
+        // ring round it (from the middle, forward is up); a push opens the ringed place.
+        is Place.Chooser -> if (skin.dial != null) {
+            when (key) {
+                Key.Tab -> { dialRing = Dial.turn(dialRing, if (shift) -1 else 1); true }
+                Key.DirectionUp, Key.DirectionRight, Key.DirectionDown, Key.DirectionLeft -> { Dial.slotOfPad(dialIndex(key)!!)?.let(::runDial); true }
+                Key.Enter, Key.DirectionCenter, Key.NumPadEnter -> { runDial(dialRing); true }
+                else -> false
             }
-            true
         } else when (key) {
             Key.Tab -> { model.turn(if (shift) -1 else 1); true }
             Key.DirectionLeft, Key.DirectionUp -> { model.turn(-1); true }
@@ -1038,7 +1055,9 @@ private fun EngineShellThemed(
                     }
                 }
                 when (val p = model.place) {
-                    is Place.Chooser -> skin.Chooser(p.selected, Modifier.align(Alignment.Center).slot(Slot.CHOOSER).testTag(SLOT_CHOOSER))
+                    is Place.Chooser -> if (skin.dial != null) {
+                        skin.Dial(dialEntries(state, context), dialRing, Modifier.align(Alignment.Center).slot(Slot.CHOOSER).testTag(SLOT_CHOOSER))
+                    } else skin.Chooser(p.selected, Modifier.align(Alignment.Center).slot(Slot.CHOOSER).testTag(SLOT_CHOOSER))
                     is Place.InWorld -> if (p.world == World.MUSIC && lib != null) {
                         val currentLib by rememberUpdatedState(lib)
                         skin.Library(
@@ -1363,6 +1382,45 @@ object HomeLyrics {
         val next = lyrics.lines.getOrNull(i + 1)?.text.orEmpty()
         return HomeLyric(if (i < 0) "♪" else cur, next)
     }
+}
+
+/** DE-1: the dial's places as drawn, with their names (an app's from the car's list) and icons. */
+@Composable
+internal fun dialEntries(state: CarUiState, context: android.content.Context): List<DialEntry> =
+    DialSlot.entries.map { slot ->
+        val t = state.dial[slot] ?: DialTarget.Nothing
+        val app = (t as? DialTarget.App)?.let { state.app(it.appId) }
+        DialEntry(slot, t, dialLabel(t, app?.label), app?.icon)
+    }
+
+/** DE-1: a dial target's name, as the car and the phone show it; [appLabel] for an app (its id when unknown). */
+@Composable
+fun dialLabel(t: DialTarget, appLabel: String? = null): String = when (t) {
+    is DialTarget.Of -> androidx.compose.ui.res.stringResource(worldNameRes(t.world))
+    DialTarget.Audiobooks -> androidx.compose.ui.res.stringResource(R.string.myplay_books_name)
+    DialTarget.Lyrics -> androidx.compose.ui.res.stringResource(R.string.myplay_lyrics)
+    DialTarget.Home -> androidx.compose.ui.res.stringResource(R.string.myplay_dial_home)
+    DialTarget.Nothing -> androidx.compose.ui.res.stringResource(R.string.myplay_dial_nothing)
+    is DialTarget.App -> appLabel ?: t.appId.substringAfter(':')
+}
+
+/** DE-1: the same, outside composition (the car's settings rows, the phone's page). */
+fun dialLabel(context: android.content.Context, t: DialTarget, appLabel: String? = null): String = when (t) {
+    is DialTarget.Of -> context.getString(worldNameRes(t.world))
+    DialTarget.Audiobooks -> context.getString(R.string.myplay_books_name)
+    DialTarget.Lyrics -> context.getString(R.string.myplay_lyrics)
+    DialTarget.Home -> context.getString(R.string.myplay_dial_home)
+    DialTarget.Nothing -> context.getString(R.string.myplay_dial_nothing)
+    is DialTarget.App -> appLabel ?: t.appId.substringAfter(':')
+}
+
+fun worldNameRes(w: World): Int = when (w) {
+    World.NAVIGATE -> R.string.myplay_world_navigate
+    World.MUSIC -> R.string.myplay_world_music
+    World.CALLS -> R.string.myplay_world_calls
+    World.APPS -> R.string.myplay_world_apps
+    World.CAR -> R.string.myplay_world_car
+    World.SETTINGS -> R.string.myplay_world_settings
 }
 
 /** LY-1: the push keys whose release the lyrics view acts on. */

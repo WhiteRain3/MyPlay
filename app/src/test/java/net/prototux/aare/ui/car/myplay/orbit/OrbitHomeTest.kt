@@ -53,6 +53,9 @@ import net.prototux.aare.ui.car.myplay.PhoneEntry
 import net.prototux.aare.ui.car.myplay.PhoneSource
 import net.prototux.aare.ui.car.myplay.SLOT_APPS
 import net.prototux.aare.ui.car.myplay.SLOT_CHOOSER
+import net.prototux.aare.ui.car.myplay.Dial
+import net.prototux.aare.ui.car.myplay.DialSlot
+import net.prototux.aare.ui.car.myplay.DialTarget
 import net.prototux.aare.ui.car.myplay.appTag
 import net.prototux.aare.ui.car.CarAppKind
 import net.prototux.aare.ui.car.myplay.STOP_HUB
@@ -547,6 +550,47 @@ class OrbitHomeTest {
         // No line under the dial any more.
         engine.performKeyInput { pressKey(Key.DirectionCenter) }
         assertTrue(rule.onAllNodesWithText("push: open", substring = true).fetchSemanticsNodes().isEmpty())
+    }
+
+    /** DE-1: the owner's own dial: each place opens what was set there; nothing does nothing; home goes home. */
+    @Test @Config(qualifiers = "w1280dp-h720dp-land-mdpi")
+    fun theOwnersDialOpensWhatWasSet() {
+        val state = show()
+        rule.runOnIdle {
+            state.dial = Dial.DEFAULT + mapOf(
+                DialSlot.UP to DialTarget.Of(net.prototux.aare.ui.car.myplay.World.SETTINGS),
+                DialSlot.RIGHT to DialTarget.Nothing,
+                DialSlot.DOWN to DialTarget.Home,
+                DialSlot.CENTRE to DialTarget.Of(net.prototux.aare.ui.car.myplay.World.CALLS),
+            )
+        }
+        val engine = rule.onNodeWithTag(ENGINE_TAG)
+        fun back() { rule.runOnIdle { rule.activity.onBackPressedDispatcher.onBackPressed() }; rule.waitForIdle() }
+        engine.performKeyInput { pressKey(Key.DirectionCenter) }
+        rule.onNodeWithTag(SLOT_CHOOSER).assertExists()
+        // The places' names are what was set; "Nothing" is offered as such.
+        rule.onNodeWithText("Nothing").assertExists()
+        // Up: Settings now.
+        engine.performKeyInput { pressKey(Key.DirectionUp) }
+        rule.onNodeWithTag(net.prototux.aare.ui.car.myplay.SLOT_SETTINGS).assertExists()
+        back()
+        rule.onNodeWithTag(SLOT_CHOOSER).assertExists()
+        // Right: nothing; the dial stays.
+        engine.performKeyInput { pressKey(Key.DirectionRight) }
+        rule.onNodeWithTag(SLOT_CHOOSER).assertExists()
+        // The push: the middle, Calls now.
+        engine.performKeyInput { pressKey(Key.DirectionCenter) }
+        rule.onNodeWithTag(net.prototux.aare.ui.car.myplay.SLOT_PHONE).assertExists()
+        back()
+        // A turn rings up first, then a push opens it (Settings).
+        engine.performKeyInput { pressKey(Key.Tab) }
+        engine.performKeyInput { pressKey(Key.DirectionCenter) }
+        rule.onNodeWithTag(net.prototux.aare.ui.car.myplay.SLOT_SETTINGS).assertExists()
+        back()
+        // Down: home.
+        engine.performKeyInput { pressKey(Key.DirectionDown) }
+        rule.onNodeWithTag(SLOT_CHOOSER).assertDoesNotExist()
+        rule.onNodeWithTag(STOP_HUB).assertExists()
     }
 
     /** OW-2: on the wheel, a tap on a faded neighbour only brings it to the middle; a second tap changes it. */

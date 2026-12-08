@@ -134,6 +134,12 @@ data class SongSlot(
     val lines: Pair<String, String> get() = lyric?.let { it.current to it.next } ?: (title to subtitle)
 }
 
+/** DE-1: one place of the dial as drawn: what it opens, its name, and its icon or the app's. */
+data class DialEntry(val slot: DialSlot, val target: DialTarget, val label: String, val icon: Bitmap? = null) {
+    /** The world it opens, for its colour and icon; null for the others. */
+    val world: World? get() = (target as? DialTarget.Of)?.world
+}
+
 /** LY-2: the home's lyric line (also its test tag). */
 const val HOME_LYRIC_TAG = "home_lyric"
 
@@ -380,6 +386,13 @@ interface MyPlaySkin {
 
     /** The dial's worlds ([dial], or all six), [selected] ringed. */
     @Composable fun Chooser(selected: World, modifier: Modifier)
+
+    /**
+     * DE-1: the owner's dial ([dial] skins): [entries] one per place, [ringed] the knob's. Skins
+     * without their own draw the plain chooser.
+     */
+    @Composable fun Dial(entries: List<DialEntry>, ringed: DialSlot, modifier: Modifier) =
+        Chooser(entries.firstNotNullOfOrNull { (it.target as? DialTarget.Of)?.world } ?: World.APPS, modifier)
     /** N6: how many apps one page of the Apps world holds. */
     val appsPerPage: Int get() = 10
 
