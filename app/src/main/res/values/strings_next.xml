@@ -433,6 +433,18 @@
     <string name="next_apps_knob_a11y_label" translatable="false">Use the knob in phone apps</string>
     <string name="next_books_label" translatable="false">Audiobooks</string>
     <string name="next_lyrics_label" translatable="false">Lyrics</string>
+    <string name="next_dial_label" translatable="false">Dial</string>
+    <string name="next_dial_help" translatable="false">What each pad direction and the push open</string>
+    <string name="next_dial_note_help" translatable="false">ORBIT\'s dial on the car. Changes apply at once.</string>
+    <string name="next_dial_up_label" translatable="false">Up</string>
+    <string name="next_dial_right_label" translatable="false">Right</string>
+    <string name="next_dial_down_label" translatable="false">Down</string>
+    <string name="next_dial_left_label" translatable="false">Left</string>
+    <string name="next_dial_centre_label" translatable="false">Push (middle)</string>
+    <string name="next_dial_swap_label" translatable="false">Swap two places</string>
+    <string name="next_dial_swap_help" translatable="false">Tap one place, then the other</string>
+    <string name="next_dial_reset_label" translatable="false">Reset to defaults</string>
+    <string name="next_dial_reset_info" translatable="false">Up opens Navigate, right Calls, down Settings, left Music, and the push Apps, as the dial was.</string>
     <string name="next_lyrics_on_label" translatable="false">On</string>
     <string name="next_lyrics_switch_label" translatable="false">Lyrics on the car</string>
     <string name="next_lyrics_switch_help" translatable="false">Looked up while shown on the car, parked</string>

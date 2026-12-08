@@ -90,9 +90,9 @@ import net.prototux.aare.ui.phone.youTubeAppOnCar
 private val videoSwapScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
 
 /** Everything the car's launcher lists, as it groups it (the same rules as CarRuntime.applyApps). */
-private class Lists(val carApps: List<CarAppInfo>, val media: List<PhoneApp>, val messaging: List<PhoneApp>)
+internal class Lists(val carApps: List<CarAppInfo>, val media: List<PhoneApp>, val messaging: List<PhoneApp>)
 
-private suspend fun loadLists(ctx: android.content.Context): Lists = withContext(Dispatchers.IO) {
+internal suspend fun loadLists(ctx: android.content.Context): Lists = withContext(Dispatchers.IO) {
     runCatching {
         val car = CarAppCatalog.query(ctx)
         val carPkgs = car.mapTo(HashSet()) { it.packageName }

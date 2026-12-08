@@ -3,6 +3,7 @@ package net.prototux.aare.ui.phone.next
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.material.icons.outlined.Block
 import androidx.compose.material.icons.outlined.Lyrics
+import androidx.compose.material.icons.outlined.Explore
 import net.prototux.aare.lyrics.myplayLyrics
 import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material.icons.outlined.Call
@@ -219,6 +220,11 @@ fun NextCarRoot() {
                     NextValueRow(stringResource(R.string.next_lyrics_label),
                         stringResource(if (lyricsOn) R.string.next_lyrics_on_label else R.string.next_car_off_label),
                         Icons.Outlined.Lyrics) { nav.open("car/lyrics") }
+                },
+                {
+                    // DE-1: what ORBIT's dial opens, place by place.
+                    NextValueRow(stringResource(R.string.next_dial_label), icon = Icons.Outlined.Explore,
+                        note = RowNote.Help(stringResource(R.string.next_dial_help))) { nav.open("car/dial") }
                 },
             ))
             Spacer(Modifier.height(12.dp))
