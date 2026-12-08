@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import android.os.SystemClock
 import kotlinx.coroutines.delay
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.derivedStateOf
 import net.prototux.aare.media.MediaLibrary
 import net.prototux.aare.media.SEEK_PENDING_MS
 import net.prototux.aare.media.SEEK_STEP_MS
@@ -1341,9 +1342,16 @@ internal fun homeLyricOf(state: net.prototux.aare.lyrics.LyricsState?, np: net.p
     val f = state as? net.prototux.aare.lyrics.LyricsState.Found ?: return null
     if (!f.lyrics.synced || np == null) return null
     var now by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
-    LaunchedEffect(np.playing) { while (true) { now = SystemClock.elapsedRealtime(); delay(250) } }
-    val pos = net.prototux.aare.lyrics.LyricsClock(np.positionMs, np.updatedAtMs, if (np.playing) 1f else 0f, np.playing, np.durationMs).at(now)
-    return HomeLyrics.lines(f.lyrics, pos, f.offsetMs)
+    // The Reviewer's low: ticks only while playing (paused, the line can't change).
+    LaunchedEffect(np.playing, np.updatedAtMs) {
+        now = SystemClock.elapsedRealtime()
+        while (np.playing) { delay(250); now = SystemClock.elapsedRealtime() }
+    }
+    val clock = net.prototux.aare.lyrics.LyricsClock(np.positionMs, np.updatedAtMs, if (np.playing) 1f else 0f, np.playing, np.durationMs)
+    // `now` is read only inside the derived state, so the home (this function's caller) is
+    // composed again only when the lines change, not on every tick.
+    val lines by remember(f, clock) { derivedStateOf { HomeLyrics.lines(f.lyrics, clock.at(now), f.offsetMs) } }
+    return lines
 }
 
 /** LY-2, pure: the home's two lines at [positionMs]: before the first line, the first as "next". */

@@ -111,7 +111,7 @@ class AudiobookService : MediaLibraryService() {
     /** All of [LibriVox.searchQueries] at once, merged, each book once; unreachable only when none answered. */
     private fun search(typed: String): List<LibriVox.Book> {
         val answers = LibriVox.searchQueries(typed).map { q -> searchPool.submit<List<LibriVox.Book>?> { ask(q) } }
-            .map { runCatching { it.get(30, java.util.concurrent.TimeUnit.SECONDS) }.getOrNull() }
+            .map { f -> runCatching { f.get(30, java.util.concurrent.TimeUnit.SECONDS) }.getOrElse { f.cancel(true); null } }
         unreachable = answers.isNotEmpty() && answers.all { it == null }
         return answers.filterNotNull().flatten().distinctBy { it.id }.filter { it.sections.isNotEmpty() }
     }

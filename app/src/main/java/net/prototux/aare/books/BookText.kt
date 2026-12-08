@@ -47,14 +47,17 @@ internal object BookText {
     }
 
     private val books = ConcurrentHashMap<String, LibriVox.Book>()
+    private const val NOT_FOUND = "\u0000not found"
     private val chapters = ConcurrentHashMap<Int, List<Gutenberg.Chapter>>()
 
     /** The chapter of [mediaId] ("ch:<book>:<index>"); blocking, network: off the main thread. */
     fun load(context: Context, mediaId: String?): Result {
         val node = mediaId?.let(BookTree::parse) as? BookTree.Node.Chapter ?: return Result.None(R.string.myplay_books_text_none)
-        val book = books[node.bookId] ?: runCatching {
-            LibriVox.parse(AudiobookService.get(LibriVox.url(LibriVox.Query(id = node.bookId))) ?: "").firstOrNull { it.id == node.bookId }
-        }.getOrNull()?.also { books[it.id] = it } ?: return Result.None(R.string.myplay_books_text_offline)
+        val answer = runCatching { if (books.containsKey(node.bookId)) "" else AudiobookService.get(LibriVox.url(LibriVox.Query(id = node.bookId))) ?: NOT_FOUND }
+        // The Reviewer's low: a book LibriVox doesn't know has no text (not "offline").
+        if (answer.getOrNull() == NOT_FOUND) return Result.None(R.string.myplay_books_text_none)
+        val book = books[node.bookId] ?: answer.getOrNull()?.let { a -> LibriVox.parse(a).firstOrNull { it.id == node.bookId } }
+            ?.also { books[it.id] = it } ?: return Result.None(if (answer.isFailure) R.string.myplay_books_text_offline else R.string.myplay_books_text_none)
         val n = Gutenberg.ebookNumber(book.textSource) ?: return Result.None(R.string.myplay_books_text_none)
         val list = chapters[n] ?: runCatching { Gutenberg.chapters(Gutenberg.body(text(context, n))) }.getOrNull()
             ?.also { chapters[n] = it } ?: return Result.None(R.string.myplay_books_text_offline)
