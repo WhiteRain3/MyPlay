@@ -34,7 +34,10 @@ class DialTest {
         assertEquals(DialSlot.UP, Dial.turn(DialSlot.CENTRE, 1))
         assertEquals(DialSlot.LEFT, Dial.turn(DialSlot.CENTRE, -1))
         assertEquals(DialSlot.DOWN, Dial.turn(DialSlot.CENTRE, 3))
-        assertEquals(DialSlot.UP, Dial.turn(DialSlot.LEFT, 1))
+        // Round the dial, then the middle again.
+        assertEquals(DialSlot.CENTRE, Dial.turn(DialSlot.LEFT, 1))
+        assertEquals(DialSlot.UP, Dial.turn(DialSlot.LEFT, 2))
+        assertEquals(DialSlot.LEFT, Dial.turn(DialSlot.UP, -2))
     }
 
     @Test fun everyChoice() {
