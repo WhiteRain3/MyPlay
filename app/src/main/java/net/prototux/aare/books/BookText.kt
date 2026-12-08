@@ -53,7 +53,7 @@ internal object BookText {
     fun load(context: Context, mediaId: String?): Result {
         val node = mediaId?.let(BookTree::parse) as? BookTree.Node.Chapter ?: return Result.None(R.string.myplay_books_text_none)
         val book = books[node.bookId] ?: runCatching {
-            LibriVox.parse(AudiobookService.get(LibriVox.url(LibriVox.Query(id = node.bookId)))).firstOrNull { it.id == node.bookId }
+            LibriVox.parse(AudiobookService.get(LibriVox.url(LibriVox.Query(id = node.bookId))) ?: "").firstOrNull { it.id == node.bookId }
         }.getOrNull()?.also { books[it.id] = it } ?: return Result.None(R.string.myplay_books_text_offline)
         val n = Gutenberg.ebookNumber(book.textSource) ?: return Result.None(R.string.myplay_books_text_none)
         val list = chapters[n] ?: runCatching { Gutenberg.chapters(Gutenberg.body(text(context, n))) }.getOrNull()
@@ -66,7 +66,7 @@ internal object BookText {
     private fun text(context: Context, n: Int): String {
         val file = File(File(context.cacheDir, "books").apply { mkdirs() }, "pg$n.txt")
         if (file.isFile && file.length() > 0) return file.readText()
-        val t = AudiobookService.get(Gutenberg.textUrl(n), AudiobookService.MAX_TEXT_BYTES)
+        val t = AudiobookService.get(Gutenberg.textUrl(n), AudiobookService.MAX_TEXT_BYTES) ?: throw java.io.IOException("HTTP 404")
         runCatching { file.writeText(t) }
         return t
     }

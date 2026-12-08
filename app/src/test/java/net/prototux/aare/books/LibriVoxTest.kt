@@ -81,4 +81,25 @@ class LibriVoxTest {
         val big = runCatching { AudiobookService.readCapped(java.io.ByteArrayInputStream(ByteArray(2_000)), 1_000) }
         assertTrue(big.exceptionOrNull() is java.io.IOException)
     }
+
+    /** The owner's bug: a search asks titles starting with the words, the author, and the distinctive word. */
+    @Test fun searchAsksStartsAndAuthors() {
+        val q = LibriVox.searchQueries("treasure island")
+        val urls = q.map { LibriVox.url(it) }
+        assertTrue(urls.any { "&title=%5Etreasure+island" in it })
+        assertTrue(urls.any { "&title=%5EThe+treasure+island" in it })
+        assertTrue("the last word as the author", urls.any { "&author=island" in it })
+        assertTrue("the most distinctive word", urls.any { "&author=treasure" in it } && urls.any { "&title=%5Etreasure&" in it })
+        assertEquals("each once", q.size, q.distinct().size)
+        // A full name: the last name is asked.
+        assertTrue(LibriVox.searchQueries("Jane Austen").map { LibriVox.url(it) }.any { "&author=Austen" in it })
+        // A title with its article isn't given another.
+        assertTrue(LibriVox.searchQueries("The Hobbit").none { it.title.startsWith("The The") })
+        assertEquals(emptyList<LibriVox.Query>(), LibriVox.searchQueries("   "))
+    }
+
+    /** LibriVox's 404 for "nothing found" reads as no books. */
+    @Test fun notFoundAnswerIsNoBooks() {
+        assertEquals(emptyList<LibriVox.Book>(), LibriVox.parse("""{"error":"Audiobooks could not be found"}"""))
+    }
 }

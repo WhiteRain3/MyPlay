@@ -77,6 +77,7 @@ class AudiobookService : MediaLibraryService() {
         session?.let { s -> save(s.player); s.player.release(); s.release() }
         session = null
         io.shutdownNow()
+        searchPool.shutdownNow()
         super.onDestroy()
     }
 
@@ -85,13 +86,34 @@ class AudiobookService : MediaLibraryService() {
     /** Set when the last catalogue request failed (no network, an HTTP error): the lists say so. */
     @Volatile private var unreachable = false
 
-    private fun fetch(q: LibriVox.Query): List<LibriVox.Book> {
-        val list = runCatching { LibriVox.parse(get(LibriVox.url(q))) }
-            .onSuccess { unreachable = false }
-            .onFailure { unreachable = true; DiagLog.add("audiobooks: couldn't reach LibriVox: ${it.message ?: it.javaClass.simpleName}") }
-            .getOrDefault(emptyList())
+    /** One catalogue request: its books, or null when LibriVox couldn't be reached (a 404 is "none", not that). */
+    private fun ask(q: LibriVox.Query): List<LibriVox.Book>? {
+        val url = LibriVox.url(q)
+        val list = try {
+            LibriVox.parse(get(url) ?: "") // the API answers "nothing found" with a 404
+        } catch (e: Exception) {
+            // The owner's rule: the status and the path, never what was searched.
+            DiagLog.add("audiobooks: LibriVox request failed (${e.message ?: e.javaClass.simpleName}, ${runCatching { URL(url).path }.getOrDefault("?")})")
+            return null
+        }
         list.forEach { books[it.id] = it }
         return list
+    }
+
+    private fun fetch(q: LibriVox.Query): List<LibriVox.Book> {
+        val list = ask(q)
+        unreachable = list == null
+        return list.orEmpty()
+    }
+
+    private val searchPool = Executors.newFixedThreadPool(4) { r -> Thread(r, "myplay-books-search").apply { isDaemon = true } }
+
+    /** All of [LibriVox.searchQueries] at once, merged, each book once; unreachable only when none answered. */
+    private fun search(typed: String): List<LibriVox.Book> {
+        val answers = LibriVox.searchQueries(typed).map { q -> searchPool.submit<List<LibriVox.Book>?> { ask(q) } }
+            .map { runCatching { it.get(30, java.util.concurrent.TimeUnit.SECONDS) }.getOrNull() }
+        unreachable = answers.isNotEmpty() && answers.all { it == null }
+        return answers.filterNotNull().flatten().distinctBy { it.id }.filter { it.sections.isNotEmpty() }
     }
 
     /** A row that only says something (no network, nothing found). */
@@ -205,8 +227,7 @@ class AudiobookService : MediaLibraryService() {
         override fun onSearch(session: MediaLibrarySession, browser: MediaSession.ControllerInfo, query: String, params: LibraryParams?): ListenableFuture<LibraryResult<Void>> =
             io.submit<LibraryResult<Void>> {
                 // A title or an author: both asked, titles first, each book once.
-                val found = (fetch(LibriVox.Query(title = query)) + fetch(LibriVox.Query(author = query)))
-                    .distinctBy { it.id }.filter { it.sections.isNotEmpty() }
+                val found = search(query)
                 searches[query] = found
                 session.notifySearchResultChanged(browser, query, found.size.coerceAtLeast(1), params)
                 LibraryResult.ofVoid()
@@ -259,14 +280,16 @@ class AudiobookService : MediaLibraryService() {
             return out.toByteArray()
         }
 
-        /** A plain HTTPS GET with the User-Agent "MyPlay" and nothing about the phone, at most [maxBytes]. */
-        internal fun get(url: String, maxBytes: Long = MAX_JSON_BYTES): String {
+        /** A plain HTTPS GET with the User-Agent "MyPlay" and nothing about the phone, at most [maxBytes]; null for 404. */
+        internal fun get(url: String, maxBytes: Long = MAX_JSON_BYTES): String? {
             val c = URL(url).openConnection() as HttpURLConnection
             return try {
                 c.connectTimeout = TIMEOUT_MS
                 c.readTimeout = TIMEOUT_MS
                 c.setRequestProperty("User-Agent", "MyPlay")
-                if (c.responseCode !in 200..299) throw java.io.IOException("HTTP ${c.responseCode}")
+                val code = c.responseCode
+                if (code == 404) return null // LibriVox's "could not be found"
+                if (code !in 200..299) throw java.io.IOException("HTTP $code")
                 if (c.contentLengthLong > maxBytes) throw java.io.IOException("answer too large (${c.contentLengthLong} bytes)")
                 c.inputStream.use { readCapped(it, maxBytes) }.toString(Charsets.UTF_8)
             } finally {
