@@ -68,9 +68,11 @@ class NextDialTest {
         val l = Lists(
             listOf(CarAppInfo(ComponentName("com.waze", "com.waze.CarService"), "Waze", null, emptySet(), 1, emptySet())),
             listOf(PhoneApp("com.spotify.music", "Spotify", null), PhoneApp(ctx.packageName, "Audiobooks", null)),
-            listOf(PhoneApp("org.thoughtcrime.securesms", "Signal", null)),
+            listOf(PhoneApp("org.thoughtcrime.securesms", "Signal", null), PhoneApp("com.whatsapp", "WhatsApp", null)),
         )
-        val got = dialApps(ctx, l, hidden = setOf("messages:org.thoughtcrime.securesms"), standalone = true, allowed = setOf("com.example.app"))
-        assertEquals(listOf("car:com.waze/.CarService", "media:com.spotify.music", "standalone:com.example.app"), got.map { it.first })
+        // hidden_apps holds package names, as the car's grid reads it (review low on 3ad04e3).
+        val got = dialApps(ctx, l, hidden = setOf("org.thoughtcrime.securesms", "com.hidden.app"), standalone = true,
+            allowed = setOf("com.example.app", "com.hidden.app"))
+        assertEquals(listOf("car:com.waze/.CarService", "media:com.spotify.music", "messages:com.whatsapp", "standalone:com.example.app"), got.map { it.first })
     }
 }

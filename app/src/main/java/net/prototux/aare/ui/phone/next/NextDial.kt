@@ -58,11 +58,12 @@ private val SLOTS: List<Triple<DialSlot, Int, ImageVector>> = listOf(
  * its own) are left out.
  */
 internal fun dialApps(ctx: Context, l: Lists, hidden: Set<String>, standalone: Boolean, allowed: Set<String>): List<Pair<String, String>> {
-    val car = l.carApps.map { CarRuntime.carId(it) to it.label }
-    val media = l.media.filter { it.packageName != ctx.packageName }.map { CarRuntime.mediaId(it.packageName) to it.label }
-    val messaging = l.messaging.map { CarRuntime.messagingId(it.packageName) to it.label }
-    val phone = if (standalone) allowed.sorted().map { CarRuntime.standaloneId(it) to appLabel(ctx, it) } else emptyList()
-    return (car + media + messaging + phone).filter { (id, _) -> id !in hidden }.distinctBy { it.first }
+    // hidden_apps holds package names (the built-ins aside), as CarRuntime.applyApps reads it: filter by package.
+    val car = l.carApps.filter { it.packageName !in hidden }.map { CarRuntime.carId(it) to it.label }
+    val media = l.media.filter { it.packageName != ctx.packageName && it.packageName !in hidden }.map { CarRuntime.mediaId(it.packageName) to it.label }
+    val messaging = l.messaging.filter { it.packageName !in hidden }.map { CarRuntime.messagingId(it.packageName) to it.label }
+    val phone = if (standalone) allowed.filter { it !in hidden }.sorted().map { CarRuntime.standaloneId(it) to appLabel(ctx, it) } else emptyList()
+    return (car + media + messaging + phone).distinctBy { it.first }
 }
 
 /**
