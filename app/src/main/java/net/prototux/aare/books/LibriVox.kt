@@ -36,6 +36,8 @@ object LibriVox {
         val title: String = "", val author: String = "", val genre: String = "", val id: String = "", val offset: Int = 0,
         /** Only books catalogued since this time (Unix seconds); 0: any. */
         val since: Long = 0,
+        /** The title starts with [title] ("^" in the API); else the API matches the whole title. */
+        val titleStarts: Boolean = false,
     )
 
     /** The catalogue request for [q], with the chapters ([extended]) and a page of [PAGE]. */
@@ -43,7 +45,7 @@ object LibriVox {
         append(FEED).append("?format=json")
         if (extended) append("&extended=1")
         if (q.id.isNotBlank()) append("&id=").append(enc(q.id.trim()))
-        if (q.title.isNotBlank()) append("&title=").append(enc(q.title.trim()))
+        if (q.title.isNotBlank()) append("&title=").append(enc((if (q.titleStarts) "^" else "") + q.title.trim()))
         // The API matches authors on their last name.
         if (q.author.isNotBlank()) append("&author=").append(enc(q.author.trim().substringAfterLast(' ')))
         if (q.genre.isNotBlank()) append("&genre=").append(enc(q.genre.trim()))
@@ -52,6 +54,33 @@ object LibriVox {
     }
 
     private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
+
+    /**
+     * The owner's bug: search found nothing, as the API's title= is a whole-title match. What one
+     * search asks, all at once: titles starting with the words typed, the author by the last word
+     * (the API matches last names), and for several words the most distinctive one (the longest,
+     * not a little word) as an author and as a title start too. Each once. Pure.
+     */
+    fun searchQueries(typed: String): List<Query> {
+        val q = typed.trim().replace(Regex("\\s+"), " ")
+        if (q.isEmpty()) return emptyList()
+        val words = q.split(' ').map { it.trim { c -> !c.isLetterOrDigit() } }.filter { it.isNotEmpty() }
+        val out = LinkedHashSet<Query>()
+        out += Query(title = q, titleStarts = true)
+        // A title typed without its article ("hobbit" for "The Hobbit") still starts so in the catalogue.
+        if (words.firstOrNull()?.lowercase() !in ARTICLES) out += Query(title = "The $q", titleStarts = true)
+        words.lastOrNull()?.let { out += Query(author = it) }
+        if (words.size > 1) {
+            words.filter { it.lowercase() !in LITTLE_WORDS }.maxByOrNull { it.length }?.let { w ->
+                out += Query(author = w)
+                out += Query(title = w, titleStarts = true)
+            }
+        }
+        return out.toList()
+    }
+
+    private val ARTICLES = setOf("the", "a", "an")
+    private val LITTLE_WORDS = setOf("the", "a", "an", "of", "and", "in", "on", "to", "for", "with", "by", "at", "from", "de", "la", "le", "les", "der", "die", "das", "und")
 
     /**
      * The books in a catalogue answer; none for "could not be found" or an unexpected shape.
