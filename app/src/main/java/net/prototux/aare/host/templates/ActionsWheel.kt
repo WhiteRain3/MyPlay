@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.OpenWith
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -71,6 +72,9 @@ internal class ActionsWheelHost(
     val now: () -> Long = { android.os.SystemClock.uptimeMillis() },
     /** True while something over the app holds the knob (a ringing call, a notice with buttons): Back and the push are its. */
     val held: () -> Boolean = { false },
+    /** LY-2: the "Lyrics on home: on/off" row's title now, and its toggle; null: no such row. */
+    val lyricsHomeTitle: (() -> String)? = null,
+    val toggleLyricsHome: () -> Unit = {},
 ) {
     companion object {
         const val SECOND_BACK_MS = 2_000L
@@ -85,6 +89,8 @@ internal class WheelEntry(val key: String, val title: String, val icon: CarIcon?
 internal const val ACTIONS_WHEEL_TAG = "actions_wheel"
 internal fun wheelRowTag(key: String) = "wheel_$key"
 internal const val WHEEL_HOME = "home"
+/** LY-2: the wheel's "Lyrics on home" row. */
+internal const val WHEEL_LYRICS_HOME = "lyrics_home"
 
 /**
  * The wheel's rows: the action strip's actions, then the map buttons, then MyPlay home. The app
@@ -110,6 +116,7 @@ internal fun wheelEntries(
             }
         }
     }
+    wheel.lyricsHomeTitle?.let { title -> add(WheelEntry(WHEEL_LYRICS_HOME, title(), null, Icons.Rounded.Lyrics, wheel.toggleLyricsHome)) }
     add(WheelEntry(WHEEL_HOME, wheel.homeTitle, null, Icons.Rounded.Home, wheel.home))
 }
 

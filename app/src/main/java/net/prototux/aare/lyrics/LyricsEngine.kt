@@ -152,6 +152,12 @@ var Settings.myplayLyrics: Boolean
     get() = prefs.getBoolean("myplay_lyrics", true)
     set(v) = prefs.edit().putBoolean("myplay_lyrics", v).apply()
 
+/** LY-2: the line sung and the next on the car's home, by the song, while parked. Off by default. */
+const val KEY_LYRICS_HOME = "myplay_lyrics_home"
+var Settings.myplayLyricsHome: Boolean
+    get() = prefs.getBoolean(KEY_LYRICS_HOME, false)
+    set(v) = prefs.edit().putBoolean(KEY_LYRICS_HOME, v).apply()
+
 /** LY-1: only lyrics files on the phone, no lookups on the internet. */
 var Settings.myplayLyricsLocalOnly: Boolean
     get() = prefs.getBoolean("myplay_lyrics_local_only", false)

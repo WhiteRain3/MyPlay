@@ -805,9 +805,13 @@ object OrbitSkin : MyPlaySkin {
             Box(Modifier.weight(1f, fill = false).widthIn(max = SONG_LABEL_MAX).height(CORNER_H).padding(top = 26.dp, end = 10.dp),
                 contentAlignment = Alignment.CenterEnd) {
                 Column(Modifier.testTag(SONG_LABEL_TAG), horizontalAlignment = Alignment.End) {
-                    if (song.title.isNotBlank()) Text(song.title, style = TextStyle(fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, lineHeight = 30.sp).floating(g.text),
-                        maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.End)
-                    if (song.subtitle.isNotBlank()) Text(song.subtitle, style = TextStyle(fontSize = 22.sp, lineHeight = 26.sp).floating(g.secondary),
+                    // LY-2: parked with home lyrics on, the line sung (in the music colour) and the next.
+                    val (first, second) = song.lines
+                    val lyric = song.lyric != null
+                    if (first.isNotBlank()) Text(first, style = TextStyle(fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, lineHeight = 30.sp).floating(if (lyric) musicColour else g.text),
+                        maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.End,
+                        modifier = if (lyric) Modifier.testTag(net.prototux.aare.ui.car.myplay.HOME_LYRIC_TAG) else Modifier)
+                    if (second.isNotBlank()) Text(second, style = TextStyle(fontSize = 22.sp, lineHeight = 26.sp).floating(g.secondary),
                         maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.End)
                 }
             }

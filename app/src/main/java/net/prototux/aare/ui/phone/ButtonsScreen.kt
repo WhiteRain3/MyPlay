@@ -129,6 +129,7 @@ internal fun actionName(a: ButtonAction): Int = when (a) {
     ButtonAction.CALL_BACK -> R.string.phone_action_call_back
     ButtonAction.CAR_SCREENSHOT -> R.string.myplay_screenshot_action
     ButtonAction.VIDEO_PICTURE -> R.string.myplay_video_picture_action
+    ButtonAction.TOGGLE_HOME_LYRICS -> R.string.myplay_lyrics_home_toggle
     ButtonAction.APP_SEARCH -> R.string.myplay_app_search_action
     ButtonAction.NOTHING -> R.string.phone_action_nothing
 }

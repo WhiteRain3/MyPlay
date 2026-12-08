@@ -64,6 +64,8 @@ interface LyricsSource {
     val allowed: Boolean
     @Composable fun state(): net.prototux.aare.lyrics.LyricsState
     fun nudge(deltaMs: Long)
+    /** LY-2: the owner wants the lyrics by the song on the home. */
+    val homeOn: Boolean get() = false
     /** LY-1: the lyrics view opened or closed (only then are lyrics looked up online). */
     fun viewing(open: Boolean) = Unit
 
@@ -234,6 +236,7 @@ data class EngineSources(
                     actions.lyrics()?.state?.collectAsState()?.value ?: net.prototux.aare.lyrics.LyricsState.Off
                 override fun nudge(deltaMs: Long) { actions.lyrics()?.nudge(deltaMs) }
                 override fun viewing(open: Boolean) { actions.lyrics()?.viewing(open) }
+                override val homeOn get() = state.homeLyrics
             },
         )
 

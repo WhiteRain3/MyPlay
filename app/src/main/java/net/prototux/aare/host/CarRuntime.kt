@@ -1,5 +1,6 @@
 package net.prototux.aare.host
 
+import net.prototux.aare.lyrics.myplayLyricsHome
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -434,6 +435,7 @@ class CarRuntime(
         ui.panelTimeoutS = settings.myplayPanelTimeout // MyPlay (O2): panels over the map close by themselves
         ui.homePad = settings.myplayHomePad // MyPlay (O6): the home pad's shortcuts
         ui.infoHome = settings.myplayInfoHome // MyPlay (O11): the info-only home
+        ui.homeLyrics = settings.myplayLyricsHome // LY-2: lyrics by the song on the home
         ui.orbitShadeSoft = settings.myplayOrbitShade != net.prototux.aare.ui.car.myplay.ORBIT_SHADE_NONE // MyPlay (SH-1)
         ui.driveWarnings = settings.myplayDriveWarnings // MyPlay: quiet road and phone warnings
         ui.limitPulse = settings.myplayLimitPulse // MyPlay (LP-1): the limit sign's pulse
@@ -1056,6 +1058,10 @@ class CarRuntime(
         override fun mediaSeekTo(positionMs: Long) = media.seekTo(positionMs) // MyPlay (N7)
         override fun mediaSkipTo(queueId: Long) = media.skipTo(queueId) // MyPlay (N7)
         override fun lyrics() = lyricsEngine // LY-1
+        override fun toggleHomeLyrics() { // LY-2: the wheel's row, a button's action
+            settings.myplayLyricsHome = !settings.myplayLyricsHome
+            ui.homeLyrics = settings.myplayLyricsHome
+        }
         override fun mediaLibrary() = ui.app(ui.nowPlaying?.appId ?: ui.activeMediaAppId)?.packageName?.let(media::library) // MyPlay (N7)
         override fun dismissNotice(notice: CarNotice) { ui.notices.remove(notice) }
         override fun answerCall() = Calls.answer(context)
@@ -1282,7 +1288,7 @@ class CarRuntime(
         val SCREEN_SETTING_KEYS = setOf(
             "car_theme", "myplay_look_colours", "myplay_maps_follow_car_lights", "myplay_layout_spec", "rail_position", "style_theme", "style_layout", "style_accent", "dark_bar", "dashboard_cards", "show_weather", "ignore_driving", "rail_widgets",
             "car_text_size", "car_control_size", "myplay_home_maps", "myplay_debug_map_areas", "myplay_map_filter", "myplay_engine_preview", KEY_ENGINE_LANGUAGE, "myplay_speed_source", "myplay_debug_nav_text",
-            KEY_PANEL_TIMEOUT, net.prototux.aare.ui.car.myplay.KEY_HOME_PAD, net.prototux.aare.ui.car.myplay.KEY_MAPS_IDLE_HOME, net.prototux.aare.ui.car.myplay.KEY_INFO_HOME, net.prototux.aare.ui.car.myplay.KEY_ORBIT_SHADE,
+            KEY_PANEL_TIMEOUT, net.prototux.aare.ui.car.myplay.KEY_HOME_PAD, net.prototux.aare.ui.car.myplay.KEY_MAPS_IDLE_HOME, net.prototux.aare.ui.car.myplay.KEY_INFO_HOME, net.prototux.aare.ui.car.myplay.KEY_ORBIT_SHADE, net.prototux.aare.lyrics.KEY_LYRICS_HOME,
             net.prototux.aare.car.KEY_DRIVE_WARNINGS, net.prototux.aare.car.KEY_LIMIT_PULSE, net.prototux.aare.car.KEY_PLACES, net.prototux.aare.car.KEY_HOME_ADDRESS,
         )
 

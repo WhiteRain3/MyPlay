@@ -188,4 +188,8 @@
     <string name="myplay_lyrics_unreachable" translatable="false">Couldn\'t reach LRCLIB: check the phone\'s internet</string>
     <string name="myplay_lyrics_not_synced" translatable="false">Not synced</string>
     <string name="myplay_lyrics_credit" translatable="false">Lyrics from LRCLIB (lrclib.net), a free and open lyrics database</string>
+    <!-- LY-2: lyrics by the song on the home -->
+    <string name="myplay_lyrics_home_on" translatable="false">Lyrics on home: on</string>
+    <string name="myplay_lyrics_home_off" translatable="false">Lyrics on home: off</string>
+    <string name="myplay_lyrics_home_toggle" translatable="false">Toggle home lyrics</string>
 </resources>

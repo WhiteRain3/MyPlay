@@ -218,8 +218,14 @@ internal fun MyPlayAppFrame(
                 val wheelMove = stringResource(R.string.myplay_wheel_move_map)
                 // A ringing call or a notice with buttons keeps Back (it dismisses the notice), not the wheel.
                 val heldNow by rememberUpdatedState(modal)
-                val wheel = remember(skin.actionsWheel && isMaps, wheelHome, wheelMove) {
-                    if (skin.actionsWheel && isMaps) net.prototux.aare.host.templates.ActionsWheelHost(actions::goHome, wheelHome, wheelMove, held = { heldNow }) else null
+                // LY-2: "Lyrics on home: on/off" in the wheel, its title read when the wheel opens.
+                val lyricsOn = stringResource(R.string.myplay_lyrics_home_on)
+                val lyricsOff = stringResource(R.string.myplay_lyrics_home_off)
+                val wheel = remember(skin.actionsWheel && isMaps, wheelHome, wheelMove, lyricsOn) {
+                    if (skin.actionsWheel && isMaps) net.prototux.aare.host.templates.ActionsWheelHost(
+                        actions::goHome, wheelHome, wheelMove, held = { heldNow },
+                        lyricsHomeTitle = { if (state.homeLyrics) lyricsOn else lyricsOff }, toggleLyricsHome = actions::toggleHomeLyrics,
+                    ) else null
                 }
                 CompositionLocalProvider(
                     net.prototux.aare.host.templates.LocalActionsWheel provides wheel,

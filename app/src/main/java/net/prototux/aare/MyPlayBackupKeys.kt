@@ -24,6 +24,7 @@ internal object MyPlayBackupKeys {
         "myplay_video_wheel_jump" to Type.BOOLEAN, // the wheel's next and previous jump within a video app's video (LB-4)
         "myplay_lyrics" to Type.BOOLEAN, // lyrics for the song playing, on or off (LY-1)
         "myplay_lyrics_local_only" to Type.BOOLEAN, // only lyrics files on the phone, no lookups online (LY-1)
+        "myplay_lyrics_home" to Type.BOOLEAN, // the lyrics' lines by the song on the car's home (LY-2)
         "myplay_gesture_line" to Type.BOOLEAN, // the line after a button gesture (R6)
         "myplay_speed_source" to Type.STRING, // where the car screen's speed comes from (N3)
         "myplay_engine_preview" to Type.BOOLEAN, // MyPlay's own car screen (ORBIT) rather than an older layout (N10: on by default)

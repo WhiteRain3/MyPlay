@@ -162,6 +162,8 @@ enum class ButtonAction(val id: String) {
      * give it this.
      */
     APP_SEARCH("app_search"),
+    /** LY-2: lyrics by the song on the home, on or off (kept). */
+    TOGGLE_HOME_LYRICS("toggle_home_lyrics"),
     NOTHING("nothing"),
     ;
 

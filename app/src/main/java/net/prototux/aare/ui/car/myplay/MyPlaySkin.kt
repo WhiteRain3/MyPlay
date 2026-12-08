@@ -127,7 +127,18 @@ data class TripSlot(
 data class SongSlot(
     val title: String, val subtitle: String, val playing: Boolean, val art: Bitmap?,
     val positionMs: Long = 0, val durationMs: Long = 0, val updatedAtMs: Long = 0,
-)
+    /** LY-2: the line sung now and the next, shown by the song in place of its title and artist (parked only). */
+    val lyric: HomeLyric? = null,
+) {
+    /** What the song's two lines say: the lyric's lines while there is one, else the title and artist. */
+    val lines: Pair<String, String> get() = lyric?.let { it.current to it.next } ?: (title to subtitle)
+}
+
+/** LY-2: the home's lyric line (also its test tag). */
+const val HOME_LYRIC_TAG = "home_lyric"
+
+/** LY-2: two lines of the song's lyrics for the home. */
+data class HomeLyric(val current: String, val next: String)
 
 /**
  * N5: a route's progress from its distance left: the longest distance left seen on this route is

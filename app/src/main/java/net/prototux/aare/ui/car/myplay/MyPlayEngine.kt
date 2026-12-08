@@ -49,6 +49,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.unit.dp
 import android.os.SystemClock
 import kotlinx.coroutines.delay
+import androidx.compose.runtime.mutableLongStateOf
 import net.prototux.aare.media.MediaLibrary
 import net.prototux.aare.media.SEEK_PENDING_MS
 import net.prototux.aare.media.SEEK_STEP_MS
@@ -158,7 +159,11 @@ private fun EngineShellThemed(
     var navMessage by remember { mutableStateOf<NavMessage?>(null) }
     val messageSink: (NavMessage?) -> Unit = remember { { m -> navMessage = m } }
     val shownMessage = navMessage.takeIf { skin.drawsNavMessages }
+    // LY-2: the line sung and the next by the song on the home, while parked (the same gate as the lyrics view).
+    val homeLyricsOn = sources.lyrics.homeOn && sources.lyrics.allowed && plain.song != null
+    val homeLyric = homeLyricOf(if (homeLyricsOn) sources.lyrics.state() else null, sources.music.nowPlaying)
     val slots = plain.copy(
+        song = plain.song?.let { s -> homeLyric?.let { s.copy(lyric = it) } ?: s },
         trip = plain.trip?.copy(progress = progress),
         turn = shownMessage?.asTurn()
             ?: plain.turn?.let { t -> LaneHints.pick(t.lanes, templateLanes).let { if (it == t.lanes) t else t.copy(lanes = it) } },
@@ -299,9 +304,11 @@ private fun EngineShellThemed(
     var lyricsWanted by remember { mutableStateOf(false) }
     // The Reviewer's low 2: shown only while the gate is open, in the same frame driving starts.
     val lyricsOpen = lyricsWanted && musicPage.lyrics
-    // LY-1 (privacy): LRCLIB is asked only while the lyrics are open, also when the song changes meanwhile.
-    DisposableEffect(lyricsOpen) {
-        sources.lyrics.viewing(lyricsOpen)
+    // LY-1 (privacy): LRCLIB is asked only while the lyrics are shown, also when the song changes
+    // meanwhile; LY-2: the home's lines count as shown, while the home is up with them.
+    val lyricsShown = lyricsOpen || (homeLyricsOn && model.place == Place.Home)
+    DisposableEffect(lyricsShown) {
+        sources.lyrics.viewing(lyricsShown)
         onDispose { sources.lyrics.viewing(false) }
     }
     val lyricsKnob = remember { net.prototux.aare.lyrics.LyricsKnob() }
@@ -1324,6 +1331,31 @@ internal fun appTag(app: CarAppEntry) = "app_${app.id}"
  */
 internal const val PANEL_OPENS_ON = PANEL_NEXT
 internal const val MUSIC_OPENS_ON = MUSIC_NEXT
+
+/**
+ * LY-2: the line sung now and the next of [state]'s synced lyrics, for the home, ticking with the
+ * song; null for anything else (plain lyrics, none, off): the title and artist then stay.
+ */
+@Composable
+internal fun homeLyricOf(state: net.prototux.aare.lyrics.LyricsState?, np: net.prototux.aare.ui.car.NowPlaying?): HomeLyric? {
+    val f = state as? net.prototux.aare.lyrics.LyricsState.Found ?: return null
+    if (!f.lyrics.synced || np == null) return null
+    var now by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
+    LaunchedEffect(np.playing) { while (true) { now = SystemClock.elapsedRealtime(); delay(250) } }
+    val pos = net.prototux.aare.lyrics.LyricsClock(np.positionMs, np.updatedAtMs, if (np.playing) 1f else 0f, np.playing, np.durationMs).at(now)
+    return HomeLyrics.lines(f.lyrics, pos, f.offsetMs)
+}
+
+/** LY-2, pure: the home's two lines at [positionMs]: before the first line, the first as "next". */
+object HomeLyrics {
+    fun lines(lyrics: net.prototux.aare.lyrics.Lrc.Lyrics, positionMs: Long, offsetMs: Long): HomeLyric? {
+        if (!lyrics.synced || lyrics.lines.isEmpty()) return null
+        val i = net.prototux.aare.lyrics.Lrc.current(lyrics, positionMs, offsetMs)
+        val cur = lyrics.lines.getOrNull(i)?.text.orEmpty().ifBlank { "♪" }
+        val next = lyrics.lines.getOrNull(i + 1)?.text.orEmpty()
+        return HomeLyric(if (i < 0) "♪" else cur, next)
+    }
+}
 
 /** LY-1: the push keys whose release the lyrics view acts on. */
 private val LYRICS_PUSH_KEYS = setOf(Key.Enter, Key.DirectionCenter, Key.NumPadEnter)

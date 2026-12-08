@@ -325,8 +325,12 @@ class MyPlayEngineTest {
     /** LY-1: a lyrics source for the tests: parked or not, three lines, the nudges it got. */
     private class FakeLyrics : LyricsSource {
         var parked by androidx.compose.runtime.mutableStateOf(true)
+        var home by androidx.compose.runtime.mutableStateOf(false)
         val nudges = mutableListOf<Long>()
+        val viewed = mutableListOf<Boolean>()
         override val allowed get() = parked
+        override val homeOn get() = home
+        override fun viewing(open: Boolean) { viewed += open }
         @Composable override fun state(): net.prototux.aare.lyrics.LyricsState = net.prototux.aare.lyrics.LyricsState.Found(
             net.prototux.aare.lyrics.Lrc.parse("[00:10.00]one\n[01:30.00]two\n[01:40.00]three"), 0, "k", "lrclib",
         )
@@ -374,6 +378,47 @@ class MyPlayEngineTest {
         engine.performKeyInput { pressKey(Key.DirectionCenter) }
         rule.onNodeWithTag(net.prototux.aare.lyrics.LYRICS_VIEW_TAG).assertExists()
         assertEquals("no seek on opening", before, asked)
+    }
+
+    /** LY-2: the home's lyric lines by the song only while parked, and lookups only while they show. */
+    @Test @Config(qualifiers = "w1280dp-h720dp-land-mdpi")
+    fun homeLyricsOnlyWhileParked() {
+        val lyrics = FakeLyrics().apply { home = true; parked = false }
+        val state = show(lyrics = lyrics)
+        rule.runOnIdle {
+            // At 1:35 the line sung is "two", the next "three".
+            state.nowPlaying = NowPlaying("music", PadWalkStates.SONG_TITLE, "The Synthwaves", null, playing = false,
+                positionMs = 95_000, durationMs = 240_000, updatedAtMs = android.os.SystemClock.elapsedRealtime())
+        }
+        rule.waitForIdle()
+        assertTrue("moving: the title stays", rule.onAllNodes(hasTestTag(HOME_LYRIC_TAG)).fetchSemanticsNodes().isEmpty())
+        rule.onNodeWithText(PadWalkStates.SONG_TITLE).assertExists()
+        assertTrue("nothing looked up while not shown", lyrics.viewed.none { it })
+        rule.runOnIdle { lyrics.parked = true }
+        rule.waitForIdle()
+        rule.onNodeWithTag(HOME_LYRIC_TAG).assertExists()
+        rule.onNodeWithText("two").assertExists()
+        rule.onNodeWithText("three").assertExists()
+        assertEquals("shown: looked up", true, lyrics.viewed.last())
+        // Driving off: the title and artist again, and no more lookups.
+        rule.runOnIdle { lyrics.parked = false }
+        rule.waitForIdle()
+        assertTrue(rule.onAllNodes(hasTestTag(HOME_LYRIC_TAG)).fetchSemanticsNodes().isEmpty())
+        rule.onNodeWithText(PadWalkStates.SONG_TITLE).assertExists()
+        assertEquals(false, lyrics.viewed.last())
+    }
+
+    @Test @Config(qualifiers = "w1280dp-h720dp-land-mdpi")
+    fun homeLyricsOffKeepsTheTitle() {
+        val lyrics = FakeLyrics().apply { home = false }
+        val state = show(lyrics = lyrics)
+        rule.runOnIdle {
+            state.nowPlaying = NowPlaying("music", PadWalkStates.SONG_TITLE, "The Synthwaves", null, playing = false,
+                positionMs = 95_000, durationMs = 240_000, updatedAtMs = android.os.SystemClock.elapsedRealtime())
+        }
+        rule.waitForIdle()
+        assertTrue(rule.onAllNodes(hasTestTag(HOME_LYRIC_TAG)).fetchSemanticsNodes().isEmpty())
+        assertTrue(lyrics.viewed.none { it })
     }
 
     @Test @Config(qualifiers = "w1280dp-h720dp-land-mdpi")

@@ -397,8 +397,11 @@ object DeckSkin : MyPlaySkin by OrbitSkin {
                     .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC000000))))
                     .padding(start = 22.dp, end = 22.dp, top = 40.dp, bottom = 20.dp),
             ) {
-                Text(song.title, style = Deck.Type.title.copy(color = Color.White, fontSize = 34.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(song.subtitle, style = Deck.Type.secondary.copy(color = Color(0xFFE3E6EE), fontSize = 25.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                // LY-2: parked with home lyrics on, the line sung and the next in place of the title and artist.
+                val (first, second) = song.lines
+                Text(first, style = Deck.Type.title.copy(color = Color.White, fontSize = 34.sp), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = if (song.lyric != null) Modifier.testTag(net.prototux.aare.ui.car.myplay.HOME_LYRIC_TAG) else Modifier)
+                Text(second, style = Deck.Type.secondary.copy(color = Color(0xFFE3E6EE), fontSize = 25.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (progress != null) {
                     Box(Modifier.padding(top = 12.dp).fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(Color(0x55FFFFFF))) {
                         Box(Modifier.fillMaxWidth(progress.coerceIn(0f, 1f)).height(6.dp).background(Deck.hue(World.MUSIC, true)).testTag(DECK_PROGRESS_TAG))

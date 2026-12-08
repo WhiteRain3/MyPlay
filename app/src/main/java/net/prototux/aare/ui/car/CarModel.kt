@@ -143,6 +143,8 @@ class CarUiState {
     var mapsIdleHomeMin by mutableStateOf(0)
     /** MyPlay (O11): ORBIT's home shows information only, no knob ring (with the home pad on). */
     var infoHome by mutableStateOf(false)
+    /** LY-2: the lyrics' line sung and the next on the home, by the song (parked only). */
+    var homeLyrics by mutableStateOf(false)
     /**
      * MyPlay (G-4): something holds the knob that a push must answer at once (the music panel, a
      * map alert's button); with a call or a notice with buttons, the car side then takes the
@@ -283,6 +285,8 @@ interface CarActions {
     fun mediaLibrary(): net.prototux.aare.media.MediaLibrary? = null
     /** LY-1: the lyrics for the song playing (the car's own engine), or none. */
     fun lyrics(): net.prototux.aare.lyrics.LyricsEngine? = null
+    /** LY-2: lyrics on the home on or off (kept). */
+    fun toggleHomeLyrics() = Unit
     fun dismissNotice(notice: CarNotice)
     fun answerCall()
     fun endCall()
