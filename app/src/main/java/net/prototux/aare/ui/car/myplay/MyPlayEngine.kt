@@ -558,16 +558,22 @@ private fun EngineShellThemed(
             World.NAVIGATE -> placeRing = 0
         }
     }
+    /** DE-1: an app on the dial; one no longer on the car leaves the dial up and says so. */
+    fun openDialApp(appId: String) {
+        val app = state.app(appId)
+        if (app == null) actions.say(context.getString(R.string.myplay_dial_not_installed))
+        else { model.back(); actions.openApp(app) }
+    }
     /** DE-1: what the dial's [slot] opens: a world (Navigate: the maps app), Audiobooks, the lyrics, home, an app, or nothing. */
     fun runDial(slot: DialSlot) {
         when (val t = state.dial[slot] ?: DialTarget.Nothing) {
             is DialTarget.Of -> if (t.world == World.NAVIGATE) { model.back(); memory.origin = null; openMaps() } else { model.choose(t.world); freshWorld(t.world) }
-            // An app no longer there leaves the dial up (the Reviewer: not a silent drop to home).
-            DialTarget.Audiobooks -> state.app("media:${context.packageName}")?.let { model.back(); actions.openApp(it) }
+            // An app no longer there leaves the dial up and says so (the Reviewer: not a silent drop to home).
+            DialTarget.Audiobooks -> openDialApp("media:${context.packageName}")
             // The lyrics open in the Music world while parked (their own gate); moving, the Music world.
             DialTarget.Lyrics -> { model.choose(World.MUSIC); freshWorld(World.MUSIC); lyricsWanted = true }
             DialTarget.Home -> model.back()
-            is DialTarget.App -> state.app(t.appId)?.let { model.back(); actions.openApp(it) }
+            is DialTarget.App -> openDialApp(t.appId)
             DialTarget.Nothing -> Unit
         }
     }
@@ -1394,7 +1400,7 @@ internal fun dialEntries(state: CarUiState, context: android.content.Context): L
         DialEntry(slot, t, dialLabel(t, app?.label), app?.icon)
     }
 
-/** DE-1: a dial target's name, as the car and the phone show it; [appLabel] for an app (its id when unknown). */
+/** DE-1: a dial target's name, as the car and the phone show it; [appLabel] for an app ("Missing app" when it's gone). */
 @Composable
 fun dialLabel(t: DialTarget, appLabel: String? = null): String = when (t) {
     is DialTarget.Of -> androidx.compose.ui.res.stringResource(worldNameRes(t.world))
@@ -1402,7 +1408,7 @@ fun dialLabel(t: DialTarget, appLabel: String? = null): String = when (t) {
     DialTarget.Lyrics -> androidx.compose.ui.res.stringResource(R.string.myplay_lyrics)
     DialTarget.Home -> androidx.compose.ui.res.stringResource(R.string.myplay_dial_home)
     DialTarget.Nothing -> androidx.compose.ui.res.stringResource(R.string.myplay_dial_nothing)
-    is DialTarget.App -> appLabel ?: t.appId.substringAfter(':')
+    is DialTarget.App -> appLabel ?: androidx.compose.ui.res.stringResource(R.string.myplay_dial_missing_app)
 }
 
 /** DE-1: the same, outside composition (the car's settings rows, the phone's page). */
@@ -1412,7 +1418,7 @@ fun dialLabel(context: android.content.Context, t: DialTarget, appLabel: String?
     DialTarget.Lyrics -> context.getString(R.string.myplay_lyrics)
     DialTarget.Home -> context.getString(R.string.myplay_dial_home)
     DialTarget.Nothing -> context.getString(R.string.myplay_dial_nothing)
-    is DialTarget.App -> appLabel ?: t.appId.substringAfter(':')
+    is DialTarget.App -> appLabel ?: context.getString(R.string.myplay_dial_missing_app)
 }
 
 fun worldNameRes(w: World): Int = when (w) {

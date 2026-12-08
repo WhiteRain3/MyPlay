@@ -200,4 +200,6 @@
     <string name="myplay_dial_down" translatable="false">Dial: down</string>
     <string name="myplay_dial_left" translatable="false">Dial: left</string>
     <string name="myplay_dial_centre" translatable="false">Dial: push</string>
+    <string name="myplay_dial_missing_app" translatable="false">Missing app</string>
+    <string name="myplay_dial_not_installed" translatable="false">App not installed</string>
 </resources>

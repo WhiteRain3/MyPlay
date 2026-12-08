@@ -65,6 +65,7 @@ import net.prototux.aare.ui.car.myplay.TripProgress
 import net.prototux.aare.ui.car.myplay.TurnDirection
 import net.prototux.aare.ui.theme.CarTheme
 import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.ui.test.assertCountEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -134,6 +135,7 @@ class OrbitHomeTest {
         override fun openLauncher() { asked += "launcher" }
         override fun openApp(app: CarAppEntry) { asked += "app:${app.id}" }
         override fun mediaLibrary(): MediaLibrary = libraryShown
+        override fun say(text: String) { asked += "say:$text" }
     }
 
     private fun estimate(meters: Double, seconds: Long) = TravelEstimate.Builder(
@@ -591,6 +593,21 @@ class OrbitHomeTest {
         engine.performKeyInput { pressKey(Key.DirectionDown) }
         rule.onNodeWithTag(SLOT_CHOOSER).assertDoesNotExist()
         rule.onNodeWithTag(STOP_HUB).assertExists()
+    }
+
+    /** DE-1 lows: an app no longer on the car is "Missing app" on the dial; its push says so and the dial stays. */
+    @Test @Config(qualifiers = "w1280dp-h720dp-land-mdpi")
+    fun aMissingAppSaysSoAndTheDialStays() {
+        val state = show()
+        rule.runOnIdle { state.dial = Dial.DEFAULT + mapOf(DialSlot.RIGHT to DialTarget.App("app:gone.pkg")) }
+        val engine = rule.onNodeWithTag(ENGINE_TAG)
+        engine.performKeyInput { pressKey(Key.DirectionCenter) }
+        rule.onNodeWithText("Missing app").assertExists()
+        rule.onAllNodesWithText("gone.pkg", substring = true).assertCountEquals(0)
+        rule.runOnIdle { asked.clear() }
+        engine.performKeyInput { pressKey(Key.DirectionRight) }
+        rule.onNodeWithTag(SLOT_CHOOSER).assertExists()
+        rule.runOnIdle { assertEquals(listOf("say:App not installed"), asked.toList()) }
     }
 
     /** OW-2: on the wheel, a tap on a faded neighbour only brings it to the middle; a second tap changes it. */

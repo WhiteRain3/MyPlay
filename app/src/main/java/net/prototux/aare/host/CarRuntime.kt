@@ -1075,6 +1075,7 @@ class CarRuntime(
         override fun carScreenshot() { net.prototux.aare.video.CarScreenshot.take(context) }
         override fun navigateHome() { this@CarRuntime.navigateHome() }
         override fun openPlayingOnCar() = this@CarRuntime.openPlayingOnCar()
+        override fun say(text: String) = notice(text, "")
     }
 
     /** The chosen assistant's package, or the phone's default assistant. */
