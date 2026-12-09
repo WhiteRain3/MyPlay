@@ -85,9 +85,14 @@ object ArtPalette {
     private const val SIDE = 24
     private const val BUCKETS = 12
 
-    /** Null when the artwork is mostly transparent (nothing to take colours from). */
-    fun of(art: Bitmap): Swatch? {
-        if (art.width <= 0 || art.height <= 0) return null
+    /**
+     * Null when the artwork is mostly transparent (nothing to take colours from), or can't be read
+     * (a recycled bitmap, say): the theme's colours then.
+     */
+    fun of(art: Bitmap): Swatch? = runCatching { sample(art) }.getOrNull()
+
+    private fun sample(art: Bitmap): Swatch? {
+        if (art.isRecycled || art.width <= 0 || art.height <= 0) return null
         val src = if (art.config == Bitmap.Config.HARDWARE) art.copy(Bitmap.Config.ARGB_8888, false) ?: return null else art
         val small = Bitmap.createScaledBitmap(src, SIDE, SIDE, true)
         val px = IntArray(SIDE * SIDE).also { small.getPixels(it, 0, SIDE, 0, 0, SIDE, SIDE) }

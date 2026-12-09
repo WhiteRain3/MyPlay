@@ -231,6 +231,26 @@ class HomeLyricsCardTest {
         assertFalse("never while driving", present(LYRICS_CARD_TAG))
     }
 
+    /** The Reviewer (LY-3): driving off, the card goes in the very next frame, with no fade showing its words. */
+    @Test @Config(qualifiers = "w1280dp-h720dp-land-mdpi")
+    fun drivingOffRemovesTheCardAtOnceWithoutAFade() {
+        val l = Lyrics(song)
+        show(l, darkCover())
+        assertTrue(present(LYRICS_CARD_TAG))
+        rule.mainClock.autoAdvance = false
+        rule.runOnUiThread { l.parked = false; androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications() }
+        rule.mainClock.advanceTimeByFrame()
+        assertFalse("the card", present(LYRICS_CARD_TAG))
+        assertFalse("its words", present(HOME_LYRIC_TAG))
+        rule.mainClock.autoAdvance = true
+    }
+
+    @Test @Config(qualifiers = "w1280dp-h720dp-land-mdpi")
+    fun aRecycledArtworkFallsBackToTheTheme() {
+        val art = darkCover().also { it.recycle() }
+        assertEquals(null, ArtPalette.of(art))
+    }
+
     @Test @Config(qualifiers = "w1280dp-h720dp-land-mdpi")
     fun noLyricsForTheSongMeansNoCard() {
         show(Lyrics(""), darkCover())

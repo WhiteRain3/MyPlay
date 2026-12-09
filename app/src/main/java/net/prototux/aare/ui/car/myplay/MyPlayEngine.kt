@@ -964,18 +964,29 @@ private fun EngineShellThemed(
                 // a call has the top (it comes back after). Not a stop, and not a part that covers the map.
                 val cardShown = lyricCard != null && home && model.place == Place.Home && notice == null && call == null
                 val cardWidth = (maxWidth * 0.32f).coerceIn(300.dp, 410.dp)
-                // The last lines stay while the card fades out.
-                val lastCard = remember { mutableStateOf<HomeLyricCard?>(null) }
-                if (lyricCard != null) lastCard.value = lyricCard
+                // The last lines stay while the card fades out (a notice, a call, leaving the home). A plain
+                // holder, not state: nothing is written to state while composing.
+                val lastCard = remember { arrayOfNulls<HomeLyricCard>(1) }
+                // The Reviewer (LY-3): driving off, the card goes at once, with no fade showing its words
+                // while moving; the last lines are forgotten too.
+                val lyricsAllowed = sources.lyrics.allowed
+                if (!lyricsAllowed) lastCard[0] = null else if (lyricCard != null) lastCard[0] = lyricCard
+                val drawnCard = lyricCard ?: lastCard[0]
                 @Composable
-                fun LyricsSlot(modifier: Modifier) = androidx.compose.animation.AnimatedVisibility(cardShown, modifier,
-                    enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(300)),
-                    exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(250))) {
-                    lastCard.value?.let { skin.HomeLyrics(it, cardWidth, Modifier) }
+                fun LyricsSlot(modifier: Modifier) {
+                    if (!lyricsAllowed || drawnCard == null) return
+                    androidx.compose.animation.AnimatedVisibility(cardShown, modifier,
+                        enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(300)),
+                        exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(250))) {
+                        skin.HomeLyrics(drawnCard, cardWidth, Modifier)
+                    }
                 }
-                // DECK: beside the clock and speed (outside the corner's width cap: the card and the column).
-                if (skin.lyricsBesideStatus) LyricsSlot(Modifier.align(Alignment.TopEnd).padding(tokens.edge)
-                    .padding(end = with(LocalDensity.current) { statusBox?.let { (it.right - it.left).toDp() } ?: 0.dp } + 16.dp))
+                // DECK: beside the clock and speed (outside the corner's width cap: the card and the column),
+                // once the clock's place is known (not over it on the first frame).
+                if (skin.lyricsBesideStatus) statusBox?.let { b ->
+                    LyricsSlot(Modifier.align(Alignment.TopEnd).padding(tokens.edge)
+                        .padding(end = with(LocalDensity.current) { (b.right - b.left).toDp() } + 16.dp))
+                }
                 Column(edge.align(Alignment.TopEnd).onGloballyPositioned { c -> if (!statusInSong) c.boundsInRoot().let { statusBox = FocusGraph.Box(it.left, it.top, it.right, it.bottom) } },
                     horizontalAlignment = Alignment.End) {
                     if (!statusInSong) CompositionLocalProvider(LocalRoadIce provides roadIce, LocalOutsideTemp provides outside) {
