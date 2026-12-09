@@ -166,6 +166,9 @@ object DeckSkin : MyPlaySkin by OrbitSkin {
     override val drawsFocus get() = true
     override val showsSpeed get() = true
 
+    /** LY-3: the lyrics card beside the clock and speed, at the top. */
+    override val lyricsBesideStatus get() = true
+
     /** The sheet's five cards, back to front, with Settings (not on the sheet) behind Apps. */
     override val hand = listOf(World.NAVIGATE, World.CALLS, World.CAR, World.SETTINGS, World.APPS, World.MUSIC)
 
@@ -397,10 +400,10 @@ object DeckSkin : MyPlaySkin by OrbitSkin {
                     .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC000000))))
                     .padding(start = 22.dp, end = 22.dp, top = 40.dp, bottom = 20.dp),
             ) {
-                // LY-2: parked with home lyrics on, the line sung and the next in place of the title and artist.
-                val (first, second) = song.lines
-                Text(first, style = Deck.Type.title.copy(color = Color.White, fontSize = 34.sp), maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    modifier = if (song.lyric != null) Modifier.testTag(net.prototux.aare.ui.car.myplay.HOME_LYRIC_TAG) else Modifier)
+                // LY-3: always the title and artist (the lyrics have their own card at the top).
+                val first = song.title
+                val second = song.subtitle
+                Text(first, style = Deck.Type.title.copy(color = Color.White, fontSize = 34.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(second, style = Deck.Type.secondary.copy(color = Color(0xFFE3E6EE), fontSize = 25.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (progress != null) {
                     Box(Modifier.padding(top = 12.dp).fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(Color(0x55FFFFFF))) {

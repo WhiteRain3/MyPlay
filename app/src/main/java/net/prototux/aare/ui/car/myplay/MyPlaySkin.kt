@@ -127,12 +127,7 @@ data class TripSlot(
 data class SongSlot(
     val title: String, val subtitle: String, val playing: Boolean, val art: Bitmap?,
     val positionMs: Long = 0, val durationMs: Long = 0, val updatedAtMs: Long = 0,
-    /** LY-2: the line sung now and the next, shown by the song in place of its title and artist (parked only). */
-    val lyric: HomeLyric? = null,
-) {
-    /** What the song's two lines say: the lyric's lines while there is one, else the title and artist. */
-    val lines: Pair<String, String> get() = lyric?.let { it.current to it.next } ?: (title to subtitle)
-}
+)
 
 /** DE-1: one place of the dial as drawn: what it opens, its name, and its icon or the app's. */
 data class DialEntry(val slot: DialSlot, val target: DialTarget, val label: String, val icon: Bitmap? = null) {
@@ -143,8 +138,13 @@ data class DialEntry(val slot: DialSlot, val target: DialTarget, val label: Stri
 /** LY-2: the home's lyric line (also its test tag). */
 const val HOME_LYRIC_TAG = "home_lyric"
 
-/** LY-2: two lines of the song's lyrics for the home. */
-data class HomeLyric(val current: String, val next: String)
+/**
+ * LY-2, LY-3: the home card's lines: the line sung and the next. In a [gap] (the intro, an
+ * instrumental) no line is sung; [dots] of [GAP_DOTS] show how far the wait has gone.
+ */
+data class HomeLyric(val current: String, val next: String, val gap: Boolean = false, val dots: Int = 0) {
+    companion object { const val GAP_DOTS = 3 }
+}
 
 /**
  * N5: a route's progress from its distance left: the longest distance left seen on this route is
@@ -470,6 +470,15 @@ interface MyPlaySkin {
 
     /** N8: the bell under the clock with the number of unseen notifications ([count] > 0; the engine hides it at 0). */
     @Composable fun Bell(count: Int, ringed: Boolean, modifier: Modifier)
+
+    /** LY-3: the home's lyrics card, [width] wide; the default draws [LyricsCard] in the artwork's colours, else the tokens'. */
+    @Composable fun HomeLyrics(card: HomeLyricCard, width: Dp, modifier: Modifier) {
+        val t = LocalSkinTokens.current
+        LyricsCard(card, LyricsTheme(t.surface, t.onSurface, t.accent), width, modifier)
+    }
+
+    /** LY-3: the card goes beside the top corner's column (DECK: the clock and speed), not under it (ORBIT: the bell). */
+    val lyricsBesideStatus: Boolean get() = false
 
     /**
      * N8: the notifications list over the home: one row per notification and, last, Clear all.

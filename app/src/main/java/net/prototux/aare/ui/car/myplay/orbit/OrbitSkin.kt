@@ -792,6 +792,25 @@ object OrbitSkin : MyPlaySkin {
     override val statusInSong get() = true
 
     /**
+     * LY-3: at ORBIT's scale, as its other parts (the card keeps the width the engine gives it, so a
+     * smaller screen fits more words, not a bigger card); no artwork: the glass's colours (opaque)
+     * and the music colour, as the song's ring.
+     */
+    @Composable
+    override fun HomeLyrics(card: net.prototux.aare.ui.car.myplay.HomeLyricCard, width: androidx.compose.ui.unit.Dp, modifier: Modifier) {
+        val night = LocalSkinTokens.current.night
+        val g = glass()
+        val c = LocalConfiguration.current
+        val k = scale(c.screenWidthDp, c.screenHeightDp) * net.prototux.aare.ui.theme.LocalCarControlScale.current.coerceIn(0.5f, 2f)
+        Box(modifier) {
+            Scaled {
+                net.prototux.aare.ui.car.myplay.LyricsCard(card,
+                    net.prototux.aare.ui.car.myplay.LyricsTheme(g.background.copy(alpha = 1f), g.text, Orbit.accent(World.MUSIC, night)), width / k)
+            }
+        }
+    }
+
+    /**
      * Look C (35, the owner's option C): the song's corner carries the status. The art in its ring,
      * the time as a badge on the ring's top, the outside temperature (and the ice sign) and the
      * battery (only when low or charging) as pills at its left side. The song's name is not in the
@@ -809,12 +828,11 @@ object OrbitSkin : MyPlaySkin {
             Box(Modifier.weight(1f, fill = false).widthIn(max = SONG_LABEL_MAX).height(CORNER_H).padding(top = 26.dp, end = 10.dp),
                 contentAlignment = Alignment.CenterEnd) {
                 Column(Modifier.testTag(SONG_LABEL_TAG), horizontalAlignment = Alignment.End) {
-                    // LY-2: parked with home lyrics on, the line sung (in the music colour) and the next.
-                    val (first, second) = song.lines
-                    val lyric = song.lyric != null
-                    if (first.isNotBlank()) Text(first, style = TextStyle(fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, lineHeight = 30.sp).floating(if (lyric) musicColour else g.text),
-                        maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.End,
-                        modifier = if (lyric) Modifier.testTag(net.prototux.aare.ui.car.myplay.HOME_LYRIC_TAG) else Modifier)
+                    // LY-3: always the title and artist (the lyrics have their own card at the top).
+                    val first = song.title
+                    val second = song.subtitle
+                    if (first.isNotBlank()) Text(first, style = TextStyle(fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, lineHeight = 30.sp).floating(g.text),
+                        maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.End)
                     if (second.isNotBlank()) Text(second, style = TextStyle(fontSize = 22.sp, lineHeight = 26.sp).floating(g.secondary),
                         maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.End)
                 }

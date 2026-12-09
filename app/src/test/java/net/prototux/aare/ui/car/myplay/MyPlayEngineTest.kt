@@ -399,11 +399,15 @@ class MyPlayEngineTest {
         rule.onNodeWithTag(HOME_LYRIC_TAG).assertExists()
         rule.onNodeWithText("two").assertExists()
         rule.onNodeWithText("three").assertExists()
+        // LY-3: on a card of their own; the song keeps its title.
+        rule.onNodeWithTag(LYRICS_CARD_TAG).assertExists()
+        rule.onNodeWithText(PadWalkStates.SONG_TITLE).assertExists()
         assertEquals("shown: looked up", true, lyrics.viewed.last())
-        // Driving off: the title and artist again, and no more lookups.
+        // Driving off: no card, and no more lookups.
         rule.runOnIdle { lyrics.parked = false }
         rule.waitForIdle()
         assertTrue(rule.onAllNodes(hasTestTag(HOME_LYRIC_TAG)).fetchSemanticsNodes().isEmpty())
+        assertTrue(rule.onAllNodes(hasTestTag(LYRICS_CARD_TAG)).fetchSemanticsNodes().isEmpty())
         rule.onNodeWithText(PadWalkStates.SONG_TITLE).assertExists()
         assertEquals(false, lyrics.viewed.last())
     }

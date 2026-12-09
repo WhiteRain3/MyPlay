@@ -163,8 +163,9 @@ private fun EngineShellThemed(
     // LY-2: the line sung and the next by the song on the home, while parked (the same gate as the lyrics view).
     val homeLyricsOn = sources.lyrics.homeOn && sources.lyrics.allowed && plain.song != null
     val homeLyric = homeLyricOf(if (homeLyricsOn) sources.lyrics.state() else null, sources.music.nowPlaying)
+    // LY-3: the lines go on a card of their own at the top; the song keeps its title and artist.
+    val lyricCard = homeLyric?.let { l -> plain.song?.let { s -> HomeLyricCard(l, s.art, s.title + "\u0000" + s.subtitle) } }
     val slots = plain.copy(
-        song = plain.song?.let { s -> homeLyric?.let { s.copy(lyric = it) } ?: s },
         trip = plain.trip?.copy(progress = progress),
         turn = shownMessage?.asTurn()
             ?: plain.turn?.let { t -> LaneHints.pick(t.lanes, templateLanes).let { if (it == t.lanes) t else t.copy(lanes = it) } },
@@ -959,6 +960,22 @@ private fun EngineShellThemed(
                 val roadIce = state.driveWarnings && state.iceRisk
                 // Look C (35): on the home the status is in the song's corner; the top corner is the map's.
                 val statusInSong = skin.statusInSong && home && hand == null
+                // LY-3: the lyrics card at the top corner, on the plain home only, and not while a notice or
+                // a call has the top (it comes back after). Not a stop, and not a part that covers the map.
+                val cardShown = lyricCard != null && home && model.place == Place.Home && notice == null && call == null
+                val cardWidth = (maxWidth * 0.32f).coerceIn(300.dp, 410.dp)
+                // The last lines stay while the card fades out.
+                val lastCard = remember { mutableStateOf<HomeLyricCard?>(null) }
+                if (lyricCard != null) lastCard.value = lyricCard
+                @Composable
+                fun LyricsSlot(modifier: Modifier) = androidx.compose.animation.AnimatedVisibility(cardShown, modifier,
+                    enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(300)),
+                    exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(250))) {
+                    lastCard.value?.let { skin.HomeLyrics(it, cardWidth, Modifier) }
+                }
+                // DECK: beside the clock and speed (outside the corner's width cap: the card and the column).
+                if (skin.lyricsBesideStatus) LyricsSlot(Modifier.align(Alignment.TopEnd).padding(tokens.edge)
+                    .padding(end = with(LocalDensity.current) { statusBox?.let { (it.right - it.left).toDp() } ?: 0.dp } + 16.dp))
                 Column(edge.align(Alignment.TopEnd).onGloballyPositioned { c -> if (!statusInSong) c.boundsInRoot().let { statusBox = FocusGraph.Box(it.left, it.top, it.right, it.bottom) } },
                     horizontalAlignment = Alignment.End) {
                     if (!statusInSong) CompositionLocalProvider(LocalRoadIce provides roadIce, LocalOutsideTemp provides outside) {
@@ -970,6 +987,8 @@ private fun EngineShellThemed(
                     if (skin.showsSpeed && !(skin.speedInHub && hand == null) && state.speedSource != SpeedSourceMode.OFF) {
                         EngineSpeed(state, sources.speed) { skin.Speed(it, Modifier.slot(Slot.SPEED).testTag(SLOT_SPEED)) }
                     }
+                    // ORBIT: under the bell (or at the top when there is none).
+                    if (!skin.lyricsBesideStatus) LyricsSlot(Modifier.padding(top = if (STOP_BELL in actionsOf) 12.dp else 0.dp))
                 }
                 if (home && hand != null) {
                     // N13: the hand, bottom right; it is the hub's stop (a push opens the front card).
@@ -1380,14 +1399,27 @@ internal fun homeLyricOf(state: net.prototux.aare.lyrics.LyricsState?, np: net.p
     return lines
 }
 
-/** LY-2, pure: the home's two lines at [positionMs]: before the first line, the first as "next". */
+/**
+ * LY-2, LY-3, pure: the home card's lines at [positionMs]. The line sung and the next line with
+ * words (blank lines skipped). Before the first line and in a blank (instrumental) line, a gap:
+ * no line sung, the next one coming, and how far the wait has gone in [HomeLyric.GAP_DOTS] steps.
+ */
 object HomeLyrics {
     fun lines(lyrics: net.prototux.aare.lyrics.Lrc.Lyrics, positionMs: Long, offsetMs: Long): HomeLyric? {
         if (!lyrics.synced || lyrics.lines.isEmpty()) return null
+        val all = lyrics.lines
         val i = net.prototux.aare.lyrics.Lrc.current(lyrics, positionMs, offsetMs)
-        val cur = lyrics.lines.getOrNull(i)?.text.orEmpty().ifBlank { "♪" }
-        val next = lyrics.lines.getOrNull(i + 1)?.text.orEmpty()
-        return HomeLyric(if (i < 0) "♪" else cur, next)
+        val nextAt = (i + 1 until all.size).firstOrNull { all[it].text.isNotBlank() }
+        val next = nextAt?.let { all[it].text }.orEmpty()
+        val cur = all.getOrNull(i)?.text.orEmpty()
+        if (i >= 0 && cur.isNotBlank()) return HomeLyric(cur, next)
+        // A gap: the dots fill from where it began (the song's start, or the blank line) to the next line.
+        val from = if (i < 0) 0L else all[i].timeMs
+        val to = nextAt?.let { all[it].timeMs }
+        val at = positionMs - offsetMs
+        val dots = if (to == null || to <= from) HomeLyric.GAP_DOTS
+            else (1 + ((at - from).coerceAtLeast(0) * HomeLyric.GAP_DOTS / (to - from)).toInt()).coerceIn(1, HomeLyric.GAP_DOTS)
+        return HomeLyric("", next, gap = true, dots = dots)
     }
 }
 

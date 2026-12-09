@@ -66,9 +66,8 @@ object TestSkin : MyPlaySkin {
     @Composable
     override fun Song(song: SongSlot, modifier: Modifier) = Box(modifier) {
         val t = LocalSkinTokens.current
-        val (first, second) = song.lines
-        Text(first, color = t.onSurface, fontSize = 20.sp, maxLines = 1, modifier = if (song.lyric != null) Modifier.testTag(HOME_LYRIC_TAG) else Modifier)
-        Text(second, color = t.dim, fontSize = 16.sp, maxLines = 1)
+        Text(song.title, color = t.onSurface, fontSize = 20.sp, maxLines = 1)
+        Text(song.subtitle, color = t.dim, fontSize = 16.sp, maxLines = 1)
     }
 
     @Composable
