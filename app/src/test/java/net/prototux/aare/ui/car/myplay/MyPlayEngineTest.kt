@@ -1273,6 +1273,9 @@ class MyPlayEngineTest {
         repeat(5) { engine.performKeyInput { pressKey(Key.Tab) } } // ... CAR, SETTINGS
         engine.performKeyInput { pressKey(Key.DirectionCenter) }
         rule.onNodeWithTag(SLOT_SETTINGS).assertExists()
+        // BO-1: Blackout is the first row (no Car row without a dial); the source's rows follow.
+        rule.onNodeWithTag(settingRowTag(SETTING_BLACKOUT)).assertIsSelected()
+        engine.performKeyInput { pressKey(Key.DirectionDown) }
         rule.onNodeWithTag(settingRowTag("banners")).assertIsSelected()
         engine.performKeyInput { pressKey(Key.DirectionCenter) }
         assertTrue(fake.on)

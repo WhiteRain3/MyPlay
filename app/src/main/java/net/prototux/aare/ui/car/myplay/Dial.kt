@@ -24,6 +24,8 @@ sealed interface DialTarget {
     /** An app of the car's app grid, by its id there ("media:…", "car:…", "phone:…"). */
     data class App(val appId: String) : DialTarget { override val id get() = "app:$appId" }
     data object Nothing : DialTarget { override val id get() = "nothing" }
+    /** BO-1: the car screen dark until the next key, knob turn or touch. */
+    data object Blackout : DialTarget { override val id get() = "blackout" }
 
     companion object {
         fun byId(id: String?): DialTarget? {
@@ -35,6 +37,7 @@ sealed interface DialTarget {
                 s == "lyrics" -> Lyrics
                 s == "home" -> Home
                 s == "nothing" -> Nothing
+                s == "blackout" -> Blackout
                 else -> null
             }
         }
@@ -87,9 +90,9 @@ object Dial {
     /** The pad's direction for a place round the dial. */
     fun slotOfPad(index: Int): DialSlot? = ROUND.getOrNull(index)
 
-    /** Every target a place can be given: the worlds, Audiobooks, the lyrics, home, nothing, then [apps] (id, label). */
+    /** Every target a place can be given: the worlds, Audiobooks, the lyrics, home, Blackout, nothing, then [apps] (id, label). */
     fun choices(appIds: List<String>): List<DialTarget> =
-        World.entries.map { DialTarget.Of(it) } + listOf(DialTarget.Audiobooks, DialTarget.Lyrics, DialTarget.Home, DialTarget.Nothing) +
+        World.entries.map { DialTarget.Of(it) } + listOf(DialTarget.Audiobooks, DialTarget.Lyrics, DialTarget.Home, DialTarget.Blackout, DialTarget.Nothing) +
             appIds.map { DialTarget.App(it) }
 }
 

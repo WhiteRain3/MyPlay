@@ -495,8 +495,11 @@ private fun EngineShellThemed(
     // CR-1 (the dispatcher): a skin whose dial leaves Car out (ORBIT) offers it as Settings' first row.
     val carRowTitle = stringResource(R.string.myplay_world_car)
     val carRow = skin.dial?.takeIf { World.CAR !in it }?.let { SettingItem.Open(SETTING_CAR, carRowTitle) { model.enterFrom(World.CAR); carChosen = null } }
+    // BO-1: the screen dark from Settings (a push on the row; the next input wakes it).
+    val blackoutTitle = stringResource(R.string.myplay_blackout_row)
+    val blackoutRow = SettingItem.Open(SETTING_BLACKOUT, blackoutTitle) { actions.blackout() }
     val settingItems = remember(inSettings, settingsVersion, sources.settings, state.drivingRestricted, carRow != null) {
-        if (inSettings) listOfNotNull(carRow) + sources.settings.items() else emptyList()
+        if (inSettings) listOfNotNull(carRow, blackoutRow) + sources.settings.items() else emptyList()
     }
     var settingChosen by remember { mutableStateOf<String?>(null) }
     val settingIndex = settingItems.indexOfFirst { it.id == settingChosen }.takeIf { it >= 0 } ?: 0
@@ -575,6 +578,8 @@ private fun EngineShellThemed(
             DialTarget.Lyrics -> { model.choose(World.MUSIC); freshWorld(World.MUSIC); lyricsWanted = true }
             DialTarget.Home -> model.back()
             is DialTarget.App -> openDialApp(t.appId)
+            // BO-1: the dial closes, then the screen goes dark (the next input wakes it to the home).
+            DialTarget.Blackout -> { model.back(); actions.blackout() }
             DialTarget.Nothing -> Unit
         }
     }
@@ -1348,6 +1353,8 @@ internal const val SLOT_APPS = "slot_apps"
 internal const val SLOT_MUSIC = "slot_music"
 /** CR-1: the Car row's id in the Settings world. */
 internal const val SETTING_CAR = "open_car"
+/** BO-1: Settings' Blackout row. */
+internal const val SETTING_BLACKOUT = "blackout"
 /** O1: the music panel over the home. */
 internal const val SLOT_MUSIC_PANEL = "slot_music_panel"
 /** AL-1: the maps app's alert on the home. */
@@ -1451,6 +1458,7 @@ fun dialLabel(t: DialTarget, appLabel: String? = null): String = when (t) {
     DialTarget.Lyrics -> androidx.compose.ui.res.stringResource(R.string.myplay_lyrics)
     DialTarget.Home -> androidx.compose.ui.res.stringResource(R.string.myplay_dial_home)
     DialTarget.Nothing -> androidx.compose.ui.res.stringResource(R.string.myplay_dial_nothing)
+    DialTarget.Blackout -> androidx.compose.ui.res.stringResource(R.string.myplay_blackout)
     is DialTarget.App -> appLabel ?: androidx.compose.ui.res.stringResource(R.string.myplay_dial_missing_app)
 }
 
@@ -1461,6 +1469,7 @@ fun dialLabel(context: android.content.Context, t: DialTarget, appLabel: String?
     DialTarget.Lyrics -> context.getString(R.string.myplay_lyrics)
     DialTarget.Home -> context.getString(R.string.myplay_dial_home)
     DialTarget.Nothing -> context.getString(R.string.myplay_dial_nothing)
+    DialTarget.Blackout -> context.getString(R.string.myplay_blackout)
     is DialTarget.App -> appLabel ?: context.getString(R.string.myplay_dial_missing_app)
 }
 

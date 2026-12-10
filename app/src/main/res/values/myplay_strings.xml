@@ -202,4 +202,8 @@
     <string name="myplay_dial_centre" translatable="false">Dial: push</string>
     <string name="myplay_dial_missing_app" translatable="false">Missing app</string>
     <string name="myplay_dial_not_installed" translatable="false">App not on the car</string>
+    <!-- BO-1: Blackout -->
+    <string name="myplay_blackout" translatable="false">Blackout</string>
+    <string name="myplay_blackout_row" translatable="false">Blackout: screen dark</string>
+    <string name="myplay_blackout_action" translatable="false">Blackout (screen dark)</string>
 </resources>

@@ -18,7 +18,10 @@ import android.os.Handler
 import android.os.Looper
 import android.telephony.PhoneNumberUtils
 import android.telephony.TelephonyManager
+import android.os.SystemClock
 import android.util.Log
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.draw.drawWithContent
 import androidx.car.app.CarContext
 import androidx.car.app.constraints.ConstraintManager
 import androidx.car.app.navigation.model.Trip
@@ -126,6 +129,20 @@ class CarRuntime(
 ) : HostEnvironment {
 
     val ui = CarUiState()
+
+    /**
+     * BO-1: the screen dark or awake. Logged only as "blackout on" and "blackout off" (no reason,
+     * nothing about what was on the screen).
+     */
+    fun setBlackout(on: Boolean) {
+        if (ui.blackout == on) return
+        ui.blackout = on
+        Log.i(TAG, if (on) "blackout on" else "blackout off")
+        DiagLog.add(if (on) "blackout on" else "blackout off")
+    }
+
+    /** BO-1: while dark, the first key, knob turn or touch only wakes (CarInputs and the session ask it). */
+    val blackoutGate = BlackoutGate({ ui.blackout }, { setBlackout(false) }, { SystemClock.uptimeMillis() })
 
     init {
         // MyPlay (SL-13): a new connection logs once again what the car side sees of the speed limit file.
@@ -801,6 +818,8 @@ class CarRuntime(
                 TelephonyManager.CALL_STATE_OFFHOOK -> CarCall(ringing = false, name = name ?: context.getString(R.string.phone_call_fallback_name), sinceMs = since)
                 else -> null
             }
+            // BO-1: a call ringing wakes a dark screen (its card needs it).
+            if (call?.ringing == true && ui.call?.ringing != true) setBlackout(false)
             if (call != ui.call) ui.call = call
             kotlinx.coroutines.delay(if (state == TelephonyManager.CALL_STATE_IDLE) 1_500 else 500)
         }
@@ -893,6 +912,9 @@ class CarRuntime(
     }
 
     fun notice(title: String, text: String, icon: Bitmap? = null, durationMs: Long = 4_000, actions: List<Pair<String, () -> Unit>> = emptyList(), message: Boolean = false, asked: Boolean = false) {
+        // BO-1: a notice that wants an answer (a message, one asked for, one with buttons) wakes a dark
+        // screen; a plain passing note doesn't.
+        if (message || asked || actions.isNotEmpty()) setBlackout(false)
         val n = CarNotice("n${++noticeSeq}", title, text, icon, actions, message = message, asked = asked)
         ui.notices.add(n)
         main.postDelayed({ ui.notices.remove(n) }, durationMs)
@@ -1060,6 +1082,7 @@ class CarRuntime(
         override fun mediaSeekTo(positionMs: Long) = media.seekTo(positionMs) // MyPlay (N7)
         override fun mediaSkipTo(queueId: Long) = media.skipTo(queueId) // MyPlay (N7)
         override fun lyrics() = lyricsEngine // LY-1
+        override fun blackout() = setBlackout(true) // BO-1
         override fun toggleHomeLyrics() { // LY-2: the wheel's row, a button's action
             settings.myplayLyricsHome = !settings.myplayLyricsHome
             ui.homeLyrics = settings.myplayLyricsHome
@@ -1173,7 +1196,11 @@ class CarRuntime(
             LocalTurnIcon provides { icon, px, owner -> icons.load(icon, px, owner) },
         ) {
             CarTheme(night = ui.night, theme = ui.theme) {
-                androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize()) {
+                // BO-1: while dark nothing under the black is drawn (the screen stays composed, so it
+                // comes back as it was); the black is drawn instead, over every surface below.
+                androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize().drawWithContent {
+                    if (ui.blackout) drawRect(androidx.compose.ui.graphics.Color.Black) else drawContent()
+                }.testTag(if (ui.blackout) BLACKOUT_TAG else ROOT_TAG)) {
                 CarShell(
                     state = ui,
                     actions = actions,
@@ -1296,6 +1323,9 @@ class CarRuntime(
         )
 
         private const val TAG = "AareRuntime"
+        /** BO-1: the car screen's root, and the same while dark (for tests and pictures). */
+        const val ROOT_TAG = "car_root"
+        const val BLACKOUT_TAG = "car_blackout"
         fun carId(app: CarAppInfo) = "car:${app.service.flattenToShortString()}"
         fun mediaId(pkg: String) = "media:$pkg"
         fun messagingId(pkg: String) = "messages:$pkg"

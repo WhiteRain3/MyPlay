@@ -1,5 +1,6 @@
 package net.prototux.aare.car
 
+import net.prototux.aare.host.BlackoutMemory
 import aap_protobuf.service.control.message.AudioFocusNotificationOuterClass.AudioFocusNotification
 import aap_protobuf.service.control.message.AudioFocusRequestTypeOuterClass.AudioFocusRequestType
 import aap_protobuf.service.control.message.AudioFocusStateTypeOuterClass.AudioFocusStateType
@@ -194,6 +195,8 @@ class CarSession(
             navBridge?.updatePhone(g)
         }
         runtime.start()
+        // BO-1: dark again only when this is a reconnect of a link that dropped while dark.
+        if (BlackoutMemory.startDark(SystemClock.elapsedRealtime())) runtime.setBlackout(true)
         inputs.start() // the car buttons' settings (remaps, the button table, learned buttons)
         DiagLog.add(inputs.describeButtons()) // MyPlay (G-3): the button table this connection uses
         listener.onStatus(this, context.getString(R.string.notif_status_connecting_to, transport.name))
@@ -654,6 +657,8 @@ class CarSession(
         val action = ev.action.number
         main.post {
             if (closed || display == null) return@post
+            // BO-1: the car's touchpad on a dark screen only wakes it.
+            if (runtime.blackoutGate.touchpad()) return@post
             // The car can click or buzz on each step.
             if (nav.onEvent(action, p.x.toFloat(), p.y.toFloat())) input?.sendFeedback(FeedbackEvent.FEEDBACK_FOCUS_CHANGE)
         }
@@ -679,7 +684,11 @@ class CarSession(
             CarInputEvents.report(inputChannelId, report, SystemClock.elapsedRealtime())
             if (report.hasTouchEvent()) {
                 val ev = touch?.map(report.touchEvent) ?: return
-                display?.dispatchTouch(ev)
+                // BO-1: a touch on a dark screen only wakes it (posted, in order with the keys and turns).
+                main.post {
+                    if (closed) return@post
+                    if (runtime.blackoutGate.touch(ev.actionMasked)) ev.recycle() else display?.dispatchTouch(ev)
+                }
             }
             if (report.hasKeyEvent()) {
                 for (k in report.keyEvent.keysList) {
@@ -1048,6 +1057,7 @@ class CarSession(
 
     private fun teardown() {
         closed = true
+        BlackoutMemory.linkDropped(runtime.ui.blackout, SystemClock.elapsedRealtime()) // BO-1
         DriveSummary.end(System.currentTimeMillis())?.let(DiagLog::add) // MyPlay: how the speed and its limit did
         net.prototux.aare.video.FrameStats.line()?.let(DiagLog::add) // MyPlay (smoothness): numbers only, debug setting on
         // MyPlay (#11): where the car stopped, if turned on (on the phone only; never logged).

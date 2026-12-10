@@ -82,6 +82,7 @@ import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Block
+import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.MusicNote
@@ -1280,6 +1281,7 @@ object OrbitSkin : MyPlaySkin {
                     net.prototux.aare.ui.car.myplay.DialTarget.Lyrics -> Icons.Rounded.Lyrics
                     net.prototux.aare.ui.car.myplay.DialTarget.Home -> Icons.Rounded.Home
                     net.prototux.aare.ui.car.myplay.DialTarget.Nothing -> Icons.Rounded.Block
+                    net.prototux.aare.ui.car.myplay.DialTarget.Blackout -> Icons.Rounded.DarkMode
                     else -> Icons.Rounded.Apps
                 }, null, Modifier.size(size), tint = tint,
             )

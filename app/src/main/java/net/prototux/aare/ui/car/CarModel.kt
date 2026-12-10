@@ -147,6 +147,8 @@ class CarUiState {
     var homeLyrics by mutableStateOf(false)
     /** DE-1: the owner's dial: what each pad direction and the middle open. */
     var dial by mutableStateOf(net.prototux.aare.ui.car.myplay.Dial.DEFAULT)
+    /** BO-1: the car screen pure black (music, the maps app's voice, calls and the link carry on). */
+    var blackout by mutableStateOf(false)
     /**
      * MyPlay (G-4): something holds the knob that a push must answer at once (the music panel, a
      * map alert's button); with a call or a notice with buttons, the car side then takes the
@@ -302,6 +304,8 @@ interface CarActions {
     fun navigateHome() = Unit
     /** VA-6: the video app playing opened on the car screen as the real app; false when the playing app can't be. */
     fun openPlayingOnCar(): Boolean = false
+    /** BO-1: the car screen dark until the next key, knob turn or touch (or a call or a message). */
+    fun blackout() = Unit
     /** DE-1: a short notice on the car screen (a few seconds), e.g. "App not on the car". */
     fun say(text: String) = Unit
 }

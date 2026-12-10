@@ -101,13 +101,19 @@ class CarInputs(
     fun clear() = keys.clear()
 
     /** A key from the car: [code] (Android's KeyEvent codes, the car's own above 65536), pressed or released. */
-    fun key(code: Int, down: Boolean, metaState: Int = 0, longPress: Boolean = false) = keys.onKey(code, down, metaState, longPress)
+    fun key(code: Int, down: Boolean, metaState: Int = 0, longPress: Boolean = false) {
+        // BO-1: on a dark screen the first press only wakes it (its release too).
+        if (runtime.blackoutGate.key(code, down)) return
+        keys.onKey(code, down, metaState, longPress)
+    }
 
     /**
      * One turn of the knob by [delta] detents (negative: back): a hold that takes the turn gets it,
      * else focus moves on the screen, Tab (Shift+Tab back) per detent.
      */
     fun rotary(delta: Int) {
+        // BO-1: on a dark screen the first turn only wakes it (and the rest of that flick).
+        if (runtime.blackoutGate.turn()) return
         // MyPlay (R3): turned while a button whose hold takes the turn is down: the hold's.
         if (gestureTurn(delta)) return
         val meta = if (delta < 0) KeyEvent.META_SHIFT_ON else 0
@@ -183,6 +189,7 @@ class CarInputs(
         ButtonAction.VIDEO_PICTURE -> R.string.myplay_video_picture_action
         ButtonAction.TOGGLE_HOME_LYRICS -> R.string.myplay_lyrics_home_toggle
         ButtonAction.APP_SEARCH -> R.string.myplay_app_search_action
+        ButtonAction.BLACKOUT -> R.string.myplay_blackout_action
         ButtonAction.NOTHING -> R.string.phone_action_nothing
     }
 
@@ -277,6 +284,7 @@ class CarInputs(
             ButtonAction.VIDEO_PICTURE -> runtime.showSoundOnlyPicture()
             ButtonAction.TOGGLE_HOME_LYRICS -> runtime.actions.toggleHomeLyrics()
             ButtonAction.APP_SEARCH -> runtime.hostedSearch?.invoke()
+            ButtonAction.BLACKOUT -> runtime.setBlackout(true)
             ButtonAction.NOTHING -> Unit
         }
     }

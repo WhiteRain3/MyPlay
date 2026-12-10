@@ -164,6 +164,8 @@ enum class ButtonAction(val id: String) {
     APP_SEARCH("app_search"),
     /** LY-2: lyrics by the song on the home, on or off (kept). */
     TOGGLE_HOME_LYRICS("toggle_home_lyrics"),
+    /** BO-1: the car screen dark until the next key, knob turn or touch (on no button by default). */
+    BLACKOUT("blackout"),
     NOTHING("nothing"),
     ;
 

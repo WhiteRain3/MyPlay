@@ -617,9 +617,11 @@ class OrbitHomeTest {
         val engine = rule.onNodeWithTag(ENGINE_TAG)
         engine.performKeyInput { pressKey(Key.DirectionCenter) }
         engine.performKeyInput { pressKey(Key.DirectionDown) }
+        // BO-1: Car, then Blackout, then the colours: one turn on, so the colours' row shows.
+        engine.performKeyInput { pressKey(Key.Tab) }
         val colors = rule.onNodeWithTag(net.prototux.aare.ui.car.myplay.settingRowTag("colors"))
         rule.onNodeWithText("Dark").assertExists()
-        rule.onNodeWithTag(net.prototux.aare.ui.car.myplay.settingRowTag(net.prototux.aare.ui.car.myplay.SETTING_CAR)).assertIsSelected()
+        rule.onNodeWithTag(net.prototux.aare.ui.car.myplay.settingRowTag(net.prototux.aare.ui.car.myplay.SETTING_BLACKOUT)).assertIsSelected()
         colors.performClick()
         rule.mainClock.advanceTimeBy(500)
         colors.assertIsSelected()
