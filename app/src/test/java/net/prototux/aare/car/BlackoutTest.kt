@@ -180,4 +180,14 @@ class BlackoutTest {
         runtime.notice("Call 112?", "Asked by Maps", actions = listOf("Call" to {}))
         assertFalse("a notice with buttons wakes", runtime.ui.blackout)
     }
+
+    /** The Reviewer's low (BO-1): from off the main thread the change is posted to it, never written there. */
+    @Test fun aWakeFromAnotherThreadIsMadeOnTheMainThread() {
+        runtime.setBlackout(true)
+        val t = Thread { runtime.setBlackout(false) }
+        t.start(); t.join()
+        assertTrue("not written from the other thread", runtime.ui.blackout)
+        idle(10)
+        assertFalse("made on the main thread", runtime.ui.blackout)
+    }
 }

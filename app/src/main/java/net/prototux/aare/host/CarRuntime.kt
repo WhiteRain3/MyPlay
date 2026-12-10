@@ -132,9 +132,11 @@ class CarRuntime(
 
     /**
      * BO-1: the screen dark or awake. Logged only as "blackout on" and "blackout off" (no reason,
-     * nothing about what was on the screen).
+     * nothing about what was on the screen). Any thread: from off the main thread (a notice posted
+     * elsewhere) it is posted there, as the input gate that reads it runs on the main thread.
      */
     fun setBlackout(on: Boolean) {
+        if (Looper.myLooper() != Looper.getMainLooper()) { main.post { setBlackout(on) }; return }
         if (ui.blackout == on) return
         ui.blackout = on
         Log.i(TAG, if (on) "blackout on" else "blackout off")

@@ -687,7 +687,9 @@ class CarSession(
                 // BO-1: a touch on a dark screen only wakes it (posted, in order with the keys and turns).
                 main.post {
                     if (closed) return@post
-                    if (runtime.blackoutGate.touch(ev.actionMasked)) ev.recycle() else display?.dispatchTouch(ev)
+                    // Straight to the screen from here (one hop to the main thread, as before BO-1).
+                    val d = display
+                    if (runtime.blackoutGate.touch(ev.actionMasked) || d == null) ev.recycle() else d.dispatchTouchNow(ev)
                 }
             }
             if (report.hasKeyEvent()) {

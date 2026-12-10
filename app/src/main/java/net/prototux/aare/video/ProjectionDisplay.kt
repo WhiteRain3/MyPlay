@@ -141,11 +141,14 @@ class ProjectionDisplay(
     }
 
     fun dispatchTouch(event: MotionEvent) {
-        main.post {
-            if (event.actionMasked == MotionEvent.ACTION_DOWN) CarFocusVisibility.keyInput = false
-            presentation?.window?.decorView?.dispatchTouchEvent(event)
-            event.recycle()
-        }
+        main.post { dispatchTouchNow(event) }
+    }
+
+    /** [dispatchTouch] on the main thread already (BO-1: the session's gate has just looked at it). */
+    fun dispatchTouchNow(event: MotionEvent) {
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) CarFocusVisibility.keyInput = false
+        presentation?.window?.decorView?.dispatchTouchEvent(event)
+        event.recycle()
     }
 
     fun dispatchKey(event: KeyEvent) {
