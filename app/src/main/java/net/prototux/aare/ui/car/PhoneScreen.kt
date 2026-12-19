@@ -221,7 +221,7 @@ internal fun recents(context: Context): List<Callee> = runCatching {
             // Withheld and unknown callers have an empty number, not null: nothing to call back.
             val number = c.getString(0)?.takeIf { it.isNotBlank() } ?: continue
             if (!seen.add(number)) continue
-            val ago = net.prototux.aare.ui.car.myplay.CarWords.ago(context, c.getLong(3)) // KA-3: as the messages say it
+            val ago = net.prototux.aare.ui.car.myplay.CarWords.ago(c.getLong(3)) // KA-3: as the messages say it
             out += Callee(c.getString(1).orEmpty(), number, ago, c.getInt(2))
         }
     }

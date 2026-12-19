@@ -151,7 +151,7 @@ private fun ConversationList(list: List<Conversation>, app: CarAppEntry, driving
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 Spacer(Modifier.width(12.dp))
-                Text(net.prototux.aare.ui.car.myplay.CarWords.ago(androidx.compose.ui.platform.LocalContext.current, c.timeMs), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(net.prototux.aare.ui.car.myplay.CarWords.ago(c.timeMs), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }

@@ -14,12 +14,18 @@ class CarWordsTest {
     private val ctx get() = ApplicationProvider.getApplicationContext<android.content.Context>()
     private val now = 1_800_000_000_000L
 
-    @Test fun agoReadsTheSameEverywhere() {
-        assertEquals("now", CarWords.ago(ctx, now - 20_000, now))
-        assertEquals("now", CarWords.ago(ctx, now + 60_000, now)) // a clock a little ahead
-        assertEquals("2 min ago", CarWords.ago(ctx, now - 120_000, now))
-        assertEquals("59 min ago", CarWords.ago(ctx, now - 59 * 60_000L, now))
-        assertEquals("3 h ago", CarWords.ago(ctx, now - 3 * 3_600_000L, now))
+    @Test fun agoIsAndroidsOwnInThePhonesLanguage() {
+        // The one call the calls, the messages and the notifications share (KA-3 review: localised, not English-only).
+        val android = { t: Long -> android.text.format.DateUtils.getRelativeTimeSpanString(t, now, android.text.format.DateUtils.MINUTE_IN_MILLIS,
+            android.text.format.DateUtils.FORMAT_ABBREV_RELATIVE).toString() }
+        assertEquals(android(now - 120_000), CarWords.ago(now - 120_000, now))
+        assertEquals(android(now - 3 * 3_600_000L), CarWords.ago(now - 3 * 3_600_000L, now))
+        assertEquals(CarWords.ago(now, now), CarWords.ago(now + 60_000, now)) // a clock a little ahead reads as now
+    }
+
+    @Test fun anArrivalIsThePhonesOwnTimeFormat() {
+        // With AM/PM on 12 hours, as the maps app's trip card writes it; 24-hour phones unchanged.
+        assertEquals(android.text.format.DateFormat.getTimeFormat(ctx).format(now), CarWords.arrival(ctx, now))
     }
 
     @Test fun theClockFollowsTheTwelveOrTwentyFourHourSetting() {

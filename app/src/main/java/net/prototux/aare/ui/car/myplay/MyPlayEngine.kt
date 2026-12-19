@@ -152,8 +152,8 @@ private fun EngineShellThemed(
         }
     }
     val nowMs = remember(minute, state.trip) { System.currentTimeMillis() }
-    // KA-3 (#8): the arrival time as the clock beside it shows times (12/24 h, no AM/PM).
-    val plain = HomeSlots.from(state, { CarWords.clock(context, it) }, nowMs)
+    // KA-3 (#8): the arrival time as the phone writes times (AM/PM on 12 h), like the maps app's trip card.
+    val plain = HomeSlots.from(state, { CarWords.arrival(context, it) }, nowMs)
     // N5: the trip's progress, from the longest distance left seen on this route. N5-4: a new
     // destination is a new route even when navigation never ended (compared only, never logged).
     val destination = state.trip?.destinations?.firstOrNull()?.let { it.name?.toString() to it.address?.toString() }
@@ -1239,7 +1239,7 @@ private fun EngineShellThemed(
             // N8: the notifications list, over the home.
             if (listOpen && !ringing) {
                 val currentKeys by rememberUpdatedState(listKeys)
-                val time = { t: Long -> CarWords.ago(context, t) } // KA-3 (#8): as the calls say it
+                val time = { t: Long -> CarWords.ago(t) } // KA-3 (#8): as the calls say it
                 val hidden = stringResource(R.string.notif_new_message_placeholder)
                 val rows = notes.history.map { NoticeRow(it, if (driving) hidden else it.text, time(it.timeMs), it.actions.firstOrNull()?.first) } +
                     NoticeRow(null, "", "", null)
