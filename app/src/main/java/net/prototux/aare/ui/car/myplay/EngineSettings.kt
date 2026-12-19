@@ -17,6 +17,7 @@ import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.People
 import androidx.compose.material.icons.rounded.RecordVoiceOver
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Straighten
 import androidx.compose.material.icons.rounded.Timer
@@ -105,6 +106,13 @@ internal class CarSettingsSource(private val context: Context, private val state
             },
             settings.myplaySpeedLimitMargin.toString(),
         ) { settings.myplaySpeedLimitMargin = it.toInt() },
+        // ET-1: a route's time: the time left, the arrival time, or both.
+        SettingItem.Choice(
+            "trip_time", s(R.string.myplay_setting_trip_time),
+            listOf(TripTimeShow.BOTH.id to s(R.string.myplay_setting_trip_time_both), TripTimeShow.LEFT.id to s(R.string.myplay_setting_trip_time_left),
+                TripTimeShow.ARRIVAL.id to s(R.string.myplay_setting_trip_time_arrival)),
+            settings.myplayTripTime.id,
+        ) { settings.myplayTripTime = TripTimeShow.byId(it) },
         // O2: how long a panel over the map (the music panel, the dial) stays open untouched.
         SettingItem.Choice(
             "panel_timeout", s(R.string.myplay_setting_panel_timeout),
@@ -197,7 +205,7 @@ enum class SettingSection(val label: Int) {
 internal object SettingLook {
     fun section(id: String): SettingSection = when {
         id.startsWith("dial_") -> SettingSection.DIAL
-        id in setOf(SETTING_CAR, "speed_source", "speed_limit_margin", "limit_pulse", "drive_warnings", "maps_idle_home", "home_maps", "passenger") -> SettingSection.DRIVING
+        id in setOf(SETTING_CAR, "speed_source", "speed_limit_margin", "limit_pulse", "drive_warnings", "maps_idle_home", "home_maps", "trip_time", "passenger") -> SettingSection.DRIVING
         id in setOf("car_audio", "banners", "read_aloud") -> SettingSection.SOUND
         else -> SettingSection.SCREEN
     }
@@ -210,6 +218,7 @@ internal object SettingLook {
         "gesture_line" -> Icons.Rounded.Gesture
         "panel_timeout" -> Icons.Rounded.Timer
         "home_maps" -> Icons.Rounded.Navigation
+        "trip_time" -> Icons.Rounded.Schedule // ET-1
         "maps_idle_home" -> Icons.Rounded.Map
         "speed_source" -> Icons.Rounded.Speed
         "speed_limit_margin" -> Icons.Rounded.Straighten

@@ -65,7 +65,7 @@ private val LOOK_KEYS = setOf(
 )
 private val LOOK_PREFIXES = listOf("style_", "rail_", "dashboard_", "myplay_look_", "myplay_layout_", "myplay_status_", "myplay_clock_", "myplay_engine_")
 private val APP_KEYS = setOf("app_order", "hidden_apps", "phone_screen", "car_data_app", "assistant_pkg", "myplay_video_app", "last_media", "resume_media")
-private val MAPS_KEYS = setOf("car_gps", "last_nav", "myplay_home_maps", "myplay_panel_timeout", "myplay_fill_standard_limits", "myplay_limit_pulse", "myplay_drive_warnings")
+private val MAPS_KEYS = setOf("myplay_trip_time", "car_gps", "last_nav", "myplay_home_maps", "myplay_panel_timeout", "myplay_fill_standard_limits", "myplay_limit_pulse", "myplay_drive_warnings")
 private val MESSAGE_KEYS = setOf("message_banners", "group_messages", "dnd_driving", "read_messages", "calls_on_phone_speaker")
 private val CONNECTION_KEYS = setOf("wireless", "max_video_height", "prefer_60fps", "force_h264", "constant_bitrate_video", "car_audio", "verbose_protocol_log", "check_updates")
 

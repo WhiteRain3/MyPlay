@@ -693,9 +693,10 @@ object OrbitSkin : MyPlaySkin {
                                     style = TextStyle(fontSize = 12.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold, color = g.secondary),
                                     modifier = Modifier.testTag(SPEED_SOURCE_TAG))
                             }
-                            // O8-1 (the Reviewer: "arrival · time left" got too small to read at a glance):
-                            // one value only, the time left (else the distance, else the arrival), larger.
-                            (trip?.timeLeft ?: trip?.distanceLeft ?: trip?.arrival)?.let {
+                            // O8-1, ET-1 (the owner: the time left and the arrival time): "14 min · 18:42", as the
+                            // setting says, fitted to the disc; else the distance.
+                            (net.prototux.aare.ui.car.myplay.TripTime.line(trip?.timeLeft, trip?.arrival, net.prototux.aare.ui.car.myplay.TripTimeShow.BOTH)
+                                ?: trip?.distanceLeft)?.let {
                                 FitText(it, TextStyle(fontSize = 26.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold, color = g.text), 150.dp)
                             } ?: trip?.thisDrive?.let {
                                 // LB-11: no route: this drive so far, smaller and quieter than a route's time left.
@@ -789,6 +790,10 @@ object OrbitSkin : MyPlaySkin {
                             // "10:31 AM" in 12 hour style is wider than the ring: shrink it to fit.
                             FitText(arrival, Orbit.Type.clock.copy(color = g.text), 150.dp)
                             (trip.timeLeft ?: trip.distanceLeft)?.let { Text(it, style = TextStyle(fontSize = 24.sp, color = g.secondary), maxLines = 1) }
+                        } else if (trip?.timeLeft != null) {
+                            // ET-1: the time left only (as set): in the arrival's place.
+                            FitText(trip.timeLeft, Orbit.Type.clock.copy(color = g.text), 150.dp)
+                            trip.distanceLeft?.let { Text(it, style = TextStyle(fontSize = 24.sp, color = g.secondary), maxLines = 1) }
                         } else {
                             Icon(Icons.Rounded.DonutLarge, null, Modifier.size(64.dp), tint = nav)
                             Text(stringResource(R.string.myplay_hub_menu), style = TextStyle(fontSize = 24.sp, color = g.secondary))

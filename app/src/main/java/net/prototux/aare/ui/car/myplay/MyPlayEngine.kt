@@ -144,8 +144,16 @@ private fun EngineShellThemed(
     val model = remember(skin.id) { memory.model(hand, skin.dial, skin.dialCentre) }
     val tokens = skin.tokens(state.night)
     val context = LocalContext.current
+    // ET-1: with a route, the minute ticks over (an arrival worked out as now plus the time left moves on).
+    val minute by produceState(System.currentTimeMillis() / 60_000, state.trip != null) {
+        while (state.trip != null) {
+            delay(60_000 - System.currentTimeMillis() % 60_000)
+            value = System.currentTimeMillis() / 60_000
+        }
+    }
+    val nowMs = remember(minute, state.trip) { System.currentTimeMillis() }
     // KA-3 (#8): the arrival time as the clock beside it shows times (12/24 h, no AM/PM).
-    val plain = HomeSlots.from(state) { CarWords.clock(context, it) }
+    val plain = HomeSlots.from(state, { CarWords.clock(context, it) }, nowMs)
     // N5: the trip's progress, from the longest distance left seen on this route. N5-4: a new
     // destination is a new route even when navigation never ended (compared only, never logged).
     val destination = state.trip?.destinations?.firstOrNull()?.let { it.name?.toString() to it.address?.toString() }
