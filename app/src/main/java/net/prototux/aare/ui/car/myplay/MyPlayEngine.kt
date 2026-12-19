@@ -153,9 +153,9 @@ private fun EngineShellThemed(
     val routeOn = state.trip != null
     val (seen, progress) = TripProgress.update(longest.takeIf { routeOn }, left)
     LaunchedEffect(seen, routeOn) { longest = if (routeOn) seen else null }
-    // Lanes: the trip's own, else those the maps app's turn card hands over (LocalLaneSink).
-    var templateLanes by remember { mutableStateOf<List<LaneHint>>(emptyList()) }
-    val laneSink: (List<LaneHint>) -> Unit = remember { { l -> templateLanes = l } }
+    // Lanes (LN-1): those the maps app's turn card hands over (LocalLaneSink), else the trip's own.
+    var templateLanes by remember { mutableStateOf(LaneSet.NONE) }
+    val laneSink: (LaneSet) -> Unit = remember { { l -> templateLanes = l } }
     // Look C (18, 19): the maps app's message (arrived, recalculating) takes the turn's place.
     var navMessage by remember { mutableStateOf<NavMessage?>(null) }
     val messageSink: (NavMessage?) -> Unit = remember { { m -> navMessage = m } }
@@ -168,7 +168,11 @@ private fun EngineShellThemed(
     val slots = plain.copy(
         trip = plain.trip?.copy(progress = progress),
         turn = shownMessage?.asTurn()
-            ?: plain.turn?.let { t -> LaneHints.pick(t.lanes, templateLanes).let { if (it == t.lanes) t else t.copy(lanes = it) } },
+            ?: plain.turn?.let { t ->
+                LaneHints.pick(LaneSet(t.lanes, t.lanesImage), templateLanes).let { l ->
+                    if (l.hints == t.lanes && l.image == t.lanesImage) t else t.copy(lanes = l.hints, lanesImage = l.image)
+                }
+            },
     )
     // The home's stops and where they are, as the slots report them.
     val boxes = remember { mutableStateMapOf<String, FocusGraph.Box>() }

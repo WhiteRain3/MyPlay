@@ -513,6 +513,7 @@ class CarRuntime(
         // Messages, directions and now playing all need the listener bound: make sure it is.
         CarNotificationListener.rebind(context)
         NavTextCheck.reset() // MyPlay (N3 check): each connection logs its texts afresh
+        LaneLog.reset() // LN-1
         applyScreenSettings()
         settings.registerListener(settingsListener)
         refreshApps()
