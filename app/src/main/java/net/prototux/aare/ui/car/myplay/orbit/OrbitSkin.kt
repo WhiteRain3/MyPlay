@@ -600,18 +600,21 @@ object OrbitSkin : MyPlaySkin {
                     keys.forEachIndexed { i, c ->
                         val a = Math.toRadians(ringKeys.angleDeg(i, keys.size).toDouble())
                         val on = i == at
+                        // KA-3 (minor, #17): the ringed letter a little smaller and pushed outward, so its disc
+                        // no longer covers its neighbours (26 letters sit about 61 dp apart on the ring).
+                        val r = LETTER_RADIUS.value + if (on) LETTER_RINGED_OUT.value else 0f
                         Box(
-                            Modifier.offset((LETTER_RADIUS.value * kotlin.math.cos(a)).dp, (LETTER_RADIUS.value * kotlin.math.sin(a)).dp)
-                                .size(if (on) 76.dp else 52.dp).let { if (on) it.orbitFocus(true, accent, g.halo) else it }
+                            Modifier.offset((r * kotlin.math.cos(a)).dp, (r * kotlin.math.sin(a)).dp)
+                                .size(if (on) LETTER_RINGED.dp else 52.dp).let { if (on) it.orbitFocus(true, accent, g.glass) else it } // no map under it: the halo is the ring's own glass, never a dark spill onto its neighbours
                                 .clip(CircleShape).background(if (on) accent else Color.Transparent).testTag(letterKeyTag(i))
                                 // LR-1: a tap types the key; not a focus stop (the ring owns the focus and its own ring).
                                 .pointerInput(numbers, i) { detectTapGestures { press(i) } },
                             contentAlignment = Alignment.Center,
                         ) {
-                            Text(c.toString(), style = TextStyle(fontSize = if (on) 38.sp else 28.sp, fontWeight = FontWeight.ExtraBold, color = if (on) onAccent else g.text), maxLines = 1)
+                            Text(c.toString(), style = TextStyle(fontSize = if (on) 36.sp else 28.sp, fontWeight = FontWeight.ExtraBold, color = if (on) onAccent else g.text), maxLines = 1)
                         }
                     }
-                    Column(Modifier.width(360.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Column(Modifier.width(440.dp), horizontalAlignment = Alignment.CenterHorizontally) { // KA-3: room for the hint strip
                         Row(
                             Modifier.width(320.dp).height(60.dp).clip(RoundedCornerShape(30.dp)).background(g.glass).border(2.dp, accent, RoundedCornerShape(30.dp))
                                 .padding(horizontal = 18.dp).testTag(LETTER_RING_TEXT_TAG),
@@ -629,7 +632,7 @@ object OrbitSkin : MyPlaySkin {
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             @Composable fun hint(text: Int, tag: String, act: () -> Unit) = Text(
-                                stringResource(text), style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = g.secondary), maxLines = 1,
+                                stringResource(text), style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = g.secondary), maxLines = 1, // KA-3 (#9): the 18 sp floor
                                 modifier = Modifier.clip(RoundedCornerShape(14.dp)).background(g.track).testTag(tag)
                                     .pointerInput(tag) { detectTapGestures { act() } }.padding(horizontal = 9.dp, vertical = 5.dp),
                             )
@@ -659,6 +662,9 @@ object OrbitSkin : MyPlaySkin {
     /** Look C (design 10): the ring's size and the letters' radius, in the design's pixels. */
     val LETTER_RING = 620.dp
     val LETTER_RADIUS = 252.dp
+    /** KA-3: the ringed letter's disc, and how far outward it moves (clear of its neighbours, inside the ring's edge). */
+    const val LETTER_RINGED = 64
+    val LETTER_RINGED_OUT = 10.dp
     const val LETTER_RING_TAG = "orbit_letter_ring"
     const val LETTER_RING_TEXT_TAG = "orbit_letter_ring_text"
     const val LETTER_RING_FOUND_TAG = "orbit_letter_ring_found"

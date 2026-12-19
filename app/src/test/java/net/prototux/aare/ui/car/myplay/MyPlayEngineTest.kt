@@ -175,6 +175,16 @@ class MyPlayEngineTest {
         assertTrue(rule.onAllNodes(hasTestTag(SLOT_WORLD)).fetchSemanticsNodes().isEmpty())
     }
 
+    /** KA-3 (#21): asked for Navigate with no saved places, the maps app opens: no page holding only it. */
+    @Test @Config(qualifiers = "w1280dp-h720dp-land-mdpi")
+    fun navigateWithOnlyTheMapsAppOpensItStraightAway() {
+        val state = show()
+        rule.runOnIdle { state.navPlaces = emptyList(); state.engineOpenWorld = World.NAVIGATE.id }
+        rule.waitForIdle()
+        assertEquals(listOf("app:maps"), asked)
+        assertTrue(rule.onAllNodes(hasTestTag(SLOT_PLACES)).fetchSemanticsNodes().isEmpty())
+    }
+
     @Test @Config(qualifiers = "w1280dp-h720dp-land-mdpi")
     fun knobAndPadWalkTheHomeStops() {
         show(guidance = true)
