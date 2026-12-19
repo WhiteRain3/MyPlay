@@ -234,7 +234,8 @@ class CarSession(
         response.headunitInfo.let { hu ->
             vehicleOverride = VehicleOverrides.forHeadUnit(context,
                 make = hu.make.ifEmpty { response.make }, model = hu.model.ifEmpty { response.model }, name = headUnitName)
-            vehicleOverride?.let { DiagLog.add("vehicles.json override for \"$headUnitName\": $it") }
+            // BG-1 (the Reviewer): not the head unit's name, which the owner may have chosen ("Anna's car").
+            vehicleOverride?.let { DiagLog.add("vehicles.json override applied: $it") }
         }
         CarData.discovered(response, owner = this)
         val rhd = response.driverPosition == DriverPosition.DRIVER_POSITION_RIGHT
