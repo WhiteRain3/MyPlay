@@ -124,6 +124,13 @@ class NextBackupPreviewTest {
         rule.onNode(hasText("Load") and hasClickAction()).assertIsNotEnabled()
     }
 
+    @Test fun aFileWithNothingUsableSaysSoNotThatItMatches() {
+        rule.setContent { NextBackupPreviewSheet(BackupPreview(emptyMap(), 4), {}, {}) }
+        rule.onNodeWithText("Nothing in it that this MyPlay can load").assertExists()
+        rule.onNodeWithText("Nothing changes: they match this phone").assertDoesNotExist()
+        rule.onNodeWithText("4 left out as unknown or blocked").assertExists()
+    }
+
     @Test fun aNewerFileSaysSo() {
         rule.setContent { NextBackupNewerSheet {} }
         rule.onNodeWithText("From a newer MyPlay").assertExists()

@@ -522,9 +522,11 @@
     <string name="next_more_load_help" translatable="false">Shows what changes before loading</string>
     <string name="next_more_load_button_label" translatable="false">Load</string>
     <string name="next_more_not_in_file_help" translatable="false">Photos, certificates and trusted cars are not in it</string>
+    <string name="next_more_in_file_help" translatable="false">It includes your auto-reply message and browser start page</string>
     <string name="next_backup_preview_label" translatable="false">Load these settings?</string>
     <string name="next_backup_changes_help" translatable="false">Settings that change: %1$d. This can\'t be undone.</string>
     <string name="next_backup_nothing_help" translatable="false">Nothing changes: they match this phone</string>
+    <string name="next_backup_none_usable_help" translatable="false">Nothing in it that this MyPlay can load</string>
     <string name="next_backup_rest_help" translatable="false">Settings not in the file stay as they are</string>
     <string name="next_backup_newer_label" translatable="false">From a newer MyPlay</string>
     <string name="next_backup_newer_info" translatable="false">This file was saved by a newer version of MyPlay, so this one can\'t read it. Update MyPlay on this phone, then load it again. Nothing was changed.</string>

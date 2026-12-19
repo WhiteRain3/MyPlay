@@ -103,8 +103,12 @@ fun readBackup(text: String, current: Map<String, Any?>): BackupRead {
 
 /** The preview's line under its title: how many settings change, or that nothing does. */
 @Composable
-internal fun backupPreviewSub(preview: BackupPreview): String =
-    if (preview.total == 0) stringResource(R.string.next_backup_nothing_help) else stringResource(R.string.next_backup_changes_help, preview.total)
+internal fun backupPreviewSub(preview: BackupPreview): String = when {
+    preview.total > 0 -> stringResource(R.string.next_backup_changes_help, preview.total)
+    // SV-1 review: every entry left out is not "they match this phone".
+    preview.leftOut > 0 -> stringResource(R.string.next_backup_none_usable_help)
+    else -> stringResource(R.string.next_backup_nothing_help)
+}
 
 /** The preview sheet (SV-1): what changes, part by part, before anything is written. */
 @Composable
