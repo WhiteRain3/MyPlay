@@ -155,8 +155,10 @@
     <string name="myplay_sub_hint_arc" translatable="false">Turn: bass · Push: on/off · ▼ presets</string>
     <string name="myplay_sub_hint_arc_only" translatable="false">Push: on/off</string>
     <string name="myplay_sub_hint_chips" translatable="false">Push: choose · ▲ bass</string>
-    <string name="myplay_sub_hint_hold" translatable="false">Push, then wait 1.5 s (any key stops it)</string>
-    <string name="myplay_sub_hint_holding" translatable="false">Hold on… any key stops it</string>
+    <string name="myplay_sub_hint_hold" translatable="false">Push twice for Full bass (touch: hold)</string>
+    <string name="myplay_sub_hint_holding" translatable="false">Keep holding…</string>
+    <string name="myplay_sub_hint_armed" translatable="false">Push again for Full bass</string>
+    <string name="myplay_sub_hint_armed_preset" translatable="false">Push again for %s (Full bass on)</string>
     <string name="myplay_sub_note_on" translatable="false">On</string>
     <string name="myplay_sub_note_off" translatable="false">Off</string>
     <string name="myplay_sub_note_bypass_on" translatable="false">Full bass on</string>

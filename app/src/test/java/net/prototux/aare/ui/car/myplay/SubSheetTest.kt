@@ -17,6 +17,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.withKeyDown
 import androidx.compose.ui.test.printToLog
@@ -143,38 +144,108 @@ class SubSheetTest {
         assertEquals(listOf("preset:0", "bass:1"), sent)
     }
 
-    /** Steps the frozen clock until the hold ring shows (key input reaches the screen a few frames late here). */
-    private fun untilHolding(): Boolean {
-        val holding = rule.activity.getString(R.string.myplay_sub_hint_holding)
-        repeat(40) {
-            if (runCatching { rule.onNodeWithText(holding).assertExists() }.isSuccess) return true
-            rule.mainClock.advanceTimeBy(25)
-        }
-        return false
+    private fun armed() = runCatching { rule.onNodeWithTag(SUB_ARMED_TAG).assertExists() }.isSuccess
+    /** Steps the frozen clock until [done] (input reaches the screen a few frames late here), at most 1.5 s. */
+    private fun until(done: () -> Boolean): Boolean {
+        repeat(60) { if (done()) return true; rule.mainClock.advanceTimeBy(25) }
+        return done()
     }
-
-    /** The contract: with hold-to-enable, Full bass and a preset that turns it on need the long press. */
-    @Test @Config(qualifiers = "w1280dp-h720dp-land-mdpi")
-    fun fullBassWaitsForTheHoldAndAnyKeyStopsIt() {
-        show(sub())
+    private fun push() = engine.performKeyInput { pressKey(Key.DirectionCenter) }
+    /** Opens the sheet, puts the ring on Full bass (down, then right past Party), and freezes the clock. */
+    private fun toFullBass() {
         open()
-        // Down, then right to the end: Party (needs the hold), then Full bass.
         engine.performKeyInput { pressKey(Key.DirectionDown); pressKey(Key.DirectionRight); pressKey(Key.DirectionRight) }
         rule.waitForIdle()
         rule.mainClock.autoAdvance = false
-        engine.performKeyInput { pressKey(Key.DirectionCenter) }
-        assertTrue(untilHolding())
-        rule.mainClock.advanceTimeBy(1_300)
-        assertTrue("not before 1.5 s", sent.isEmpty())
-        // Any key stops it, and does nothing else.
+    }
+
+    /** The dispatcher: with hold-to-enable, a first push arms Full bass, a second within 3 s turns it on. */
+    @Test @Config(qualifiers = "w1280dp-h720dp-land-mdpi")
+    fun fullBassTakesTwoPushes() {
+        show(sub())
+        toFullBass()
+        push()
+        assertTrue(until(::armed))
+        rule.onNodeWithText(rule.activity.getString(R.string.myplay_sub_hint_armed)).assertExists()
+        assertTrue("one push does nothing yet", sent.isEmpty())
+        push()
+        assertTrue(until { sent.isNotEmpty() })
+        assertEquals(listOf("bypass:true"), sent)
+        assertTrue(until { !armed() })
+    }
+
+    @Test @Config(qualifiers = "w1280dp-h720dp-land-mdpi")
+    fun aTurnBackOrTheTimeDisarms() {
+        show(sub())
+        toFullBass()
+        // A turn disarms, and does nothing else (the ring stays on Full bass).
+        push()
+        assertTrue(until(::armed))
         engine.performKeyInput { pressKey(Key.Tab) }
-        rule.mainClock.advanceTimeBy(2_000)
+        assertTrue(until { !armed() })
+        push()
+        assertTrue("the next push arms again, no more", until(::armed))
         assertTrue(sent.isEmpty())
-        rule.onNodeWithText(rule.activity.getString(R.string.myplay_sub_hint_holding)).assertDoesNotExist()
-        // Pushed again and left alone: on after 1.5 s.
-        engine.performKeyInput { pressKey(Key.DirectionCenter) }
-        assertTrue(untilHolding())
-        rule.mainClock.advanceTimeBy(1_600)
+        // Back disarms and leaves the sheet open.
+        rule.runOnIdle { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        assertTrue(until { !armed() })
+        rule.onNodeWithTag(SUB_SHEET_TAG).assertExists()
+        // The time running out disarms; the next push only arms again.
+        push()
+        assertTrue(until(::armed))
+        rule.mainClock.advanceTimeBy(SubUi.ARM_MS + 200)
+        assertFalse(armed())
+        push()
+        assertTrue(until(::armed))
+        assertTrue(sent.isEmpty())
+    }
+
+    @Test @Config(qualifiers = "w1280dp-h720dp-land-mdpi")
+    fun aPresetThatTurnsFullBassOnTakesTwoPushesToo() {
+        show(sub())
+        open()
+        engine.performKeyInput { pressKey(Key.DirectionDown); pressKey(Key.DirectionRight) }
+        rule.waitForIdle()
+        rule.mainClock.autoAdvance = false
+        push()
+        assertTrue(until(::armed))
+        rule.onNodeWithText(rule.activity.getString(R.string.myplay_sub_hint_armed_preset, "Party")).assertExists()
+        push()
+        assertTrue(until { sent.isNotEmpty() })
+        assertEquals(listOf("preset:2"), sent)
+    }
+
+    @Test @Config(qualifiers = "w1280dp-h720dp-land-mdpi")
+    fun fullBassOffIsOnePush() {
+        show(sub(bypass = true, autoOff = android.os.SystemClock.elapsedRealtime() + 30_000))
+        toFullBass()
+        push()
+        assertTrue(until { sent.isNotEmpty() })
+        assertEquals(listOf("bypass:false"), sent)
+        assertFalse(armed())
+    }
+
+    /** Touch keeps the real long press: 1.5 s held turns it on; let go sooner, nothing. */
+    @Test @Config(qualifiers = "w1280dp-h720dp-land-mdpi")
+    fun aTouchHoldsForReal() {
+        show(sub())
+        open()
+        val chip = rule.onNodeWithTag(subChipTag(SubUi.BYPASS))
+        val holding = rule.activity.getString(R.string.myplay_sub_hint_holding)
+        fun isHolding() = runCatching { rule.onNodeWithText(holding).assertExists() }.isSuccess
+        rule.mainClock.autoAdvance = false
+        chip.performTouchInput { down(center) }
+        assertTrue(until(::isHolding))
+        rule.mainClock.advanceTimeBy(500)
+        chip.performTouchInput { up() }
+        assertTrue(until { !isHolding() })
+        rule.mainClock.advanceTimeBy(1_500)
+        assertTrue("let go too soon", sent.isEmpty())
+        chip.performTouchInput { down(center) }
+        assertTrue(until(::isHolding))
+        rule.mainClock.advanceTimeBy(SubUi.HOLD_MS + 200)
+        chip.performTouchInput { up() }
+        assertTrue(until { sent.isNotEmpty() })
         assertEquals(listOf("bypass:true"), sent)
     }
 
@@ -261,8 +332,9 @@ class SubSheetTest {
         engine.performKeyInput { pressKey(Key.DirectionDown); pressKey(Key.DirectionRight); pressKey(Key.DirectionRight) }
         rule.waitForIdle(); save("orbit-sheet-chips-night")
         rule.mainClock.autoAdvance = false
-        engine.performKeyInput { pressKey(Key.DirectionCenter) }
-        rule.mainClock.advanceTimeBy(800); save("orbit-sheet-hold-night")
+        push()
+        assertTrue(until(::armed))
+        rule.mainClock.advanceTimeBy(1_000); save("orbit-sheet-armed-night")
     }
 
     @Test @Config(qualifiers = "w1280dp-h720dp-land-mdpi")

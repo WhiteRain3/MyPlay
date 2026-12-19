@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -27,6 +26,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -81,8 +81,10 @@ object SubUi {
         else -> presetOf(stop)?.let(s::presetNeedsHold) ?: false
     }
 
-    /** How long the hold ring takes (the contract's long press). */
+    /** How long a touch must hold (the contract's long press). */
     const val HOLD_MS = 1_500L
+    /** How long an armed Full bass waits for the second push (the dispatcher's two steps on keys). */
+    const val ARM_MS = 3_000L
     /** The sheet closes by itself after this long without input. */
     const val IDLE_CLOSE_MS = 6_000L
 
@@ -147,6 +149,7 @@ data class SubColours(val text: Color, val dim: Color, val track: Color, val acc
 
 const val SUB_GLYPH_TAG = "sub_glyph"
 const val SUB_SHEET_TAG = "sub_sheet"
+const val SUB_ARMED_TAG = "sub_armed"
 fun subChipTag(stop: String) = "sub_chip_$stop"
 
 /**
@@ -190,8 +193,11 @@ fun SubGlyphFace(sub: SubState, nowElapsedMs: Long, colours: SubColours, size: D
     }
 }
 
-/** SB-1: what the sheet shows besides the sub: the ring's stop, a hold filling, a problem's words. */
-data class SubSheetView(val ringed: String, val holdStop: String?, val holdProgress: Float, val problem: Int?)
+/**
+ * SB-1: what the sheet shows besides the sub: the ring's stop; [holdStop]'s ring at [holdProgress]
+ * (a touch hold filling, or, [armed], the 3 s for the second push draining); a problem's words.
+ */
+data class SubSheetView(val ringed: String, val holdStop: String?, val holdProgress: Float, val problem: Int?, val armed: Boolean = false)
 
 /**
  * SB-1: the compact Sub sheet: the connection, the level arc with the bass and on/off in its middle,
@@ -252,6 +258,15 @@ fun SubSheetFace(
                     val text = if (active) colours.onAccent else colours.text
                     Box(
                         Modifier.height(56.dp).clip(chipShape).background(fill)
+                            // The ring along the chip's foot: a touch hold filling, or the 3 s for the second push draining.
+                            .drawWithContent {
+                                drawContent()
+                                if (view.holdStop == stop) {
+                                    val h = 8.dp.toPx()
+                                    drawRect(if (view.armed) colours.warning else colours.text, Offset(0f, size.height - h),
+                                        Size(size.width * view.holdProgress.coerceIn(0f, 1f), h))
+                                }
+                            }
                             .let { if (ringed) it.border(4.dp, colours.text, chipShape) else it }
                             .testTag(subChipTag(stop))
                             .pointerInput(stop) {
@@ -278,13 +293,18 @@ fun SubSheetFace(
                                 Text(SubUi.countdown(it), style = TextStyle(fontSize = 22.sp, fontWeight = FontWeight.Bold, color = text), maxLines = 1)
                             }
                         }
-                        // The hold ring: a bar filling along the chip's foot while the long press goes on.
-                        if (view.holdStop == stop) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth(view.holdProgress.coerceIn(0f, 1f)).height(6.dp).background(colours.text))
                     }
                 }
             }
         }
         Spacer(Modifier.height(14.dp))
+        val armedPreset = view.holdStop?.let(SubUi::presetOf)?.let { sub.presets.getOrNull(it)?.name }
+        if (view.problem == null && view.armed) {
+            Text(if (armedPreset != null) stringResource(R.string.myplay_sub_hint_armed_preset, armedPreset) else stringResource(R.string.myplay_sub_hint_armed),
+                style = TextStyle(fontSize = 22.sp, fontWeight = FontWeight.Bold, color = colours.warning), maxLines = 2,
+                modifier = Modifier.testTag(SUB_ARMED_TAG))
+            return@Column
+        }
         val hint = view.problem ?: when {
             view.holdStop != null -> R.string.myplay_sub_hint_holding
             view.ringed == SubUi.ARC && chips.isNotEmpty() -> R.string.myplay_sub_hint_arc

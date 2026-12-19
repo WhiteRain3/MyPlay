@@ -259,6 +259,10 @@ private fun EngineShellThemed(
     val sub = state.sub
     var subOpen by remember { mutableStateOf(false) }
     var subChosen by remember { mutableStateOf(SubUi.ARC) }
+    // Full bass (or a preset that turns it on) with AudiSub's hold-to-enable: armed by a first push
+    // (a 3 s ring draining, a second push applies it), or held by touch (a 1.5 s ring filling).
+    var subArmed by remember { mutableStateOf<String?>(null) }
+    var subArmLeft by remember { mutableStateOf(0f) }
     var subHold by remember { mutableStateOf<String?>(null) }
     var subHoldProgress by remember { mutableStateOf(0f) }
     var subProblem by remember { mutableStateOf<Int?>(null) }
@@ -735,19 +739,27 @@ private fun EngineShellThemed(
         if (stop == SubUi.BYPASS) c.setBypass(s.bypass != true, ::subDone) else SubUi.presetOf(stop)?.let { c.applyPreset(it, ::subDone) }
     }
     /**
-     * A push (or tap) on [stop]: the arc turns the sub on or off; a chip applies at once, or, where
-     * AudiSub asks for the long press, starts the hold ring, which applies it after 1.5 s unless any
-     * key, turn or Back comes first (the car's box sends every key as a quick down and up, G-1, so
-     * the knob can't be held: the wait is the long press).
+     * A push (or tap) on [stop]: the arc turns the sub on or off; a chip applies at once. Where
+     * AudiSub asks for the long press (Full bass on, or a preset that turns it on), the car's keys
+     * can't be held (its box sends every key as a quick down and up, G-1), so the dispatcher's
+     * deliberate two steps stand in: the first push arms it ("Push again for Full bass", a 3 s ring
+     * draining), a second push within the 3 s applies it; a turn, another key, Back or the time
+     * running out disarms it. Turning Full bass off is one push. A touch holds for real (1.5 s).
      */
     fun subPush(stop: String) {
         val s = state.sub ?: return
         when {
-            subHold != null -> subHold = null
+            subArmed == stop -> { subArmed = null; subRun(stop) }
             stop == SubUi.ARC -> actions.sub()?.setSub(s.subOn != true, ::subDone)
-            SubUi.needsHold(s, stop) -> subHold = stop
+            SubUi.needsHold(s, stop) -> subArmed = stop
             else -> subRun(stop)
         }
+    }
+    LaunchedEffect(subArmed) {
+        if (subArmed == null) { subArmLeft = 0f; return@LaunchedEffect }
+        androidx.compose.animation.core.Animatable(1f).animateTo(0f, androidx.compose.animation.core.tween(SubUi.ARM_MS.toInt(),
+            easing = androidx.compose.animation.core.LinearEasing)) { subArmLeft = value }
+        subArmed = null
     }
     LaunchedEffect(subHold) {
         val stop = subHold ?: run { subHoldProgress = 0f; return@LaunchedEffect }
@@ -757,7 +769,7 @@ private fun EngineShellThemed(
         subRun(stop)
         subHold = null
     }
-    fun closeSub() { subOpen = false; subHold = null; if (STOP_SUB in currentActions) chosen = STOP_SUB }
+    fun closeSub() { subOpen = false; subHold = null; subArmed = null; if (STOP_SUB in currentActions) chosen = STOP_SUB }
     LaunchedEffect(state.subSheetAsked) {
         if (!state.subSheetAsked) return@LaunchedEffect
         state.subSheetAsked = false
@@ -766,10 +778,10 @@ private fun EngineShellThemed(
         subOpen = true; subChosen = SubUi.ARC
     }
     // No sub any more (the car or AudiSub went), or a call rings: the sheet closes.
-    LaunchedEffect(sub == null, ringing) { if (sub == null || ringing) { subOpen = false; subHold = null } }
-    // The brief: it closes by itself after 6 s without input (not while a hold ring fills).
-    LaunchedEffect(subOpen, subInputs, subHold) {
-        if (!subOpen || subHold != null) return@LaunchedEffect
+    LaunchedEffect(sub == null, ringing) { if (sub == null || ringing) { subOpen = false; subHold = null; subArmed = null } }
+    // The brief: it closes by itself after 6 s without input (not while armed or held).
+    LaunchedEffect(subOpen, subInputs, subHold, subArmed) {
+        if (!subOpen || subHold != null || subArmed != null) return@LaunchedEffect
         delay(SubUi.IDLE_CLOSE_MS)
         closeSub()
     }
@@ -784,13 +796,15 @@ private fun EngineShellThemed(
         subNow = android.os.SystemClock.elapsedRealtime()
         while (state.sub?.bypass == true) { delay(500); subNow = android.os.SystemClock.elapsedRealtime() }
     }
-    // Declared last, so it comes first: Back stops a hold ring, else closes the sheet.
-    BackHandler(enabled = subOpen) { if (subHold != null) subHold = null else closeSub() }
+    // Declared last, so it comes first: Back disarms (or stops a touch hold), else closes the sheet.
+    BackHandler(enabled = subOpen) { if (subArmed != null || subHold != null) { subArmed = null; subHold = null } else closeSub() }
     /** The sheet's keys: on the arc, a turn is the bass and a push on or off; the pad goes to the chips. */
     fun subKey(key: Key, shift: Boolean) {
         subInputs++
         val s = state.sub ?: return
         if (subHold != null) { subHold = null; return }
+        // Armed: only the second push goes on; anything else (a turn, the pad) disarms and does nothing more.
+        if (subArmed != null && key !in SUB_PUSH_KEYS) { subArmed = null; return }
         val chips = SubUi.chipStops(s)
         val onArc = subChosen !in chips
         fun toChips() { if (chips.isNotEmpty()) subChosen = chips.getOrNull(s.activePreset) ?: chips.first() }
@@ -1135,10 +1149,11 @@ private fun EngineShellThemed(
                 // SB-1: the Sub sheet over everything on the home, the map dimmed under it.
                 if (subOpen) state.sub?.let { s ->
                     val chips = SubUi.chipStops(s)
-                    skin.SubSheet(s, SubSheetView(subChosen.takeIf { it in chips } ?: SubUi.ARC, subHold, subHoldProgress, subProblem), subNow,
+                    skin.SubSheet(s, SubSheetView(subChosen.takeIf { it in chips } ?: SubUi.ARC,
+                        subHold ?: subArmed, if (subHold != null) subHoldProgress else subArmLeft, subProblem, armed = subHold == null && subArmed != null), subNow,
                         onTapArc = { subInputs++; subChosen = SubUi.ARC; subPush(SubUi.ARC) },
                         onTapChip = { stop -> subInputs++; subChosen = stop; subPush(stop) },
-                        onHold = { stop, down -> subInputs++; if (down) { subChosen = stop; subHold = stop } else if (subHold == stop) subHold = null },
+                        onHold = { stop, down -> subInputs++; if (down) { subChosen = stop; subArmed = null; subHold = stop } else if (subHold == stop) subHold = null },
                         Modifier.fillMaxSize().zIndex(5f).background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.45f)))
                 }
                 if (home && hand != null) {
@@ -1481,6 +1496,9 @@ const val STOP_CALL = "stop_call"
 const val STOP_HANG_UP = "stop_hang_up"
 /** N8: the bell under the clock (while there are unseen notifications). */
 const val STOP_BELL = "stop_bell"
+/** SB-1: the keys that push in the Sub sheet (the second push of an armed Full bass). */
+private val SUB_PUSH_KEYS = setOf(Key.Enter, Key.DirectionCenter, Key.NumPadEnter)
+
 /** SB-1: the sub's glyph by the clock (it opens the Sub sheet). */
 const val STOP_SUB = "stop_sub"
 internal const val SLOT_STATUS = "slot_status"

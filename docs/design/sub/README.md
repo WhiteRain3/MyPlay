@@ -9,7 +9,7 @@ top right. With no AudiSub (or an older one without the API), none of this shows
 | `orbit-glyph-*.png` | The same, full screen |
 | `orbit-sheet-night.png` | The sheet as it opens: the arc is ringed (turn = bass, push = on/off) |
 | `orbit-sheet-chips-night.png` | Pad down, then right: the ring on Full bass |
-| `orbit-sheet-hold-night.png` | Full bass pushed with hold-to-enable on: the hold ring filling (any key stops it) |
+| `orbit-sheet-armed-night.png` | Full bass pushed once with hold-to-enable on: armed, "Push again for Full bass", the 3 s ring draining along the chip (a second push turns it on; a turn, Back or the time running out disarms it). A touch holds 1.5 s instead |
 | `orbit-sheet-fullbass-day.png` | Day, Full bass on with its countdown on the chip |
 | `orbit-sheet-no-bass-knob-night.png` | AudiSub's "bass knob wired" off: only on/off |
 | `deck-*.png` | DECK's glyph and sheet |
