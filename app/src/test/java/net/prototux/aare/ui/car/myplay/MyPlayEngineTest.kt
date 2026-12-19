@@ -297,9 +297,7 @@ class MyPlayEngineTest {
     fun theMusicWorldPlaysSeeksAndSkips() {
         openMusic()
         val engine = rule.onNodeWithTag(ENGINE_TAG)
-        // NX-1: the world opens on Next.
-        rule.onNodeWithTag(MUSIC_NEXT).assertIsSelected()
-        engine.performKeyInput { pressKey(Key.DirectionLeft) }
+        // KA-2 (#2): the world opens on Play/Pause, so a push pauses.
         rule.onNodeWithTag(MUSIC_PLAY).assertIsSelected()
         engine.performKeyInput { pressKey(Key.DirectionCenter) }
         assertEquals(listOf("playPause"), asked)
@@ -451,16 +449,16 @@ class MyPlayEngineTest {
         engine.performKeyInput { pressKey(Key.DirectionCenter) }
         rule.onNodeWithTag(SLOT_MUSIC_PANEL).assertExists()
         assertTrue("the push opened no app: $asked", asked.isEmpty())
-        // NX-1: the ring starts on Next.
-        rule.onNodeWithTag(PANEL_NEXT).assertIsSelected()
-        engine.performKeyInput { pressKey(Key.DirectionLeft) }
+        // KA-2 (#3): the ring starts on Play/Pause.
         rule.onNodeWithTag(PANEL_PLAY).assertIsSelected()
         engine.performKeyInput { pressKey(Key.DirectionCenter) }
         engine.performKeyInput { pressKey(Key.DirectionRight) }
         rule.onNodeWithTag(PANEL_NEXT).assertIsSelected()
         engine.performKeyInput { pressKey(Key.DirectionCenter) }
-        // Right with nothing further: the ring stays (no song skipped by the pad here).
+        // KA-2 (#18): the music app (library) is last, right of Next; the pad reaches it, nothing is skipped.
         engine.performKeyInput { pressKey(Key.DirectionRight) }
+        rule.onNodeWithTag(PANEL_APP).assertIsSelected()
+        engine.performKeyInput { withKeyDown(Key.ShiftLeft) { pressKey(Key.Tab) } }
         rule.onNodeWithTag(PANEL_NEXT).assertIsSelected()
         engine.performKeyInput { withKeyDown(Key.ShiftLeft) { pressKey(Key.Tab) } }
         rule.onNodeWithTag(PANEL_PLAY).assertIsSelected()
@@ -792,8 +790,8 @@ class MyPlayEngineTest {
         rule.onNodeWithTag(SLOT_MUSIC_PANEL).assertExists()
         rule.onNodeWithTag(PANEL_SEEK).assertDoesNotExist()
         engine.performKeyInput { pressKey(Key.DirectionDown) }
-        // NX-1: it opened on Next; with no progress bar, down goes nowhere.
-        rule.onNodeWithTag(PANEL_NEXT).assertIsSelected()
+        // KA-2 (#3): it opened on Play/Pause; with no progress bar, down goes nowhere.
+        rule.onNodeWithTag(PANEL_PLAY).assertIsSelected()
     }
 
     /** Where the player does not allow seeking, left and right on the artwork move the ring instead. */
@@ -1300,6 +1298,41 @@ class MyPlayEngineTest {
     }
 
     /** The real settings: a change is stored where the car runtime reads it. */
+    /** KA-2 (#1): Back on a message card dismisses it; the next Back is the screen's as usual. */
+    @Test @Config(qualifiers = "w1280dp-h720dp-land-mdpi")
+    fun backDismissesAMessageCard() {
+        val state = show()
+        rule.runOnIdle { state.notices.add(0, CarNotice("n1", "Anna K.", "Running late", null, listOf("Reply" to {}), message = true)) }
+        rule.waitForIdle()
+        rule.onNodeWithTag(NOTICE_DISMISS).assertExists()
+        rule.runOnIdle { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        rule.waitForIdle()
+        assertEquals("dismiss:n1", asked.last())
+        assertTrue(state.notices.isEmpty())
+        rule.onNodeWithTag(NOTICE_DISMISS).assertDoesNotExist()
+    }
+
+    /** KA-2 (#2, #18): the Music world's knob order: previous, play, next, library, then the next songs, round. */
+    @Test @Config(qualifiers = "w1280dp-h720dp-land-mdpi")
+    fun theMusicWorldsKnobGoesLeftToRight() {
+        openMusic()
+        val engine = rule.onNodeWithTag(ENGINE_TAG)
+        val seen = mutableListOf<String>()
+        val tags = listOf(MUSIC_PREV, MUSIC_PLAY, MUSIC_NEXT, MUSIC_LIBRARY, upNextStop(7), upNextStop(8), MUSIC_ART)
+        fun ringed() = tags.first { t -> rule.onAllNodes(hasTestTag(t).and(androidx.compose.ui.test.isSelected())).fetchSemanticsNodes().isNotEmpty() }
+        seen += ringed()
+        repeat(6) { engine.performKeyInput { pressKey(Key.Tab) }; seen += ringed() }
+        assertEquals(listOf(MUSIC_PLAY, MUSIC_NEXT, MUSIC_LIBRARY, upNextStop(7), upNextStop(8), MUSIC_PREV, MUSIC_PLAY), seen)
+    }
+
+    @Test fun theOrdersLeaveOutWhatIsNotThere() {
+        assertEquals(listOf(MUSIC_LIBRARY), musicKnobOrder(setOf(MUSIC_LIBRARY, MUSIC_ART), emptyList()))
+        assertEquals(listOf(PANEL_PREV, PANEL_PLAY, PANEL_NEXT, PANEL_APP), panelKnobOrder(setOf(PANEL_SEEK, PANEL_APP, PANEL_NEXT, PANEL_PLAY, PANEL_PREV)))
+        assertEquals("from the seek bar, the first", PANEL_PREV, knobCycle(panelKnobOrder(setOf(PANEL_PREV, PANEL_PLAY)), PANEL_SEEK, 1))
+        assertEquals(PANEL_PREV, knobCycle(listOf(PANEL_PREV, PANEL_PLAY), PANEL_PLAY, 1))
+        assertEquals(null, knobCycle(emptyList(), PANEL_PLAY, 1))
+    }
+
     @Test fun theCarsSettingsAreStored() {
         val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
         val source = CarSettingsSource(context, PadWalkStates.state(CarLayout.MAP_BEHIND, CarScreen.Dashboard))

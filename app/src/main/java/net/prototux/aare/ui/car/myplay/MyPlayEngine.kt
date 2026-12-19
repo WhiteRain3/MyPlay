@@ -706,6 +706,10 @@ private fun EngineShellThemed(
     BackHandler(enabled = lib != null) { if (lib?.canGoBack == true) lib.back() else library = null }
     // LY-1: Back closes the lyrics, back to the music screen.
     BackHandler(enabled = lyricsOpen) { lyricsWanted = false }
+    // KA-2 (#1, the knob audit): Back on a message card dismisses it, as its Dismiss button does;
+    // a second Back goes back as usual. Declared last, so it comes first. (Not while a call rings:
+    // that card is the call's.)
+    BackHandler(enabled = notice != null && !ringing) { notice?.let { sources.notifications.dismiss(it) } }
 
     /** O6: what a home pad key does while the ring is hidden. */
     fun runPad(action: HomePadAction) {
@@ -747,7 +751,8 @@ private fun EngineShellThemed(
         key in WORLD_KEYS
     } else if (panelOpen) {
         when (key) {
-            Key.Tab -> FocusGraph.knob(panelBoxes.filterKeys { it in panelActions }, panelRing, if (shift) -1 else 1)?.let { panelChosen = it }
+            // KA-2 (#3, #18): prev, play, next, library; the seek bar is the pad's (left and right seek there).
+            Key.Tab -> knobCycle(panelKnobOrder(panelActions.keys), panelRing, if (shift) -1 else 1)?.let { panelChosen = it }
             Key.DirectionUp -> padPanel(FocusGraph.Direction.UP)
             Key.DirectionDown -> padPanel(FocusGraph.Direction.DOWN)
             Key.DirectionLeft -> padPanel(FocusGraph.Direction.LEFT)
@@ -842,7 +847,10 @@ private fun EngineShellThemed(
             key in WORLD_KEYS
         } else if (p.world == World.MUSIC) {
             when (key) {
-                Key.Tab -> FocusGraph.knob(musicBoxes.filterKeys { it in musicActions }, musicRing, if (shift) -1 else 1)?.let { musicChosen = it }
+                // KA-2 (#2, #18): prev, play, next, library, lyrics, then the next songs; the art (left and
+                // right seek on it) is the pad's, not a turn's.
+                Key.Tab -> knobCycle(musicKnobOrder(musicActions.keys, musicPage.transport.upNext.map { upNextStop(it.queueId) }), musicRing,
+                    if (shift) -1 else 1)?.let { musicChosen = it }
                 Key.DirectionUp -> padMusic(FocusGraph.Direction.UP)
                 Key.DirectionDown -> padMusic(FocusGraph.Direction.DOWN)
                 Key.DirectionLeft -> padMusic(FocusGraph.Direction.LEFT)
@@ -1408,11 +1416,27 @@ internal fun appTag(app: CarAppEntry) = "app_${app.id}"
 
 /** O6: the home pad key a key is, or null. */
 /**
- * NX-1 (the owner): the music panel and the Music world open with the knob's highlight on Next,
- * the control used most while driving (play and pause are on the knob's push already).
+ * KA-2 (#2, #3, the knob audit, which the owner approved; it replaces NX-1's Next): the music panel
+ * and the Music world open with the knob's highlight on Play/Pause, so a push meant as "pause"
+ * never skips the song.
  */
-internal const val PANEL_OPENS_ON = PANEL_NEXT
-internal const val MUSIC_OPENS_ON = MUSIC_NEXT
+internal const val PANEL_OPENS_ON = PANEL_PLAY
+internal const val MUSIC_OPENS_ON = MUSIC_PLAY
+
+/** KA-2 (#2, #18): the Music world's knob order: previous, play, next, library, the lyrics, then the next songs. */
+internal fun musicKnobOrder(stops: Set<String>, upNext: List<String>): List<String> =
+    (listOf(MUSIC_PREV, MUSIC_PLAY, MUSIC_NEXT, MUSIC_LIBRARY, MUSIC_LYRICS) + upNext).filter { it in stops }
+
+/** KA-2 (#3, #18): the music panel's knob order: previous, play, next, then the music app (its library). */
+internal fun panelKnobOrder(stops: Set<String>): List<String> =
+    listOf(PANEL_PREV, PANEL_PLAY, PANEL_NEXT, PANEL_APP).filter { it in stops }
+
+/** KA-2: [steps] on from [current] round [order]; from a stop not in it (the art, the seek bar), the first. Null when empty. */
+internal fun knobCycle(order: List<String>, current: String?, steps: Int): String? {
+    if (order.isEmpty()) return null
+    val i = order.indexOf(current)
+    return if (i < 0) order.first() else order[KnobList.step(i, steps, order.size)]
+}
 
 /**
  * LY-2: the line sung now and the next of [state]'s synced lyrics, for the home, ticking with the

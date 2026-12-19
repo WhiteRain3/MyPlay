@@ -196,4 +196,44 @@ class GestureEngineTest {
         engine.onKey(BACK, false)
         assertEquals(listOf(Gesture.Press(BACK)), got)
     }
+
+    /** KA-2: a key that presses on its down (the knob's push in a list or on the letter ring). */
+    private var onDown = true
+    private val selecting = GestureEngine({ GestureEngine.Timings() }, doubleCapable = { it == ENTER }, clock = clock,
+        pressOnDown = { it == ENTER && onDown }, emit = { got += it })
+
+    @Test fun aPushThatSelectsActsOnItsDownAndItsUpDoesNothing() {
+        selecting.onKey(ENTER, true)
+        assertEquals("at once, before the up and before any double wait", listOf<Gesture>(Gesture.Press(ENTER)), got)
+        advance(1_000) // longer than a hold
+        selecting.onKey(ENTER, false)
+        advance(1_000)
+        assertEquals(listOf<Gesture>(Gesture.Press(ENTER)), got)
+    }
+
+    /** The owner's typing bug: a push, then turns 0 to 300 ms after it: the push is first and the turns are the ring's. */
+    @Test fun turnsRightAfterThePushAreTheRingsNotAHoldAndTurn() {
+        for (gap in listOf(0L, 50L, 120L, 200L, 300L)) {
+            got.clear()
+            selecting.onKey(ENTER, true)
+            advance(gap)
+            assertFalse("a turn $gap ms after the push, still down, is not the push's", selecting.onTurn(1))
+            selecting.onKey(ENTER, false)
+            assertFalse(selecting.onTurn(1))
+            advance(500)
+            assertEquals("gap $gap", listOf<Gesture>(Gesture.Press(ENTER)), got)
+        }
+    }
+
+    @Test fun whereAPushDoesNotSelectTheDoubleAndHoldAreAsBefore() {
+        onDown = false
+        selecting.onKey(ENTER, true); advance(50); selecting.onKey(ENTER, false)
+        assertTrue("waits for a second push", got.isEmpty())
+        advance(300)
+        assertEquals(listOf<Gesture>(Gesture.Press(ENTER)), got)
+        got.clear()
+        selecting.onKey(ENTER, true)
+        assertTrue("held: a turn is the hold's", selecting.onTurn(1))
+        assertEquals(listOf<Gesture>(Gesture.HoldTurn(ENTER, 1)), got)
+    }
 }

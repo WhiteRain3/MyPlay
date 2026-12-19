@@ -1437,10 +1437,11 @@ object OrbitSkin : MyPlaySkin {
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    MusicButton(PANEL_APP, Icons.Rounded.LibraryMusic, 64.dp, false, ringed, accent, night, stop)
+                    // KA-2 (#18): the library last, as on the Music page and in DECK.
                     MusicButton(PANEL_PREV, Icons.Rounded.SkipPrevious, 76.dp, false, ringed, accent, night, stop)
                     MusicButton(PANEL_PLAY, if (song?.playing == true) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, 96.dp, true, ringed, accent, night, stop)
                     MusicButton(PANEL_NEXT, Icons.Rounded.SkipNext, 76.dp, false, ringed, accent, night, stop)
+                    MusicButton(PANEL_APP, Icons.Rounded.LibraryMusic, 64.dp, false, ringed, accent, night, stop)
                 }
                 if (song != null && page.transport.canSeek) PanelProgress(song, ringed == PANEL_SEEK, accent, night, stop(PANEL_SEEK))
             }

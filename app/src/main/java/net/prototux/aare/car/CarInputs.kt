@@ -213,6 +213,9 @@ class CarInputs(
         },
         emit = ::onGesture,
         tripleCapable = { !plainPushes() && buttonTable.tripleCapable(it) },
+        // KA-2: where a push answers at once, the knob's push acts on its down, on what is ringed
+        // then (a turn right after it never changes what it picked, and is never a hold and turn).
+        pressOnDown = { plainPushes() && it in buttonTable.codes(ButtonTable.Control.KNOB_PUSH) },
     )
 
     /**
@@ -222,7 +225,7 @@ class CarInputs(
      */
     private fun plainPushes(): Boolean {
         val ui = runtime.ui
-        return ui.call != null || ui.notices.any { it.actions.isNotEmpty() } || ui.knobBusy || ui.pushSelects
+        return ui.call != null || ui.notices.any { it.actions.isNotEmpty() } || ui.knobBusy || ui.pushSelects || ui.letterRingOpen
     }
 
     /** FP-2: when each button-table key was last released, to log how long its gesture took to come. */

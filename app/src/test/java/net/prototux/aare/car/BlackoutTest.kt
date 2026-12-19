@@ -144,12 +144,15 @@ class BlackoutTest {
         assertTrue(host.events.isNotEmpty())
     }
 
-    @Test fun aMediaKeyOnlyWakesToo() {
+    /** KA-2 (#4): the wheel's media keys act at once and leave the screen dark. */
+    @Test fun aMediaKeyActsAndTheScreenStaysDark() {
         runtime.setBlackout(true)
         tap(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
         settle()
-        assertFalse(runtime.ui.blackout)
-        assertEquals("the music didn't pause", 0, media.playPauses)
+        assertTrue("still dark", runtime.ui.blackout)
+        assertEquals("the music paused", 1, media.playPauses)
+        assertFalse(gate.key(KeyEvent.KEYCODE_MEDIA_NEXT, true))
+        assertTrue("the gate doesn't wake on it", dark)
     }
 
     @Test fun onTheCarAKnobTurnOnlyWakes() {
@@ -163,11 +166,12 @@ class BlackoutTest {
     }
 
     @Test fun aButtonGivenBlackoutTurnsTheScreenDark() {
-        settings.myplayButtons = ButtonTable.encodeOverrides(mapOf((ButtonTable.Control.WHEEL_CLICK to ButtonTable.Gesture.PRESS) to ButtonAction.BLACKOUT))
-        tap(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
+        settings.myplayButtons = ButtonTable.encodeOverrides(mapOf((ButtonTable.Control.BACK to ButtonTable.Gesture.HOLD) to ButtonAction.BLACKOUT))
+        inputs.key(KeyEvent.KEYCODE_BACK, true)
+        idle(settings.gestureTimings.holdMs + 50)
+        inputs.key(KeyEvent.KEYCODE_BACK, false)
         settle()
-        assertTrue(runtime.ui.blackout)
-        assertEquals(0, media.playPauses)
+        assertTrue("the hold's release doesn't wake it", runtime.ui.blackout)
     }
 
     @Test fun aMessageOrAnAskedNoticeWakesAPassingNoteDoesNot() {

@@ -128,6 +128,25 @@ class CarInputsTest {
         assertEquals(2, host.events.size)
     }
 
+    /**
+     * KA-2: on the letter ring the push types the letter that is ringed when the knob goes down,
+     * before its up, and turns that follow 0 to 300 ms later move the ring; they never skip a song.
+     */
+    @Test fun onTheLetterRingAPushTypesOnItsDownAndTurnsAfterMoveTheRing() {
+        runtime.ui.letterRingOpen = true
+        for (gap in listOf(0L, 50L, 120L, 200L, 300L)) {
+            host.events.clear()
+            inputs.key(KeyEvent.KEYCODE_DPAD_CENTER, true)
+            assertEquals("at $gap ms: typed on the down", listOf(KeyEvent.KEYCODE_DPAD_CENTER to KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER to KeyEvent.ACTION_UP), codes())
+            if (gap > 0) idle(gap)
+            inputs.rotary(1)
+            inputs.key(KeyEvent.KEYCODE_DPAD_CENTER, false)
+            settle()
+            assertEquals("at $gap ms", listOf(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_TAB, KeyEvent.KEYCODE_TAB), host.events.map { it.keyCode })
+            assertEquals(0, media.nexts); assertEquals(0, media.previouses)
+        }
+    }
+
     /** FP-2: in a MyPlay list a push selects at once; two quick pushes are two selects, not the next song. */
     @Test fun inAListAPushSelectsAtOnce() {
         runtime.ui.pushSelects = true

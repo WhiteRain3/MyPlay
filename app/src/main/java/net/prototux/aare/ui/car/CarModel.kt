@@ -165,6 +165,9 @@ class CarUiState {
      */
     var pushSelects by mutableStateOf(false)
 
+    /** KA-2: the letter ring is open (a search typed with the knob): a push types at once, on its down. */
+    var letterRingOpen by mutableStateOf(false)
+
     /**
      * SO-1: the car says it is parked (speed 0). Unknown counts as moving, and nothing lifts it
      * (not passenger mode): a phone app's video picture shows only while this is true.
