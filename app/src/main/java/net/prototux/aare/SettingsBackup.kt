@@ -129,6 +129,9 @@ object SettingsBackup {
         return Imported(values, skipped)
     }
 
+    /** MyPlay (SV-1): the file's format version (-1 if it has none), so a newer file can be told apart from a broken one. */
+    fun versionOf(json: JSONObject): Int = json.optInt(FORMAT_KEY, -1)
+
     /** All of [input], or [IllegalArgumentException] as soon as it passes [limit] bytes (so a huge file is never read whole). */
     fun readLimited(input: InputStream, limit: Int = MAX_FILE_BYTES): ByteArray {
         // By hand: InputStream.readNBytes is API 33, and minSdk is 26.

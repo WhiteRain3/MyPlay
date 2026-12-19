@@ -13,6 +13,17 @@ import app.cash.paparazzi.Paparazzi
 import com.android.resources.Density
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.dp
 import org.junit.Rule
 import org.junit.Test
 
@@ -177,6 +188,38 @@ class NextShellMockups {
 
     @Test fun moreRootPage() = paparazzi.snapshot { Page("more") { NextMoreRoot() } }
     @Test fun moreBackup() = paparazzi.snapshot { Page("more/backup") { NextBackupPage() } }
+    // SV-1: what a chosen file would change, before anything is written; and a file from a newer MyPlay.
+    // Paparazzi doesn't draw the sheet's window, so its contents are drawn in a plain frame over the page.
+    @Composable
+    private fun OverPage(title: String, sub: String?, content: @Composable () -> Unit) = Page("more/backup") {
+        Box(Modifier.fillMaxSize()) {
+            NextBackupPage()
+            Box(Modifier.fillMaxSize().background(NextColors.Scrim))
+            Column(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                    .clip(RoundedCornerShape(topStart = NextSpace.SheetRadius, topEnd = NextSpace.SheetRadius))
+                    .background(NextColors.Sheet).padding(start = 20.dp, end = 20.dp, top = 34.dp, bottom = 24.dp),
+            ) {
+                androidx.compose.material3.Text(title, style = NextType.SheetTitle, color = NextColors.Text)
+                if (sub != null) androidx.compose.material3.Text(sub, style = NextType.Value, color = NextColors.Text2, modifier = Modifier.padding(top = 6.dp))
+                Spacer(Modifier.height(16.dp))
+                content()
+            }
+        }
+    }
+
+    private val preview = BackupPreview(mapOf(BackupArea.DIAL to 1, BackupArea.BUTTONS to 3, BackupArea.LOOK to 6, BackupArea.LYRICS to 2), 1)
+
+    @Test fun moreBackupPreview() = paparazzi.snapshot {
+        OverPage(androidx.compose.ui.res.stringResource(net.prototux.aare.R.string.next_backup_preview_label), backupPreviewSub(preview)) { BackupPreviewBody(preview, {}, {}) }
+    }
+    @Test fun moreBackupNothing() = paparazzi.snapshot {
+        val none = BackupPreview(emptyMap(), 0)
+        OverPage(androidx.compose.ui.res.stringResource(net.prototux.aare.R.string.next_backup_preview_label), backupPreviewSub(none)) { BackupPreviewBody(none, {}, {}) }
+    }
+    @Test fun moreBackupNewer() = paparazzi.snapshot {
+        OverPage(androidx.compose.ui.res.stringResource(net.prototux.aare.R.string.next_backup_newer_label), null) { BackupNewerBody {} }
+    }
     @Test fun moreConnection() = paparazzi.snapshot { Page("more/connection") { NextConnectionPage() } }
 
     @Test fun advRoot() = paparazzi.snapshot { Page("more/advanced") { NextAdvancedPage() } }

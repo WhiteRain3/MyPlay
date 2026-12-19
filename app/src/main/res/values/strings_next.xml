@@ -519,12 +519,24 @@
     <string name="next_more_last_saved_help" translatable="false">Last saved %1$s</string>
     <string name="next_more_never_saved_help" translatable="false">Not saved yet</string>
     <string name="next_more_load_label" translatable="false">Load from a file</string>
-    <string name="next_more_load_help" translatable="false">Replaces your settings; asks first</string>
+    <string name="next_more_load_help" translatable="false">Shows what changes before loading</string>
     <string name="next_more_load_button_label" translatable="false">Load</string>
     <string name="next_more_not_in_file_help" translatable="false">Photos, certificates and trusted cars are not in it</string>
-    <string name="next_more_replace_label" translatable="false">Replace your settings?</string>
-    <string name="next_more_replace_info" translatable="false">Your current settings are overwritten by the file. This can\'t be undone.</string>
-    <string name="next_more_replace_button_label" translatable="false">Replace</string>
+    <string name="next_backup_preview_label" translatable="false">Load these settings?</string>
+    <string name="next_backup_changes_help" translatable="false">Settings that change: %1$d. This can\'t be undone.</string>
+    <string name="next_backup_nothing_help" translatable="false">Nothing changes: they match this phone</string>
+    <string name="next_backup_rest_help" translatable="false">Settings not in the file stay as they are</string>
+    <string name="next_backup_newer_label" translatable="false">From a newer MyPlay</string>
+    <string name="next_backup_newer_info" translatable="false">This file was saved by a newer version of MyPlay, so this one can\'t read it. Update MyPlay on this phone, then load it again. Nothing was changed.</string>
+    <string name="next_backup_area_dial_label" translatable="false">Dial</string>
+    <string name="next_backup_area_buttons_label" translatable="false">Buttons and knob</string>
+    <string name="next_backup_area_look_label" translatable="false">Look of the car screen</string>
+    <string name="next_backup_area_lyrics_label" translatable="false">Lyrics</string>
+    <string name="next_backup_area_apps_label" translatable="false">Apps</string>
+    <string name="next_backup_area_maps_label" translatable="false">Maps and speed</string>
+    <string name="next_backup_area_messages_label" translatable="false">Messages and calls</string>
+    <string name="next_backup_area_connection_label" translatable="false">Connection and video</string>
+    <string name="next_backup_area_other_label" translatable="false">Other options</string>
     <string name="next_more_loaded_label" translatable="false">Settings loaded</string>
     <string name="next_more_left_out_help" translatable="false">%1$d left out as unknown or blocked</string>
     <string name="next_more_set_again_label" translatable="false">Set these again on this phone</string>

@@ -40,6 +40,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -411,35 +412,36 @@ fun NextBackupPage() {
             NextNote(stringResource(R.string.next_more_not_in_file_help), Icons.Outlined.Info)
         }
     }
-    pendingImport?.let { uri ->
-        // Loading can't be undone, so it asks (plan §10).
-        NextConfirm(
-            stringResource(R.string.next_more_replace_label), stringResource(R.string.next_more_replace_info),
-            stringResource(R.string.next_more_replace_button_label),
-            onConfirm = {
-                pendingImport = null
-                scope.launch {
-                    val imported = withContext(Dispatchers.IO) {
-                        // On failure only the kind is logged: a JSON error's message quotes the whole file.
-                        runCatching {
-                            val bytes = ctx.contentResolver.openInputStream(uri)!!.use { SettingsBackup.readLimited(it) }
-                            SettingsBackup.import(org.json.JSONObject(bytes.toString(Charsets.UTF_8)))
-                        }.onFailure { DiagLog.add("settings import failed: ${it.javaClass.simpleName}") }.getOrNull()
-                    }
-                    if (imported == null) {
-                        Toast.makeText(ctx, R.string.setup_backup_import_failed, Toast.LENGTH_LONG).show()
-                        return@launch
-                    }
-                    settings.restore(imported.values)
-                    if (imported.skipped.isNotEmpty()) DiagLog.add("settings import skipped ${imported.skipped.size}: ${imported.skipped.joinToString(limit = 10)}")
-                    // What a file can't carry: the photo, the speed file, certificates, trusted cars.
-                    val photo = settings.wallpaper == Settings.WALLPAPER_CUSTOM && !java.io.File(ctx.filesDir, Settings.WALLPAPER_FILE).isFile
-                    val region = settings.myplaySpeedLimitRegion.takeIf { it.isNotEmpty() && SpeedLimitDownload.kept(ctx, it) == null }
-                    loaded = "${imported.skipped.size}|${if (photo) 1 else 0}|${region.orEmpty()}"
-                }
-            },
-            onDismiss = { pendingImport = null },
-        )
+    // SV-1: the chosen file is read first; what it would change is shown before anything is written.
+    var read by remember { mutableStateOf<BackupRead?>(null) }
+    LaunchedEffect(pendingImport) {
+        val uri = pendingImport ?: run { read = null; return@LaunchedEffect }
+        val current = settings.all
+        read = withContext(Dispatchers.IO) {
+            // On failure only the kind is logged: a JSON error's message quotes the whole file.
+            runCatching {
+                val bytes = ctx.contentResolver.openInputStream(uri)!!.use { SettingsBackup.readLimited(it) }
+                readBackup(bytes.toString(Charsets.UTF_8), current)
+            }.onFailure { DiagLog.add("settings import failed: ${it.javaClass.simpleName}") }.getOrDefault(BackupRead.Broken)
+        }
+    }
+    when (val r = read) {
+        null -> Unit
+        BackupRead.Broken -> LaunchedEffect(r) {
+            Toast.makeText(ctx, R.string.setup_backup_import_failed, Toast.LENGTH_LONG).show()
+            pendingImport = null
+        }
+        is BackupRead.Newer -> NextBackupNewerSheet { pendingImport = null }
+        is BackupRead.Ready -> NextBackupPreviewSheet(r.preview, onCancel = { pendingImport = null }, onLoad = {
+            pendingImport = null
+            val imported = r.imported
+            settings.restore(imported.values)
+            if (imported.skipped.isNotEmpty()) DiagLog.add("settings import skipped ${imported.skipped.size}: ${imported.skipped.joinToString(limit = 10)}")
+            // What a file can't carry: the photo, the speed file, certificates, trusted cars.
+            val photo = settings.wallpaper == Settings.WALLPAPER_CUSTOM && !java.io.File(ctx.filesDir, Settings.WALLPAPER_FILE).isFile
+            val region = settings.myplaySpeedLimitRegion.takeIf { it.isNotEmpty() && SpeedLimitDownload.kept(ctx, it) == null }
+            loaded = "${imported.skipped.size}|${if (photo) 1 else 0}|${region.orEmpty()}"
+        })
     }
 }
 
