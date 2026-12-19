@@ -70,7 +70,7 @@ private val MESSAGE_KEYS = setOf("message_banners", "group_messages", "dnd_drivi
 private val CONNECTION_KEYS = setOf("wireless", "max_video_height", "prefer_60fps", "force_h264", "constant_bitrate_video", "car_audio", "verbose_protocol_log", "check_updates")
 
 /** What loading a file would do: how many settings change in each part, and how many entries are left out. */
-data class BackupPreview(val changes: Map<BackupArea, Int>, val leftOut: Int) {
+data class BackupPreview(val changes: Map<BackupArea, Int>, val leftOut: Int, /** Entries this MyPlay can load, changed or not. */ val loadable: Int = changes.values.sum()) {
     val total: Int get() = changes.values.sum()
 }
 
@@ -82,7 +82,7 @@ data class BackupPreview(val changes: Map<BackupArea, Int>, val leftOut: Int) {
 fun backupPreview(current: Map<String, Any?>, imported: SettingsBackup.Imported): BackupPreview {
     val changed = imported.values.filter { (k, v) -> current[k] != v }.keys
     val byArea = changed.groupingBy(::backupAreaOf).eachCount()
-    return BackupPreview(BackupArea.entries.mapNotNull { a -> byArea[a]?.let { a to it } }.toMap(), imported.skipped.size)
+    return BackupPreview(BackupArea.entries.mapNotNull { a -> byArea[a]?.let { a to it } }.toMap(), imported.skipped.size, imported.values.size)
 }
 
 /** What reading a chosen file gave: a preview to show, a file from a newer MyPlay, or one that can't be read. */
@@ -106,7 +106,7 @@ fun readBackup(text: String, current: Map<String, Any?>): BackupRead {
 internal fun backupPreviewSub(preview: BackupPreview): String = when {
     preview.total > 0 -> stringResource(R.string.next_backup_changes_help, preview.total)
     // SV-1 review: every entry left out is not "they match this phone".
-    preview.leftOut > 0 -> stringResource(R.string.next_backup_none_usable_help)
+    preview.loadable == 0 && preview.leftOut > 0 -> stringResource(R.string.next_backup_none_usable_help)
     else -> stringResource(R.string.next_backup_nothing_help)
 }
 
