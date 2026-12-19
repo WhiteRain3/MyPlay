@@ -58,6 +58,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -235,10 +236,13 @@ private fun MessageToSkin(info: androidx.car.app.navigation.model.NavigationTemp
 @Composable
 private fun LanesToSkin(info: RoutingInfo) {
     val sink = net.prototux.aare.ui.car.myplay.LocalLaneSink.current ?: return
-    val hints = net.prototux.aare.ui.car.myplay.LaneHints.from(info.currentStep?.lanes)
-    androidx.compose.runtime.DisposableEffect(hints, sink) {
-        sink(hints)
-        onDispose { sink(emptyList()) }
+    // LN-1: the app's own lanes picture is loaded here, where its template host is, and handed over ready.
+    val sizePx = with(androidx.compose.ui.platform.LocalDensity.current) { 240.dp.roundToPx() }
+    val image = rememberCarIconImage(info.currentStep?.lanesImage, sizePx)
+    val lanes = net.prototux.aare.ui.car.myplay.LaneHints.of(info.currentStep).copy(image = image)
+    androidx.compose.runtime.DisposableEffect(lanes, sink) {
+        sink(lanes)
+        onDispose { sink(net.prototux.aare.ui.car.myplay.LaneSet.NONE) }
     }
 }
 
@@ -261,12 +265,11 @@ private fun LaneIcon(lane: Lane, fg: Color) {
     val directions = lane.directions
     val recommended = directions.firstOrNull { it.isRecommended }
     val shown = recommended ?: directions.firstOrNull()
-    Icon(
-        laneVector(shown?.shape ?: LaneDirection.SHAPE_STRAIGHT),
-        contentDescription = null,
-        tint = if (recommended != null) fg else fg.copy(alpha = 0.35f),
-        modifier = Modifier.size(40.dp),
-    )
+    val tint = if (recommended != null) fg else fg.copy(alpha = 0.35f)
+    // LN-1: a lane MyPlay has no arrow for is a neutral lane, never a guessed arrow.
+    val vector = laneVector(shown?.shape ?: LaneDirection.SHAPE_UNKNOWN)
+    if (vector != null) Icon(vector, contentDescription = null, tint = tint, modifier = Modifier.size(40.dp))
+    else NeutralLane(40.dp, tint)
 }
 
 @Composable
@@ -339,7 +342,9 @@ internal fun maneuverVector(type: Int): ImageVector = when (type) {
     else -> Icons.Rounded.Navigation // DEPART, UNKNOWN
 }
 
-internal fun laneVector(shape: Int): ImageVector = when (shape) {
+/** A lane's arrow for its LaneDirection shape; null for one MyPlay has no arrow for (unknown, or a new one). */
+internal fun laneVector(shape: Int): ImageVector? = when (shape) {
+    LaneDirection.SHAPE_STRAIGHT -> Icons.Rounded.Straight
     LaneDirection.SHAPE_SLIGHT_LEFT -> Icons.Rounded.TurnSlightLeft
     LaneDirection.SHAPE_SLIGHT_RIGHT -> Icons.Rounded.TurnSlightRight
     LaneDirection.SHAPE_NORMAL_LEFT -> Icons.Rounded.TurnLeft
@@ -348,8 +353,19 @@ internal fun laneVector(shape: Int): ImageVector = when (shape) {
     LaneDirection.SHAPE_SHARP_RIGHT -> Icons.Rounded.TurnSharpRight
     LaneDirection.SHAPE_U_TURN_LEFT -> Icons.Rounded.UTurnLeft
     LaneDirection.SHAPE_U_TURN_RIGHT -> Icons.Rounded.UTurnRight
-    else -> Icons.Rounded.Straight
+    else -> null
 }
+
+/** LN-1: a lane with no arrow MyPlay can draw: a plain upright bar, [size] high, in [tint]. */
+@Composable
+internal fun NeutralLane(size: androidx.compose.ui.unit.Dp, tint: Color, modifier: Modifier = Modifier) {
+    Box(modifier.size(size), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(width = size * 0.14f, height = size * 0.62f).clip(RoundedCornerShape(size * 0.07f)).background(tint)
+            .testTag(NEUTRAL_LANE_TAG))
+    }
+}
+
+internal const val NEUTRAL_LANE_TAG = "neutral_lane"
 
 @Composable
 private fun MessageInfoCard(info: MessageInfo, background: CarColor?, modifier: Modifier) {

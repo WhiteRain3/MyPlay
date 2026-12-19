@@ -147,6 +147,16 @@ private fun CarIcon.isResource(): Boolean =
 /** A loaded custom icon's bitmap, and whether it looks like a monochrome glyph (see [looksLikeMonochromeGlyph]). */
 private class LoadedCarIcon(val bitmap: ImageBitmap, val monochromeGlyph: Boolean)
 
+/**
+ * LN-1: a custom CarIcon's picture, loaded (and cached) where its app's template host is, for
+ * drawing elsewhere (the skin's turn, outside the template): null until loaded, or for none.
+ */
+@Composable
+internal fun rememberCarIconImage(icon: CarIcon?, sizePx: Int): ImageBitmap? {
+    if (icon == null || icon.type != CarIcon.TYPE_CUSTOM) return null
+    return rememberCarIconBitmap(icon, sizePx)?.bitmap
+}
+
 /** Loads (and caches) the bitmap of a custom CarIcon; keeps showing the previous one while loading. */
 @Composable
 private fun rememberCarIconBitmap(icon: CarIcon, sizePx: Int, key: Any? = null): LoadedCarIcon? {

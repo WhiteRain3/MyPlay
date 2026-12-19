@@ -357,7 +357,7 @@ object OrbitSkin : MyPlaySkin {
                 }
                 // The lanes for this turn, when the maps app sends them: under the disc, never wider than
                 // it, so they stay left of the map's free area (MC-1) and are not a part that counts.
-                if (turn.lanes.isNotEmpty()) Lanes(turn.lanes, nav, g, Modifier.padding(top = 10.dp))
+                if (turn.lanes.isNotEmpty() || turn.lanesImage != null) Lanes(turn.lanes, turn.lanesImage, nav, g, Modifier.padding(top = 10.dp))
               }
                 Spacer(Modifier.width(22.dp))
                 // LN-1: the text stays centred on the disc; the lanes reach below it without moving it.
@@ -383,7 +383,7 @@ object OrbitSkin : MyPlaySkin {
      * in Navigate's colour, the others dimmed. The arrows shrink to fit up to [LaneHints.MAX] lanes.
      */
     @Composable
-    private fun Lanes(lanes: List<net.prototux.aare.ui.car.myplay.LaneHint>, accent: Color, g: Orbit.Glass, modifier: Modifier) {
+    private fun Lanes(lanes: List<net.prototux.aare.ui.car.myplay.LaneHint>, image: androidx.compose.ui.graphics.ImageBitmap?, accent: Color, g: Orbit.Glass, modifier: Modifier) {
         val gap = 3.dp
         val size = laneArrowSize(lanes.size)
         Row(
@@ -391,12 +391,18 @@ object OrbitSkin : MyPlaySkin {
                 .padding(horizontal = 8.dp, vertical = 4.dp).testTag(LANES_TAG),
             horizontalArrangement = Arrangement.spacedBy(gap), verticalAlignment = Alignment.CenterVertically,
         ) {
+            if (image != null) {
+                // LN-1: the maps app's own picture of the lanes, as it drew it (no arrows of ours).
+                Image(image, null, Modifier.size(width = LANES_WIDTH - 16.dp, height = LANES_IMAGE_H).testTag(LANES_IMAGE_TAG),
+                    contentScale = ContentScale.Fit)
+                return@Row
+            }
             lanes.forEachIndexed { i, lane ->
-                Icon(
-                    net.prototux.aare.host.templates.laneVector(lane.shape), null,
-                    Modifier.size(size).testTag(laneTag(i, lane.recommended)),
-                    tint = if (lane.recommended) accent else g.secondary.copy(alpha = 0.45f),
-                )
+                val tint = if (lane.recommended) accent else g.secondary.copy(alpha = 0.45f)
+                val vector = net.prototux.aare.host.templates.laneVector(lane.shape)
+                // LN-1: a lane with no arrow of ours is a neutral lane, never a guessed arrow.
+                if (vector != null) Icon(vector, null, Modifier.size(size).testTag(laneTag(i, lane.recommended)), tint = tint)
+                else net.prototux.aare.host.templates.NeutralLane(size, tint, Modifier.testTag(laneTag(i, lane.recommended)))
             }
         }
     }
@@ -404,6 +410,9 @@ object OrbitSkin : MyPlaySkin {
     /** The widest the lanes get: the turn disc's width. */
     val LANES_WIDTH = 132.dp
     const val LANES_TAG = "orbit_lanes"
+    const val LANES_IMAGE_TAG = "orbit_lanes_image"
+    /** LN-1: the height the maps app's lanes picture is drawn at (its width fits the pill). */
+    val LANES_IMAGE_H = 30.dp
     fun laneTag(i: Int, recommended: Boolean) = "orbit_lane_${i}_" + if (recommended) "take" else "other"
 
     /** Each arrow's size for [n] lanes: 26 dp, smaller when many lanes must fit inside [LANES_WIDTH]. */
