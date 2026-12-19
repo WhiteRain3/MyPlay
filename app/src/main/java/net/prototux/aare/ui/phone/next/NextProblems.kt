@@ -51,6 +51,16 @@ fun problemSummary(text: String): Pair<String?, String?> {
     return after("MyPlay:") to after("Car screen:")
 }
 
+/** The FileProvider's authority after the package name (the manifest's "${applicationId}.reports"). */
+internal const val PROBLEMS_AUTHORITY = ".reports"
+
+/** BG-1: a report shared as a file ([uri], a content URI the receiver may read), with its name as the subject. Pure. */
+fun problemShareIntent(uri: android.net.Uri, name: String): Intent = Intent(Intent.ACTION_SEND).setType("text/plain")
+    .putExtra(Intent.EXTRA_STREAM, uri)
+    .putExtra(Intent.EXTRA_SUBJECT, "MyPlay problem " + name.removePrefix("myplay-problem-").removeSuffix(".txt"))
+    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    .also { it.clipData = android.content.ClipData.newRawUri(name, uri) }
+
 /** What the page needs from the saved reports; the real one is [ProblemSnapshot], a test's a list. */
 interface ProblemStore {
     fun list(): List<ProblemSnapshot.Saved>
@@ -64,7 +74,9 @@ private class RealProblems(private val context: Context) : ProblemStore {
     override fun read(saved: ProblemSnapshot.Saved) = ProblemSnapshot.read(saved)
     override fun delete(saved: ProblemSnapshot.Saved) = ProblemSnapshot.delete(saved)
     override fun share(saved: ProblemSnapshot.Saved) {
-        context.startSafely(Intent.createChooser(ProblemSnapshot.shareIntent(saved), null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        // As a file, not as text: a long log in EXTRA_TEXT can pass the Binder limit and crash the share (review).
+        val uri = runCatching { androidx.core.content.FileProvider.getUriForFile(context, context.packageName + PROBLEMS_AUTHORITY, saved.file) }.getOrNull() ?: return
+        context.startSafely(Intent.createChooser(problemShareIntent(uri, saved.name), null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 }
 

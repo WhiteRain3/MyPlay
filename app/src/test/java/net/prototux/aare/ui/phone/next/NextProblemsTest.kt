@@ -75,6 +75,20 @@ class NextProblemsTest {
         waitFor("No problem reports yet")
     }
 
+    @Test fun aReportIsSharedAsAFileNotAsText() {
+        // Review: a long log in EXTRA_TEXT can pass the Binder limit; the file goes through the FileProvider.
+        val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        val saved = ProblemSnapshot.save(ctx, "home, parked", List(2_000) { "01:55:${it % 60} a line of the log, number $it" }, System.currentTimeMillis())
+        val uri = androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + PROBLEMS_AUTHORITY, saved.file)
+        assertEquals("content", uri.scheme)
+        val i = problemShareIntent(uri, saved.name)
+        assertEquals(uri, i.getParcelableExtra(android.content.Intent.EXTRA_STREAM, android.net.Uri::class.java))
+        assertEquals(null, i.getStringExtra(android.content.Intent.EXTRA_TEXT))
+        assertTrue(i.flags and android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION != 0)
+        assertTrue(i.getStringExtra(android.content.Intent.EXTRA_SUBJECT)!!.startsWith("MyPlay problem "))
+        ProblemSnapshot.delete(saved)
+    }
+
     @Test fun whatLooksPersonalIsScrubbedBeforeItIsSaved() {
         val now = System.currentTimeMillis()
         val text = ProblemSnapshot.text("Music", listOf(
