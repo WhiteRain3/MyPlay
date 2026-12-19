@@ -221,4 +221,6 @@
     <string name="myplay_setting_trip_time_both" translatable="false">Time left and arrival</string>
     <string name="myplay_setting_trip_time_left" translatable="false">Time left</string>
     <string name="myplay_setting_trip_time_arrival" translatable="false">Arrival time</string>
+    <!-- KA-3 (minor, #27): DECK's music page hint, as its other pages have. -->
+    <string name="myplay_deck_hint_music" translatable="false">turn: choose · push: play · Back: home</string>
 </resources>

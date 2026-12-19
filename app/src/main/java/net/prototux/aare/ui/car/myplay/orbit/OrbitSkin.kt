@@ -871,7 +871,8 @@ object OrbitSkin : MyPlaySkin {
                 }
             }
             StatusCorner(badge = true, Modifier.carPart(CarPart.OrbitSong)) {
-                SongRing(song, musicColour, g.track, Modifier.testTag(SONG_RING_TAG).orbitFocus(LocalStopRinged.current, musicColour, g.halo)) {
+                // KA-3 (minor, #15): the knob's ring in the text colour, so it never reads as a second progress arc.
+                SongRing(song, musicColour, g.track, Modifier.testTag(SONG_RING_TAG).orbitFocus(LocalStopRinged.current, g.text, g.halo)) {
                     val art = song.art
                     if (art != null) {
                         val image = remember(art) { art.asImageBitmap() }
@@ -1547,22 +1548,24 @@ object OrbitSkin : MyPlaySkin {
                             Text(notice.title, style = TextStyle(fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, color = g.text), maxLines = 1, overflow = TextOverflow.Ellipsis)
                             // While driving a message shows who wrote, not what (as everywhere in the car).
                             Text(if (hideText) stringResource(R.string.myplay_notice_hidden) else notice.text,
-                                style = TextStyle(fontSize = 22.sp, color = g.secondary), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                style = TextStyle(fontSize = 24.sp, color = g.secondary), maxLines = 2, overflow = TextOverflow.Ellipsis)
                         }
                     }
                     // The buttons: the first action filled in the accent, the others and Dismiss on the glass's track.
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    // KA-3 (minor, #16): the music buttons' height, more room between them, larger words.
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                         val labels = notice.actions.take(2).mapIndexed { i, (label, _) -> noticeActionStop(i) to label } +
                             (NOTICE_DISMISS to stringResource(R.string.common_dismiss))
                         labels.forEachIndexed { i, (id, label) ->
                             val filled = i == 0 && id != NOTICE_DISMISS
-                            val shape = androidx.compose.foundation.shape.RoundedCornerShape(30.dp)
+                            val shape = androidx.compose.foundation.shape.RoundedCornerShape(38.dp)
                             Box(
-                                stop(id).weight(1f, fill = false).height(60.dp).orbitFocusRounded(ringed == id, accent, g.halo, 30.dp).clip(shape)
-                                    .background(if (filled) accent else g.track).padding(horizontal = if (labels.size > 2) 16.dp else 24.dp),
+                                // Sharing the card's width evenly, so no label ("Mark read") is cut short at the larger size.
+                                stop(id).weight(1f).height(76.dp).orbitFocusRounded(ringed == id, accent, g.halo, 38.dp).clip(shape)
+                                    .background(if (filled) accent else g.track).padding(horizontal = if (labels.size > 2) 8.dp else 20.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Text(label, style = TextStyle(fontSize = if (labels.size > 2) 21.sp else 24.sp, fontWeight = FontWeight.ExtraBold, color = if (filled) Orbit.onAccent(night) else g.text),
+                                Text(label, style = TextStyle(fontSize = if (labels.size > 2) 23.sp else 26.sp, fontWeight = FontWeight.ExtraBold, color = if (filled) Orbit.onAccent(night) else g.text),
                                     maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }

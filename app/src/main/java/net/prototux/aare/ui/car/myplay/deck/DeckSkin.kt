@@ -593,12 +593,16 @@ object DeckSkin : MyPlaySkin by OrbitSkin {
                 DeckNote(stringResource(R.string.myplay_apps_none), night)
                 return@DeckPage
             }
-            Column(Modifier.fillMaxWidth().weight(1f).padding(top = 26.dp), verticalArrangement = Arrangement.spacedBy(18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                apps.chunked(APPS_COLUMNS).forEachIndexed { r, chunk ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-                        chunk.forEachIndexed { c, app ->
-                            val i = r * APPS_COLUMNS + c
-                            AppTile(app, i == ringed, hue, night, tile(i))
+            Column(Modifier.fillMaxWidth().weight(1f).padding(top = 26.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                // KA-3 (minor, #26): the grid centred as a whole, every row starting under the first column
+                // (a shorter last row no longer centres on its own and looks shifted).
+                Column(verticalArrangement = Arrangement.spacedBy(18.dp), horizontalAlignment = Alignment.Start) {
+                    apps.chunked(APPS_COLUMNS).forEachIndexed { r, chunk ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                            chunk.forEachIndexed { c, app ->
+                                val i = r * APPS_COLUMNS + c
+                                AppTile(app, i == ringed, hue, night, tile(i))
+                            }
                         }
                     }
                 }
@@ -634,7 +638,8 @@ object DeckSkin : MyPlaySkin by OrbitSkin {
         val night = LocalSkinTokens.current.night
         val p = Deck.paper(night)
         val hue = Deck.hue(World.MUSIC, night)
-        DeckPage(World.MUSIC, OrbitSkin.worldName(World.MUSIC), null, night, modifier) {
+        // KA-3 (minor, #27): a hint as on every other DECK page.
+        DeckPage(World.MUSIC, OrbitSkin.worldName(World.MUSIC), stringResource(R.string.myplay_deck_hint_music), night, modifier) {
             val song = page.song
             if (song == null) {
                 DeckNote(stringResource(R.string.myplay_music_nothing), night)
