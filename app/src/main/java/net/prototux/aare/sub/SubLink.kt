@@ -57,6 +57,13 @@ class SubLink(
         override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
             val c = service?.let { ISubControl.Stub.asInterface(it) } ?: return
             if (!started) return
+            // The Reviewer: Android binds again by itself after AudiSub restarts or is updated; check
+            // the signer again each time, so a different app under AudiSub's name is never held.
+            refusal(app.packageManager)?.let { why ->
+                DiagLog.add("sub: AudiSub not used: ${why.words}")
+                unbind()
+                return
+            }
             io.execute {
                 val ok = runCatching {
                     val v = c.apiVersion

@@ -93,6 +93,26 @@ class SubStateTest {
         assertEquals(3, j.take())
     }
 
+    /** An app under AudiSub's name signed with another key: refused, one log line, never bound. */
+    @Test fun anotherAppUnderAudiSubsNameIsRefused() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val info = android.content.pm.PackageInfo().apply {
+            packageName = SubLink.AUDISUB_PACKAGE
+            applicationInfo = android.content.pm.ApplicationInfo().apply { packageName = SubLink.AUDISUB_PACKAGE }
+            @Suppress("DEPRECATION")
+            signatures = arrayOf(android.content.pm.Signature(byteArrayOf(1, 2, 3, 4)))
+        }
+        shadowOf(context.packageManager).installPackage(info)
+        assertEquals(SubLink.Absent.WRONG_SIGNER, SubLink.refusal(context.packageManager))
+        val logBefore = DiagLog.lines.value.size
+        val link = SubLink(context) {}
+        link.start()
+        assertTrue(shadowOf(context as android.app.Application).boundServiceConnections.isEmpty())
+        assertEquals(logBefore + 1, DiagLog.lines.value.size)
+        assertTrue(DiagLog.lines.value.last().endsWith("sub: AudiSub not used: signed with another key"))
+        link.stop()
+    }
+
     /** No AudiSub (most owners): nothing bound, nothing shown, nothing logged. */
     @Test fun withoutAudiSubNothingHappens() {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
