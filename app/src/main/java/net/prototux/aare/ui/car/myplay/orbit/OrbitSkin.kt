@@ -81,6 +81,7 @@ import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.Speaker
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.MusicNote
@@ -1343,7 +1344,8 @@ object OrbitSkin : MyPlaySkin {
     @Composable
     private fun dialAccent(e: net.prototux.aare.ui.car.myplay.DialEntry, night: Boolean): Color = Orbit.accent(
         e.world ?: when (e.target) {
-            net.prototux.aare.ui.car.myplay.DialTarget.Audiobooks, net.prototux.aare.ui.car.myplay.DialTarget.Lyrics -> World.MUSIC
+            net.prototux.aare.ui.car.myplay.DialTarget.Audiobooks, net.prototux.aare.ui.car.myplay.DialTarget.Lyrics,
+            net.prototux.aare.ui.car.myplay.DialTarget.Sub -> World.MUSIC
             else -> World.APPS
         }, night,
     )
@@ -1364,6 +1366,7 @@ object OrbitSkin : MyPlaySkin {
                     net.prototux.aare.ui.car.myplay.DialTarget.Home -> Icons.Rounded.Home
                     net.prototux.aare.ui.car.myplay.DialTarget.Nothing -> Icons.Rounded.Block
                     net.prototux.aare.ui.car.myplay.DialTarget.Blackout -> Icons.Rounded.DarkMode
+                    net.prototux.aare.ui.car.myplay.DialTarget.Sub -> Icons.Rounded.Speaker
                     else -> Icons.Rounded.Apps
                 }, null, Modifier.size(size), tint = tint,
             )
@@ -1883,6 +1886,45 @@ object OrbitSkin : MyPlaySkin {
                     }
                 }
             }
+        }
+    }
+
+    @Composable
+    override fun subColours(): net.prototux.aare.ui.car.myplay.SubColours {
+        val night = LocalSkinTokens.current.night
+        val g = Orbit.glass(night)
+        return net.prototux.aare.ui.car.myplay.SubColours(g.text, g.secondary, g.track, Orbit.accent(World.MUSIC, night), Orbit.warning(night),
+            g.background.copy(alpha = 0.96f), Orbit.onAccent(night))
+    }
+
+    /** SB-1: the sub's glyph as a small disc under the bell, as the bell is drawn. */
+    @Composable
+    override fun SubGlyph(sub: net.prototux.aare.sub.SubState, nowElapsedMs: Long, ringed: Boolean, modifier: Modifier) {
+        val night = LocalSkinTokens.current.night
+        val g = Orbit.glass(night)
+        val c = subColours()
+        Box(modifier) {
+            Scaled {
+                Column(Modifier.padding(top = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    OrbitDisc(72.dp, night, Modifier.orbitFocus(ringed, Orbit.accent(World.NAVIGATE, night), g.halo)) {
+                        net.prototux.aare.ui.car.myplay.SubGlyphFace(sub.copy(bypassAutoOffAtElapsedMs = 0), nowElapsedMs, c, 60.dp)
+                    }
+                    // The Full bass countdown under the disc, where it has room.
+                    if (sub.connected && sub.bypass == true) sub.bypassSecondsLeft(nowElapsedMs)?.let {
+                        Text(net.prototux.aare.ui.car.myplay.SubUi.countdown(it), style = TextStyle(fontSize = 20.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = c.warning))
+                    }
+                }
+            }
+        }
+    }
+
+    @Composable
+    override fun SubSheet(
+        sub: net.prototux.aare.sub.SubState, view: net.prototux.aare.ui.car.myplay.SubSheetView, nowElapsedMs: Long,
+        onTapArc: () -> Unit, onTapChip: (String) -> Unit, onHold: (String, Boolean) -> Unit, modifier: Modifier,
+    ) {
+        Box(modifier, contentAlignment = Alignment.Center) {
+            Scaled { net.prototux.aare.ui.car.myplay.SubSheetFace(sub, view, nowElapsedMs, subColours(), onTapArc, onTapChip, onHold) }
         }
     }
 

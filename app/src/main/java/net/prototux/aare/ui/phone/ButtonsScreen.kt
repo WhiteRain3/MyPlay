@@ -133,6 +133,7 @@ internal fun actionName(a: ButtonAction): Int = when (a) {
     ButtonAction.APP_SEARCH -> R.string.myplay_app_search_action
     ButtonAction.BLACKOUT -> R.string.myplay_blackout_action
     ButtonAction.REPORT_PROBLEM -> R.string.myplay_problem_action
+    ButtonAction.OPEN_SUB -> R.string.myplay_sub
     ButtonAction.NOTHING -> R.string.phone_action_nothing
 }
 

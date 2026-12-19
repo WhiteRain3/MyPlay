@@ -1,5 +1,7 @@
 package net.prototux.aare.ui.car.myplay
 
+import net.prototux.aare.sub.myplaySubIndicator
+import androidx.compose.material.icons.rounded.Speaker
 import android.content.Context
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
@@ -144,6 +146,9 @@ internal class CarSettingsSource(private val context: Context, private val state
         SettingItem.Toggle("read_aloud", s(R.string.msg_toggle_read_aloud_title), settings.readMessagesAloud) { settings.readMessagesAloud = it },
         SettingItem.Toggle("car_audio", s(R.string.setup_switch_audio_next_connection), settings.carAudio) { settings.carAudio = it },
         passenger(),
+    ) + listOfNotNull(
+        // SB-1: the sub's glyph, only while AudiSub reports a sub (the setting is kept either way).
+        state.sub?.let { SettingItem.Toggle("sub_glyph", s(R.string.myplay_setting_sub_glyph), settings.myplaySubIndicator) { settings.myplaySubIndicator = it; state.subIndicator = it } },
     ) + dialRows()
 
     /**
@@ -206,7 +211,7 @@ internal object SettingLook {
     fun section(id: String): SettingSection = when {
         id.startsWith("dial_") -> SettingSection.DIAL
         id in setOf(SETTING_CAR, "speed_source", "speed_limit_margin", "limit_pulse", "drive_warnings", "maps_idle_home", "home_maps", "trip_time", "passenger") -> SettingSection.DRIVING
-        id in setOf("car_audio", "banners", "read_aloud") -> SettingSection.SOUND
+        id in setOf("car_audio", "banners", "read_aloud", "sub_glyph") -> SettingSection.SOUND
         else -> SettingSection.SCREEN
     }
 
@@ -228,6 +233,7 @@ internal object SettingLook {
         "car_audio" -> Icons.AutoMirrored.Rounded.VolumeUp
         "banners" -> Icons.Rounded.Notifications
         "read_aloud" -> Icons.Rounded.RecordVoiceOver
+        "sub_glyph" -> Icons.Rounded.Speaker // SB-1
         else -> if (id.startsWith("dial_")) Icons.Rounded.Explore else Icons.Rounded.Tune
     }
 

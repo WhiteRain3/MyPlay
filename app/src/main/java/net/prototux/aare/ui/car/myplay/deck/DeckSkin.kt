@@ -540,6 +540,39 @@ object DeckSkin : MyPlaySkin by OrbitSkin {
     }
 
     @Composable
+    override fun subColours(): net.prototux.aare.ui.car.myplay.SubColours {
+        val night = LocalSkinTokens.current.night
+        val p = Deck.paper(night)
+        return net.prototux.aare.ui.car.myplay.SubColours(p.text, p.secondary, p.secondary.copy(alpha = 0.3f), Deck.hue(World.MUSIC, night), Orbit.warning(night),
+            Deck.cardColour(World.MUSIC, night), if (night) Color(0xFF10131A) else Color.White)
+    }
+
+    /** SB-1: the sub's glyph as a small card under the bell, as the bell is drawn. */
+    @Composable
+    override fun SubGlyph(sub: net.prototux.aare.sub.SubState, nowElapsedMs: Long, ringed: Boolean, modifier: Modifier) {
+        val night = LocalSkinTokens.current.night
+        val shape = RoundedCornerShape(Deck.CORNER)
+        Box(modifier) {
+            DeckScaled {
+                Box(Modifier.padding(top = 12.dp).size(68.dp).deckFocus(ringed).shadow(8.dp, shape).clip(shape).background(Deck.cardColour(World.MUSIC, night)),
+                    contentAlignment = Alignment.Center) {
+                    net.prototux.aare.ui.car.myplay.SubGlyphFace(sub, nowElapsedMs, subColours(), if (sub.connected && sub.bypass == true) 40.dp else 54.dp)
+                }
+            }
+        }
+    }
+
+    @Composable
+    override fun SubSheet(
+        sub: net.prototux.aare.sub.SubState, view: net.prototux.aare.ui.car.myplay.SubSheetView, nowElapsedMs: Long,
+        onTapArc: () -> Unit, onTapChip: (String) -> Unit, onHold: (String, Boolean) -> Unit, modifier: Modifier,
+    ) {
+        Box(modifier, contentAlignment = Alignment.Center) {
+            DeckScaled { net.prototux.aare.ui.car.myplay.SubSheetFace(sub, view, nowElapsedMs, subColours(), onTapArc, onTapChip, onHold) }
+        }
+    }
+
+    @Composable
     override fun Bell(count: Int, ringed: Boolean, modifier: Modifier) {
         val night = LocalSkinTokens.current.night
         val p = Deck.paper(night)

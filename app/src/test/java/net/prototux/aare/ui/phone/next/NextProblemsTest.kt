@@ -36,8 +36,9 @@ class NextProblemsTest {
         override fun share(saved: ProblemSnapshot.Saved) { shared += saved.name }
     }
 
+    // Generous: the page reads on IO, which a loaded full-suite run can hold up (the Worker saw 5 s run out once).
     private fun waitFor(text: String, substring: Boolean = false) =
-        rule.waitUntil(5_000) { runCatching { rule.onAllNodesWithText(text, substring = substring)[0].assertExists() }.isSuccess }
+        rule.waitUntil(20_000) { runCatching { rule.onAllNodesWithText(text, substring = substring)[0].assertExists() }.isSuccess }
 
     @Test fun theSummaryComesFromTheHeader() {
         assertEquals("0.1.81 (81)" to "Settings", problemSummary("MyPlay problem snapshot\nTaken: x\nMyPlay: 0.1.81 (81)\nCar screen: Settings\nLog"))
@@ -60,8 +61,8 @@ class NextProblemsTest {
         rule.onNode(hasText("Share") and hasClickAction()).performClick()
         assertEquals(listOf("myplay-problem-20261210-120000.txt"), f.shared)
         rule.onNode(hasText("Delete") and hasClickAction()).performClick()
-        rule.waitUntil(5_000) { f.reports.size == 1 }
-        rule.waitUntil(5_000) { runCatching { rule.onNodeWithText("MyPlay 0.1.80 (80) · Music").assertDoesNotExist() }.isSuccess }
+        rule.waitUntil(20_000) { f.reports.size == 1 }
+        rule.waitUntil(20_000) { runCatching { rule.onNodeWithText("MyPlay 0.1.80 (80) · Music").assertDoesNotExist() }.isSuccess }
     }
 
     @Test fun deleteAllAsksFirst() {
@@ -71,7 +72,7 @@ class NextProblemsTest {
         rule.onNodeWithText("Delete all reports").performClick()
         assertEquals(3, f.reports.size) // asked, nothing deleted yet
         rule.onNode(hasText("Delete") and hasClickAction()).performClick()
-        rule.waitUntil(5_000) { f.reports.isEmpty() }
+        rule.waitUntil(20_000) { f.reports.isEmpty() }
         waitFor("No problem reports yet")
     }
 
