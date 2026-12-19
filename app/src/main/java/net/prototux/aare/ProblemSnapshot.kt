@@ -1,7 +1,6 @@
 package net.prototux.aare
 
 import android.content.Context
-import android.content.Intent
 import android.os.Build
 import java.io.File
 import java.text.SimpleDateFormat
@@ -18,7 +17,8 @@ import java.util.concurrent.Executors
  * One small text file per snapshot, in the app's own files (no other app can read them; nothing is
  * sent anywhere). The log is meant to hold no song titles, search text, places or addresses
  * already; [scrub] takes out anything that still looks personal (e-mail addresses, phone numbers,
- * coordinates, hardware addresses) before a line is written. At most [KEEP] are kept.
+ * coordinates, hardware addresses) before a line is written. At most [KEEP] are kept. The phone
+ * shares one as a file (its FileProvider), never as text, which a long log could make too large.
  */
 object ProblemSnapshot {
     /** How far back the log goes in a snapshot. */
@@ -93,10 +93,20 @@ object ProblemSnapshot {
     private val STAMP = Regex("^(\\d{2})/(\\d{2}) (\\d{2}):(\\d{2}):(\\d{2})")
     private val EMAIL = Regex("[\\w.+-]+@[\\w-]+(\\.[\\w-]+)+")
     private val MAC = Regex("(?<![0-9A-Fa-f:])([0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}(?![0-9A-Fa-f:])")
-    /** A phone number: + or 0, then at least seven more digits, spaces, dashes or brackets. */
+    /** A phone number with its + or trunk 0: then at least seven more digits, spaces, dashes or brackets. */
     private val PHONE = Regex("(?<![\\w.])(\\+|0)\\d[\\d ()-]{5,}\\d(?![\\w.])")
-    /** A coordinate: a number with four or more decimals. */
-    private val COORD = Regex("(?<![\\w.])-?\\d{1,3}\\.\\d{4,}(?![\\w.])")
+    /**
+     * A local number without + or 0 (the Reviewer): three or more groups of 2 to 4 digits joined by
+     * spaces or dashes ("555 123 4567", "555-123-4567"), seven digits or more in all; or one run of 9
+     * to 12 digits. A date (2026-12-19), a time (01:55:22), a version (0.1.82), a plain count of up to 8
+     * digits and an epoch time in ms (13 digits) stay.
+     */
+    private val LOCAL_PHONE = Regex("(?<![\\w.:/-])\\d{2,4}(?:[ -]\\d{2,4}){2,}(?![\\w.:/-])|(?<![\\w.:/-])\\d{9,12}(?![\\w.:/-])")
+    private val ISO_DATE = Regex("\\d{4}-\\d{2}-\\d{2}")
+    /** A place: a latitude and longitude pair ("52.520008,13.404954", "52.52001 13.40495")... */
+    private val LAT_LON = Regex("(?<![\\w.])-?\\d{1,2}\\.\\d{3,}\\s*[, ]\\s*-?\\d{1,3}\\.\\d{3,}(?![\\w.])")
+    /** ...or one number named as one ("lat 52.5200", "lon=13.4049", "longitude: 13.40"). */
+    private val NAMED_COORD = Regex("(?i)\\b(lat|lng|lon|latitude|longitude)\\b(\\W{0,3})-?\\d{1,3}\\.\\d{2,}")
 
     /** [line] without what looks personal (the stamp kept). */
     fun scrub(line: String): String {
@@ -105,8 +115,13 @@ object ProblemSnapshot {
         return stamp + rest
             .replace(EMAIL, "<e-mail>")
             .replace(MAC, "<hardware address>")
-            .replace(COORD, "<place>")
+            .replace(LAT_LON, "<place>")
+            .replace(NAMED_COORD) { "${it.groupValues[1]}${it.groupValues[2]}<place>" }
             .replace(PHONE, "<phone number>")
+            .replace(LOCAL_PHONE) { m ->
+                val digits = m.value.count(Char::isDigit)
+                if (digits < 7 || ISO_DATE.matches(m.value)) m.value else "<phone number>"
+            }
     }
 
     /** The saved snapshots, newest first. */
@@ -122,9 +137,4 @@ object ProblemSnapshot {
     fun read(saved: Saved): String = runCatching { saved.file.readText() }.getOrDefault("")
 
     fun delete(saved: Saved): Boolean = saved.file.delete()
-
-    /** A share of [saved] as plain text (subject: its name), for a chooser. */
-    fun shareIntent(saved: Saved): Intent = Intent(Intent.ACTION_SEND).setType("text/plain")
-        .putExtra(Intent.EXTRA_SUBJECT, "MyPlay problem " + saved.name.removePrefix(PREFIX).removeSuffix(".txt"))
-        .putExtra(Intent.EXTRA_TEXT, read(saved))
 }

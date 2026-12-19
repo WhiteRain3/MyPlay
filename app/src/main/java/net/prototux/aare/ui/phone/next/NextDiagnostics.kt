@@ -28,6 +28,7 @@ import androidx.compose.material.icons.outlined.MonitorHeart
 import androidx.compose.material.icons.outlined.RadioButtonChecked
 import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.Subject
+import androidx.compose.material.icons.outlined.BugReport
 import androidx.compose.material.icons.outlined.Tv
 import androidx.compose.material.icons.rounded.Cable
 import androidx.compose.material.icons.rounded.Check
@@ -88,6 +89,11 @@ fun NextDiagnosticsPage() {
     val status = rememberCarCheckStatus()
     val connected = ProjectionService.state.collectAsState().value.connected
     val lines by DiagLog.lines.collectAsState()
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val ticks = rememberResumeTicks()
+    val problemCount by androidx.compose.runtime.produceState(0, ticks) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { net.prototux.aare.ProblemSnapshot.list(ctx).size }.getOrDefault(0) }
+    }
     Page("more/diagnostics") {
         item {
             NextGroup(listOf(
@@ -104,6 +110,11 @@ fun NextDiagnosticsPage() {
                 {
                     NextValueRow(stringResource(R.string.next_more_log_label), pluralStringResource(R.plurals.next_diag_lines_label, lines.size, lines.size),
                         Icons.Outlined.Subject) { nav.open("more/diagnostics/log") }
+                },
+                {
+                    // BG-1: what the car's "Something went wrong" button saved.
+                    NextValueRow(stringResource(R.string.next_problems_label), problemCount.toString(),
+                        Icons.Outlined.BugReport) { nav.open("more/diagnostics/problems") }
                 },
             ))
         }

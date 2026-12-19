@@ -18,7 +18,7 @@ object NextRoutes {
         "car/maps", "car/speed", "car/messages", "car/voice", "car/lyrics", "car/dial",
         "apps", "apps/phone-apps", "apps/phone-apps/shizuku", "apps/phone-screen", "apps/browser", "apps/audiobooks",
         "more", "more/updates", "more/whats-new", "more/cars", "more/connection", "more/backup",
-        "more/diagnostics", "more/diagnostics/car-check", "more/diagnostics/car-data", "more/diagnostics/log",
+        "more/diagnostics", "more/diagnostics/car-check", "more/diagnostics/car-data", "more/diagnostics/log", "more/diagnostics/problems",
         "more/advanced", "more/advanced/sound", "more/advanced/certificates", "more/advanced/developer", "more/advanced/developer/parts",
         "more/archive", "more/archive/deck", "more/archive/layouts", "more/archive/layouts/map", "more/archive/layouts/bar",
         "more/archive/layouts/cards", "more/archive/layouts/clock", "more/archive/layouts/status", "more/about",

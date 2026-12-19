@@ -1,6 +1,5 @@
 package net.prototux.aare
 
-import android.content.Intent
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -43,7 +42,18 @@ class ProblemSnapshotTest {
         assertEquals("19/12 01:55:00  number <phone number>", ProblemSnapshot.scrub("19/12 01:55:00  number 0170-1234567"))
         assertEquals("mail <e-mail> failed", ProblemSnapshot.scrub("mail anna.k@example.com failed"))
         assertEquals("phone <hardware address>", ProblemSnapshot.scrub("phone 3C:5A:B4:01:02:FF"))
-        assertEquals("at <place>,<place>", ProblemSnapshot.scrub("at 52.520008,13.404954"))
+        assertEquals("a pair is one place", "at <place>", ProblemSnapshot.scrub("at 52.520008,13.404954"))
+        // The Reviewer: local numbers without + or 0.
+        assertEquals("call <phone number> ended", ProblemSnapshot.scrub("call 555 123 4567 ended"))
+        assertEquals("call <phone number> ended", ProblemSnapshot.scrub("call 555-123-4567 ended"))
+        assertEquals("call <phone number> ended", ProblemSnapshot.scrub("call 15551234567 ended"))
+        // A place only as a pair, or named as one; other numbers with decimals stay.
+        assertEquals("at <place>", ProblemSnapshot.scrub("at 52.52001 13.40495"))
+        assertEquals("fix lat=<place> lon=<place>", ProblemSnapshot.scrub("fix lat=52.5200 lon=13.4049"))
+        assertEquals("frame took 0.12345 s, ratio 1.33333", ProblemSnapshot.scrub("frame took 0.12345 s, ratio 1.33333"))
+        // Dates, times, versions, counts and epoch times stay.
+        val kept = "on 2026-12-19 at 01:55:22, v0.1.82, 12345678 bytes, at 1766109322000 ms, codes [23,66,160], 250 ms"
+        assertEquals(kept, ProblemSnapshot.scrub(kept))
         // What the log needs stays: key codes, times, sizes, versions.
         val plain = "19/12 01:55:00  button KEYCODE_DPAD_CENTER press: select (250 ms after the release) [23,66,160] 1234567 bytes v0.1.80"
         assertEquals(plain, ProblemSnapshot.scrub(plain))
@@ -59,16 +69,14 @@ class ProblemSnapshotTest {
         assertFalse(t, t.contains("old"))
     }
 
-    @Test fun savedListedNewestFirstKeptToTwentySharedAndDeleted() {
+    @Test fun savedListedNewestFirstKeptToTwentyReadAndDeleted() {
         val base = at("2026-12-19 01:00:00")
         repeat(ProblemSnapshot.KEEP + 2) { i -> ProblemSnapshot.save(context, "home", emptyList(), base + i * 60_000L) }
         val all = ProblemSnapshot.list(context)
         assertEquals(ProblemSnapshot.KEEP, all.size)
         assertEquals("myplay-problem-20261219-012100.txt", all.first().name)
         assertEquals(base + 2 * 60_000L, all.last().atMs)
-        val share = ProblemSnapshot.shareIntent(all.first())
-        assertEquals(Intent.ACTION_SEND, share.action)
-        assertTrue(share.getStringExtra(Intent.EXTRA_TEXT)!!.startsWith("MyPlay problem snapshot"))
+        assertTrue(ProblemSnapshot.read(all.first()).startsWith("MyPlay problem snapshot"))
         assertTrue(ProblemSnapshot.delete(all.first()))
         assertEquals(ProblemSnapshot.KEEP - 1, ProblemSnapshot.list(context).size)
     }
