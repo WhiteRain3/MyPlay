@@ -162,6 +162,18 @@ class CarInputsTest {
         assertEquals(1, clears)
     }
 
+    /** BG-1: a button given "Something went wrong" saves a snapshot on the phone and says so on the car screen. */
+    @Test fun aButtonGivenSomethingWentWrongSavesASnapshot() {
+        settings.myplayButtons = ButtonTable.encodeOverrides(mapOf((ButtonTable.Control.MENU to ButtonTable.Gesture.HOLD) to ButtonAction.REPORT_PROBLEM))
+        val before = net.prototux.aare.ProblemSnapshot.list(context).size
+        inputs.key(KeyEvent.KEYCODE_MENU, true); idle(settings.gestureTimings.holdMs + 50); inputs.key(KeyEvent.KEYCODE_MENU, false)
+        val until = System.currentTimeMillis() + 5_000
+        while (runtime.ui.notices.none { it.text == "Saved, thanks" } && System.currentTimeMillis() < until) { Thread.sleep(20); idle(10) }
+        assertTrue(runtime.ui.notices.any { it.title == "Something went wrong" && it.text == "Saved, thanks" })
+        assertEquals(before + 1, net.prototux.aare.ProblemSnapshot.list(context).size)
+        assertTrue("nothing went to the screen", host.events.isEmpty())
+    }
+
     /** FP-2: in a MyPlay list a push selects at once; two quick pushes are two selects, not the next song. */
     @Test fun inAListAPushSelectsAtOnce() {
         runtime.ui.pushSelects = true

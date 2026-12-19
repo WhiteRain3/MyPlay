@@ -190,6 +190,7 @@ class CarInputs(
         ButtonAction.TOGGLE_HOME_LYRICS -> R.string.myplay_lyrics_home_toggle
         ButtonAction.APP_SEARCH -> R.string.myplay_app_search_action
         ButtonAction.BLACKOUT -> R.string.myplay_blackout_action
+        ButtonAction.REPORT_PROBLEM -> R.string.myplay_problem_action
         ButtonAction.NOTHING -> R.string.phone_action_nothing
     }
 
@@ -294,6 +295,7 @@ class CarInputs(
             ButtonAction.TOGGLE_HOME_LYRICS -> runtime.actions.toggleHomeLyrics()
             ButtonAction.APP_SEARCH -> runtime.hostedSearch?.invoke()
             ButtonAction.BLACKOUT -> runtime.setBlackout(true)
+            ButtonAction.REPORT_PROBLEM -> runtime.saveProblemSnapshot()
             ButtonAction.NOTHING -> Unit
         }
     }
