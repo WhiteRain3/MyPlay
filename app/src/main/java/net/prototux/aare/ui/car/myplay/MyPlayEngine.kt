@@ -609,9 +609,12 @@ private fun EngineShellThemed(
     LaunchedEffect(openWorld) {
         val w = World.entries.firstOrNull { it.id == openWorld } ?: return@LaunchedEffect
         fromApps = false // F3-1: not opened from an Apps tile, whatever was on screen before
+        state.engineOpenWorld = null
+        // KA-3 (minor, #21): a Navigate page that would hold only the maps app (no saved places) costs a
+        // push for nothing: the maps app opens straight away, as the dial and the home pad already do.
+        if (w == World.NAVIGATE && state.navPlaces.isEmpty()) { memory.origin = null; openMaps(); return@LaunchedEffect }
         model.enter(w)
         freshWorld(w)
-        state.engineOpenWorld = null
     }
     /** F3: the Apps world with only apps of [kinds] (all apps when there are none of them). */
     fun showApps(kinds: Set<CarAppKind>) {

@@ -112,6 +112,21 @@ class LetterRingTest {
         assertTrue(done.isEmpty())
     }
 
+    /** KA-3 (#17): the ringed letter's disc keeps clear of its neighbours' discs, inside the ring. */
+    @Test @Config(qualifiers = "w1280dp-h720dp-land-mdpi")
+    fun theRingedLetterNoLongerCoversItsNeighbours() {
+        showOrbit()
+        rule.onNodeWithTag(OrbitSkin.LETTER_RING_TAG).performKeyInput { pressKey(Key.Tab); pressKey(Key.Tab) } // C
+        rule.waitForIdle()
+        fun box(i: Int) = rule.onNodeWithTag(OrbitSkin.letterKeyTag(i)).fetchSemanticsNode().boundsInRoot
+        val on = box(2)
+        for (n in listOf(1, 3)) {
+            val other = box(n)
+            val d = kotlin.math.hypot((on.center.x - other.center.x).toDouble(), (on.center.y - other.center.y).toDouble())
+            assertTrue("C's disc touches its neighbour $n", d >= (on.width + other.width) / 2.0)
+        }
+    }
+
     @Test @Config(qualifiers = "w1280dp-h720dp-land-mdpi")
     fun padRightSearchesAndATapTypes() {
         showOrbit(found = 6)

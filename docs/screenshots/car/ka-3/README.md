@@ -2,7 +2,7 @@
 
 Drawn by the app's own screenshot tests (Robolectric: OrbitHomeTest, DeckHomeTest,
 HomeLyricsCardTest), night and day, at 1280×720 and the Audi's 901×543. `before/` is
-claude/myplay at 0b1b6df (0.1.80 plus fixes), `after/` the same pictures with KA-3 parts 1 and 2.
+claude/myplay at 0b1b6df (0.1.80 plus fixes), `after/` the same pictures with KA-3 parts 1 to 3.
 Robolectric's phone is on 12 hours and in English: the clocks read like 1:25, an arrival like
 10:31 PM (the phone's own time format, as the maps app's trip card), and "ago" is Android's own
 ("2 min. ago" in English, the phone's language elsewhere).
@@ -19,8 +19,9 @@ Robolectric's phone is on 12 hours and in English: the clocks read like 1:25, an
 | deck-apps-page-* | Every row of the grid starts under the first column |
 | deck-music-* | A hint line, as every other DECK page has |
 | deck-settings-* | "Colours" (was "Colors") |
+| orbit-letter-ring-* | The ringed letter smaller and moved outward, clear of its neighbours; the hint strip under the field at 18 sp (the Worker's KA-2 made the ring letters only) |
 | lyrics-* | The next line larger (16 to 20 sp, was 14 to 17) |
 
-Still to come (later parts, after the Worker's KA-2): the letter ring, and the dial's Navigate
-opening the maps app straight away when it is the only entry. The music stop order (library
-last) is in the Worker's KA-2.
+Also in part 3, with no picture: asked to open Navigate with no saved places (the page would hold
+only the maps app), the maps app opens straight away. The music stop order (library last) is in
+the Worker's KA-2.
