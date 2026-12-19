@@ -85,6 +85,8 @@ data class PadHints(
 data class TurnSlot(val distance: String?, val road: String?, val arrow: Bitmap? = null, val direction: TurnDirection? = null,
     /** The lanes for this turn, when the maps app sends them (MyPlayLanes.kt); empty: none shown. */
     val lanes: List<LaneHint> = emptyList(),
+    /** LN-1: the maps app's own picture of the lanes; when set it is drawn as it is, in place of [lanes]. */
+    val lanesImage: androidx.car.app.model.CarIcon? = null,
     /**
      * Look C (18, 19): set when the maps app shows a message in the turn's place (arrived,
      * recalculating); [distance] is then its title and [road] its text.
@@ -246,8 +248,9 @@ data class HomeSlots(val turn: TurnSlot?, val trip: TripSlot?, val song: SongSlo
                 val step = trip.steps.firstOrNull()
                 val distance = trip.stepTravelEstimates.firstOrNull()?.remainingDistance?.let { CarFormat.distance(it.displayDistance, it.displayUnit) }
                 val road = (step?.road ?: step?.cue ?: trip.currentRoad)?.toString()?.takeIf { it.isNotBlank() }
-                if (distance == null && road == null) null else TurnSlot(distance, road, direction = TurnDirection.of(step?.maneuver?.type),
-                    lanes = LaneHints.from(step?.lanes))
+                if (distance == null && road == null) null else LaneHints.of(step).let { l ->
+                    TurnSlot(distance, road, direction = TurnDirection.of(step?.maneuver?.type), lanes = l.hints, lanesImage = l.image)
+                }
             } else state.phoneGuidance?.let { g ->
                 TurnSlot(g.primary.takeIf { it.isNotBlank() }, g.secondary.takeIf { it.isNotBlank() }, arrow = g.arrow)
             }
