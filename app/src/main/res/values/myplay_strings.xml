@@ -206,4 +206,14 @@
     <string name="myplay_blackout" translatable="false">Blackout</string>
     <string name="myplay_blackout_row" translatable="false">Blackout: screen dark</string>
     <string name="myplay_blackout_action" translatable="false">Blackout (screen dark)</string>
+    <!-- KA-3 (#8): how long ago, alike on every car screen. -->
+    <string name="myplay_ago_now" translatable="false">now</string>
+    <string name="myplay_ago_min" translatable="false">%1$d min ago</string>
+    <string name="myplay_ago_hours" translatable="false">%1$d h ago</string>
+    <!-- KA-3 (#5, #6): the Settings world's parts, and its Car row named for what it opens. -->
+    <string name="myplay_setting_car_data" translatable="false">Car data</string>
+    <string name="myplay_section_screen" translatable="false">Screen</string>
+    <string name="myplay_section_driving" translatable="false">Driving</string>
+    <string name="myplay_section_sound" translatable="false">Sound and messages</string>
+    <string name="myplay_section_dial" translatable="false">Dial</string>
 </resources>

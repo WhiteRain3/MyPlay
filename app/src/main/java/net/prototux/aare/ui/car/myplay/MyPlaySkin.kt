@@ -209,9 +209,16 @@ data class NoticeRow(val notice: CarNotice?, val text: String, val time: String,
 data class NoticeListPage(val rows: List<NoticeRow>)
 
 /** N9: one row of the Settings world: its title, the value shown ("On", "Dark"), and whether it is a switch that is on. */
-data class SettingRow(val title: String, val value: String, val switch: Boolean, val on: Boolean, val note: String? = null)
+/** KA-3 (#5, #6): [section] the part of Settings the row is in (shown for the ringed row); [icon] its own icon. */
+data class SettingRow(
+    val title: String, val value: String, val switch: Boolean, val on: Boolean, val note: String? = null,
+    val section: String? = null, val icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
+)
 
 data class SettingsPage(val rows: List<SettingRow>)
+
+/** KA-3 (#5): the line under a list's title naming the part the ring is in (its test tag). */
+const val SETTING_SECTION_TAG = "setting_section"
 
 /** N8: a notice's stops (also their test tags). */
 const val NOTICE_DISMISS = "notice_dismiss"

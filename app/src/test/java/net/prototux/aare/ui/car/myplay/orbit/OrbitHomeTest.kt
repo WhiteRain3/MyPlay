@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -27,6 +28,7 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.performTouchInput
 import net.prototux.aare.ui.car.CarActions
+import net.prototux.aare.car.myplaySpeedSource
 import net.prototux.aare.ui.car.CarAppEntry
 import net.prototux.aare.ui.car.CarLayout
 import net.prototux.aare.ui.car.CarPart
@@ -617,20 +619,21 @@ class OrbitHomeTest {
         val engine = rule.onNodeWithTag(ENGINE_TAG)
         engine.performKeyInput { pressKey(Key.DirectionCenter) }
         engine.performKeyInput { pressKey(Key.DirectionDown) }
-        // BO-1: Car, then Blackout, then the colours: one turn on, so the colours' row shows.
+        // KA-3: Car data first (Driving), then the maps at home: one turn on, so the speed's row shows below it.
         engine.performKeyInput { pressKey(Key.Tab) }
-        val colors = rule.onNodeWithTag(net.prototux.aare.ui.car.myplay.settingRowTag("colors"))
-        rule.onNodeWithText("Dark").assertExists()
-        rule.onNodeWithTag(net.prototux.aare.ui.car.myplay.settingRowTag(net.prototux.aare.ui.car.myplay.SETTING_BLACKOUT)).assertIsSelected()
-        colors.performClick()
+        val speed = rule.onNodeWithTag(net.prototux.aare.ui.car.myplay.settingRowTag("speed_source"))
+        val stored = { net.prototux.aare.Settings(rule.activity).myplaySpeedSource }
+        val before = stored()
+        rule.onNodeWithTag(net.prototux.aare.ui.car.myplay.settingRowTag("home_maps")).assertIsSelected()
+        speed.performClick()
         rule.mainClock.advanceTimeBy(500)
-        colors.assertIsSelected()
+        speed.assertIsSelected()
         rule.onNodeWithTag(net.prototux.aare.ui.car.myplay.SLOT_SETTINGS).assertExists()
-        // The first tap only rang it: still Dark.
-        rule.onNodeWithText("Dark").assertExists()
-        colors.performClick()
+        // The first tap only rang it: unchanged.
+        assertEquals(before, stored())
+        speed.performClick()
         rule.mainClock.advanceTimeBy(500)
-        rule.onNodeWithText("Dark").assertDoesNotExist()
+        assertTrue(before != stored())
     }
 
     /** CR-1: Car, off ORBIT's dial, is the Settings world's first row; Back from it is Settings, then the dial. */
@@ -643,6 +646,9 @@ class OrbitHomeTest {
         engine.performKeyInput { pressKey(Key.DirectionDown) }
         rule.onNodeWithTag(net.prototux.aare.ui.car.myplay.SLOT_SETTINGS).assertExists()
         rule.onNodeWithTag(net.prototux.aare.ui.car.myplay.settingRowTag(net.prototux.aare.ui.car.myplay.SETTING_CAR)).assertIsSelected()
+        // KA-3: named for what it opens, in the Driving part, which the title line says.
+        rule.onNodeWithText("Car data").assertExists()
+        rule.onNodeWithTag(net.prototux.aare.ui.car.myplay.SETTING_SECTION_TAG).assertTextContains("Driving", substring = true)
         engine.performKeyInput { pressKey(Key.DirectionCenter) }
         rule.onNodeWithTag(net.prototux.aare.ui.car.myplay.SLOT_CAR).assertExists()
         back()

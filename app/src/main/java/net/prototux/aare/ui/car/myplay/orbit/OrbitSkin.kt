@@ -686,7 +686,7 @@ object OrbitSkin : MyPlaySkin {
                             // Option A: over an estimated limit, the caution colour is softer (never stronger than a sign's).
                             val colour = if (speed?.over == true) overColour(speed.limit, night, g.text) else g.text
                             Text(speed?.kmh?.toString() ?: "–", style = TextStyle(fontSize = 64.sp, lineHeight = 64.sp, fontWeight = FontWeight.ExtraBold, color = colour, fontFeatureSettings = "tnum"), maxLines = 1)
-                            Text(stringResource(R.string.myplay_speed_unit_kmh), style = TextStyle(fontSize = 18.sp, lineHeight = 20.sp, color = g.secondary), maxLines = 1)
+                            Text(stringResource(R.string.myplay_speed_unit_kmh), style = TextStyle(fontSize = 24.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold, color = g.text), maxLines = 1) // KA-3 (#9)
                             // SP-1: where the speed comes from, in the picture and with the Developer check.
                             if (net.prototux.aare.ui.car.myplay.LocalSpeedSourceMark.current && speed != null) {
                                 Text(stringResource(if (speed.from == SpeedReading.From.CAR) R.string.myplay_speed_from_car else R.string.myplay_speed_from_gps), maxLines = 1,
@@ -1006,7 +1006,7 @@ object OrbitSkin : MyPlaySkin {
                 now = System.currentTimeMillis()
             }
         }
-        val time = DateFormat.format(if (DateFormat.is24HourFormat(context)) "H:mm" else "h:mm", now).toString()
+        val time = net.prototux.aare.ui.car.myplay.CarWords.clock(context, now)
         val clockStyle = style.copy(color = g.text, fontFeatureSettings = "tnum")
         val measurer = rememberTextMeasurer()
         val width = remember(measurer, clockStyle) { measurer.measure("88:88", clockStyle).size.width }
@@ -1065,7 +1065,7 @@ object OrbitSkin : MyPlaySkin {
                     now = System.currentTimeMillis()
                 }
             }
-            val time = DateFormat.format(if (DateFormat.is24HourFormat(context)) "H:mm" else "h:mm", now).toString()
+            val time = net.prototux.aare.ui.car.myplay.CarWords.clock(context, now)
             Column(horizontalAlignment = Alignment.End) {
                 // Polish: the clock keeps one width (as wide as "88:88", figures of one width), so the turn
                 // of the minute or the hour (9:59 -> 10:00) never changes the column's width, and with it
@@ -1158,7 +1158,7 @@ object OrbitSkin : MyPlaySkin {
                         // N20: over the limit by more than the margin, the number turns a calm amber; no sound.
                         val colour = if (reading?.over == true) overColour(reading.limit, night, g.text) else g.text
                         Text(reading?.kmh?.toString() ?: "–", style = Orbit.Type.name.copy(color = colour, lineHeight = 36.sp, fontFeatureSettings = "tnum"), maxLines = 1)
-                        Text(stringResource(R.string.myplay_speed_unit_kmh), style = TextStyle(fontSize = 18.sp, color = g.secondary), maxLines = 1)
+                        Text(stringResource(R.string.myplay_speed_unit_kmh), style = TextStyle(fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = g.text), maxLines = 1) // KA-3 (#9)
                     }
                 }
                 reading?.limit?.let { SpeedLimit(it, night) }
@@ -1661,7 +1661,7 @@ object OrbitSkin : MyPlaySkin {
             Scaled {
                 Column(Modifier.fillMaxSize().padding(start = 60.dp, top = 40.dp)) {
                     Text(page.title, style = TextStyle(fontSize = 34.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold, color = g.text), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(stringResource(R.string.myplay_library_hint), style = TextStyle(fontSize = 24.sp, color = g.secondary))
+                    Text(stringResource(R.string.myplay_library_hint), style = TextStyle(fontSize = 26.sp, color = g.secondary))
                     if (page.rows.isEmpty()) {
                         Text(
                             if (page.loading) stringResource(R.string.myplay_library_loading) else page.error ?: stringResource(R.string.myplay_library_empty),
@@ -1717,11 +1717,21 @@ object OrbitSkin : MyPlaySkin {
                     Icon(icon, null, Modifier.size(40.dp), tint = if (on) Orbit.onAccent(night) else iconTint ?: g.text)
                 }
             }
-            Column(Modifier.weight(1f)) {
-                Text(title, style = TextStyle(fontSize = 34.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold, color = g.text), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (subtitle.isNotBlank()) Text(subtitle, style = TextStyle(fontSize = 24.sp, color = g.secondary), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f)) {
+                // KA-3 (#4): a long name (no second line under it) wraps to two lines, a little smaller,
+                // instead of losing its end ("Passenger mode: no driving …").
+                val big = TextStyle(fontSize = 34.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold, color = g.text)
+                val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+                val width = constraints.maxWidth
+                val fits = remember(title, width) { measurer.measure(title, big, maxLines = 1, softWrap = false).size.width <= width }
+                val wrap = !fits && subtitle.isBlank()
+                Column {
+                    Text(title, style = if (wrap) big.copy(fontSize = 27.sp, lineHeight = 31.sp) else big,
+                        maxLines = if (wrap) 2 else 1, overflow = TextOverflow.Ellipsis)
+                    if (subtitle.isNotBlank()) Text(subtitle, style = TextStyle(fontSize = 24.sp, color = g.secondary), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
             }
-            trailing?.let { Text(it, style = TextStyle(fontSize = 24.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = accent), maxLines = 1) }
+            trailing?.let { Text(it, style = TextStyle(fontSize = 28.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = accent), maxLines = 1) } // KA-3 (#9)
             if (leadsOn) Icon(Icons.Rounded.ChevronRight, null, Modifier.size(36.dp), tint = g.secondary)
         }
     }
@@ -1740,7 +1750,7 @@ object OrbitSkin : MyPlaySkin {
                             Text(stringResource(R.string.car_data_not_connected), style = Orbit.Type.secondary.floating(g.secondary), modifier = Modifier.padding(start = 80.dp, top = 40.dp))
                             return@Column
                         }
-                        Text(stringResource(R.string.myplay_car_hint), style = TextStyle(fontSize = 24.sp, color = g.secondary))
+                        Text(stringResource(R.string.myplay_car_hint), style = TextStyle(fontSize = 26.sp, color = g.secondary))
                     }
                     // Look C, step 3: the orbit wheel.
                     OrbitWheel(lines.size, ringed, accent, night) { i, on, place ->
@@ -1755,7 +1765,8 @@ object OrbitSkin : MyPlaySkin {
     @Composable
     override fun SettingsWorld(page: SettingsPage, ringed: Int, row: (Int) -> Modifier, modifier: Modifier) =
         ListWorld(World.SETTINGS, stringResource(R.string.myplay_settings_hint), page, ringed, row, modifier) { _, r ->
-            if (r.switch) (if (r.on) Icons.Rounded.ToggleOn else Icons.Rounded.ToggleOff) else Icons.Rounded.Tune
+            // KA-3 (#6): each setting its own icon (on/off reads from its value and the disc's colour).
+            r.icon ?: if (r.switch) (if (r.on) Icons.Rounded.ToggleOn else Icons.Rounded.ToggleOff) else Icons.Rounded.Tune
         }
 
     /** #5: the Navigate world's list: the maps app first, then Home and the saved places. */
@@ -1778,8 +1789,15 @@ object OrbitSkin : MyPlaySkin {
             Scaled {
                 Box(Modifier.fillMaxSize()) {
                     Column(Modifier.padding(start = 60.dp, top = 40.dp)) {
-                        Text(worldName(world), style = TextStyle(fontSize = 34.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold, color = g.text))
-                        Text(hint, style = TextStyle(fontSize = 24.sp, color = g.secondary))
+                        Row(verticalAlignment = Alignment.Bottom) {
+                            Text(worldName(world), style = TextStyle(fontSize = 34.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold, color = g.text))
+                            // KA-3 (#5): the part of the list the ring is in, on the title's line (the header keeps its height).
+                            page.rows.getOrNull(ringed)?.section?.let {
+                                Text("  ·  $it", style = TextStyle(fontSize = 28.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = accent), maxLines = 1,
+                                    modifier = Modifier.padding(bottom = 2.dp).testTag(net.prototux.aare.ui.car.myplay.SETTING_SECTION_TAG))
+                            }
+                        }
+                        Text(hint, style = TextStyle(fontSize = 26.sp, color = g.secondary)) // KA-3 (#9)
                     }
                     // Look C, step 3: the orbit wheel (the ringed row in the middle, one either side).
                     OrbitWheel(page.rows.size, ringed, accent, night) { i, on, place ->
@@ -1823,7 +1841,7 @@ object OrbitSkin : MyPlaySkin {
                 Box(Modifier.fillMaxSize()) {
                     Column(Modifier.padding(start = 60.dp, top = 40.dp)) {
                         Text(stringResource(R.string.notif_title), style = TextStyle(fontSize = 34.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold, color = g.text))
-                        Text(stringResource(R.string.myplay_notices_hint), style = TextStyle(fontSize = 24.sp, color = g.secondary))
+                        Text(stringResource(R.string.myplay_notices_hint), style = TextStyle(fontSize = 26.sp, color = g.secondary))
                     }
                     // Look C, step 3: the orbit wheel; Clear all is its last row.
                     OrbitWheel(page.rows.size, ringed, accent, night) { i, on, place ->
@@ -1850,7 +1868,7 @@ object OrbitSkin : MyPlaySkin {
                 Box(Modifier.fillMaxSize()) {
                     Column(Modifier.padding(start = 60.dp, top = 40.dp)) {
                         Text(worldName(World.CALLS), style = TextStyle(fontSize = 34.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold, color = g.text))
-                        Text(stringResource(R.string.myplay_phone_hint), style = TextStyle(fontSize = 24.sp, color = g.secondary))
+                        Text(stringResource(R.string.myplay_phone_hint), style = TextStyle(fontSize = 26.sp, color = g.secondary))
                     }
                     // Look C, step 3: the orbit wheel; a note (no permission, loading, no calls) under it.
                     OrbitWheel(page.rows.size, ringed, calls, night) { i, on, place ->

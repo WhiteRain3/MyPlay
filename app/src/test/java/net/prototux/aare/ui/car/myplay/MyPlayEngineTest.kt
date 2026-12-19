@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -1081,7 +1082,12 @@ class MyPlayEngineTest {
         engine.performKeyInput { pressKey(Key.DirectionDown) }
         engine.performKeyInput { pressKey(Key.DirectionCenter) }
         assertEquals(listOf("222"), phone.called)
-        repeat(3) { engine.performKeyInput { pressKey(Key.Tab) } }
+        repeat(2) { engine.performKeyInput { pressKey(Key.Tab) } }
+        rule.onNodeWithTag(phoneRowTag(3)).assertIsSelected()
+        // KA-3 (#5): the list wraps round, as home, Apps and Music do.
+        engine.performKeyInput { pressKey(Key.Tab) }
+        rule.onNodeWithTag(phoneRowTag(0)).assertIsSelected()
+        engine.performKeyInput { pressKey(Key.DirectionUp) }
         rule.onNodeWithTag(phoneRowTag(3)).assertIsSelected()
         engine.assertIsFocused()
         engine.performKeyInput { pressKey(Key.DirectionCenter) }
@@ -1273,14 +1279,16 @@ class MyPlayEngineTest {
         repeat(5) { engine.performKeyInput { pressKey(Key.Tab) } } // ... CAR, SETTINGS
         engine.performKeyInput { pressKey(Key.DirectionCenter) }
         rule.onNodeWithTag(SLOT_SETTINGS).assertExists()
-        // BO-1: Blackout is the first row (no Car row without a dial); the source's rows follow.
-        rule.onNodeWithTag(settingRowTag(SETTING_BLACKOUT)).assertIsSelected()
+        // KA-3: no Blackout row (it is an action, on the dial and the Buttons); the rows in their parts,
+        // the screen's (colours) before sound and messages' (banners), whatever the source's order.
+        rule.onAllNodes(hasTestTag(settingRowTag(SETTING_BLACKOUT))).assertCountEquals(0)
+        rule.onNodeWithTag(settingRowTag("colors")).assertIsSelected()
         engine.performKeyInput { pressKey(Key.DirectionDown) }
         rule.onNodeWithTag(settingRowTag("banners")).assertIsSelected()
         engine.performKeyInput { pressKey(Key.DirectionCenter) }
         assertTrue(fake.on)
         rule.onNodeWithText("Message notifications: On").assertExists()
-        engine.performKeyInput { pressKey(Key.DirectionDown) }
+        engine.performKeyInput { pressKey(Key.DirectionDown) } // round to the first row again
         repeat(3) { engine.performKeyInput { pressKey(Key.DirectionCenter) } }
         assertEquals("auto", fake.colour) // dark, light, and round to auto
         rule.onNodeWithTag(settingRowTag("colors")).assertIsSelected()

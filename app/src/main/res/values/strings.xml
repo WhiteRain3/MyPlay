@@ -88,7 +88,7 @@
     <string name="setup_hint_lower_resolution">Lower uses less battery and bandwidth.</string>
     <string name="setup_toggle_constant_bitrate_subtitle">Keeps every frame about the same size. Turn on if the car drops the connection when the whole picture changes, as with the phone screen or a video. Busy pictures get a little softer. Takes effect from the next connection.</string>
     <string name="setup_toggle_force_h264_subtitle">By default MyPlay uses the best codec the car and phone share (H.265…). Turn on if the car\'s picture is glitchy.</string>
-    <string name="setup_choice_colors">Colors</string>
+    <string name="setup_choice_colors">Colours</string>
     <string name="setup_choice_colors_auto">Car\'s day/night</string>
     <string name="setup_choice_dark">Dark</string>
     <string name="setup_choice_light">Light</string>
@@ -98,7 +98,7 @@
     <string name="setup_choice_right">Right</string>
     <string name="setup_choice_bottom">Bottom</string>
     <string name="setup_toggle_dark_bar_title">Dark bar</string>
-    <string name="setup_toggle_dark_bar_subtitle">Keep the bar dark even with day colors</string>
+    <string name="setup_toggle_dark_bar_subtitle">Keep the bar dark even with day colours</string>
     <string name="setup_choice_size_default">Default</string>
     <string name="setup_choice_size_larger">Larger</string>
     <string name="setup_choice_size_largest">Largest</string>
@@ -142,7 +142,7 @@
     <string name="theme_high_contrast">High contrast</string>
     <string name="theme_night">Night</string>
     <string name="theme_retro">Retro</string>
-    <string name="setup_choice_accent">Accent color</string>
+    <string name="setup_choice_accent">Accent colour</string>
     <string name="accent_theme">Theme\'s</string>
     <string name="accent_phone">Phone\'s</string>
     <string name="accent_amber">Amber</string>
@@ -151,7 +151,7 @@
     <string name="accent_cyan">Cyan</string>
     <string name="accent_blue">Blue</string>
     <string name="accent_white">White</string>
-    <string name="setup_switch_dark_bar">Dark bar, even with day colors</string>
+    <string name="setup_switch_dark_bar">Dark bar, even with day colours</string>
     <string name="setup_switch_passenger">Passenger mode: no driving restrictions (the driver must not use the screen)</string>
     <string name="setup_switch_message_notifications">Message notifications</string>
     <string name="setup_switch_audio_next_connection">Phone audio in the car (next connection)</string>

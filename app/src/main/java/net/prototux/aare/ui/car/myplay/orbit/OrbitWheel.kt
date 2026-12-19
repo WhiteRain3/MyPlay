@@ -101,7 +101,7 @@ internal fun OrbitWheel(
         }
         // Rows out of sight: the neighbour either side is on screen.
         val (above, below) = OrbitWheelSpec.hidden(ringed, count)
-        val more = TextStyle(fontSize = 22.sp, color = g.secondary)
+        val more = TextStyle(fontSize = 26.sp, color = g.secondary) // KA-3 (#9)
         if (above > 0) Text(stringResource(R.string.myplay_wheel_more, above), style = more,
             modifier = Modifier.align(Alignment.TopStart).offset(OrbitWheelSpec.MIDDLE_X + 40.dp, OrbitWheelSpec.MIDDLE_Y - OrbitWheelSpec.STEP * 1.75f))
         if (below > 0) Text(stringResource(R.string.myplay_wheel_more, below), style = more,

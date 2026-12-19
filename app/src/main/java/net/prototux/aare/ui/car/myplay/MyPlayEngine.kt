@@ -29,6 +29,7 @@ import net.prototux.aare.R
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.Key
@@ -143,8 +144,8 @@ private fun EngineShellThemed(
     val model = remember(skin.id) { memory.model(hand, skin.dial, skin.dialCentre) }
     val tokens = skin.tokens(state.night)
     val context = LocalContext.current
-    val timeFormat = remember(context) { DateFormat.getTimeFormat(context) }
-    val plain = HomeSlots.from(state) { timeFormat.format(it) }
+    // KA-3 (#8): the arrival time as the clock beside it shows times (12/24 h, no AM/PM).
+    val plain = HomeSlots.from(state) { CarWords.clock(context, it) }
     // N5: the trip's progress, from the longest distance left seen on this route. N5-4: a new
     // destination is a new route even when navigation never ended (compared only, never logged).
     val destination = state.trip?.destinations?.firstOrNull()?.let { it.name?.toString() to it.address?.toString() }
@@ -497,13 +498,13 @@ private fun EngineShellThemed(
     val inSettings = model.place == Place.InWorld(World.SETTINGS)
     // S-3: also read again when the car starts or stops (passenger mode's note follows at once).
     // CR-1 (the dispatcher): a skin whose dial leaves Car out (ORBIT) offers it as Settings' first row.
-    val carRowTitle = stringResource(R.string.myplay_world_car)
+    // KA-3 (#6): named for what it opens, so it doesn't read as the Car page itself.
+    val carRowTitle = stringResource(R.string.myplay_setting_car_data)
     val carRow = skin.dial?.takeIf { World.CAR !in it }?.let { SettingItem.Open(SETTING_CAR, carRowTitle) { model.enterFrom(World.CAR); carChosen = null } }
-    // BO-1: the screen dark from Settings (a push on the row; the next input wakes it).
-    val blackoutTitle = stringResource(R.string.myplay_blackout_row)
-    val blackoutRow = SettingItem.Open(SETTING_BLACKOUT, blackoutTitle) { actions.blackout() }
+    // KA-3 (#6): Blackout is an action, not a setting: it stays on the dial and the Buttons, not in this list.
+    // KA-3 (#5): the rows in their parts (Screen, Driving, Sound and messages, Dial).
     val settingItems = remember(inSettings, settingsVersion, sources.settings, state.drivingRestricted, carRow != null) {
-        if (inSettings) listOfNotNull(carRow, blackoutRow) + sources.settings.items() else emptyList()
+        if (inSettings) SettingLook.ordered(listOfNotNull(carRow) + sources.settings.items()) { it.id } else emptyList()
     }
     var settingChosen by remember { mutableStateOf<String?>(null) }
     val settingIndex = settingItems.indexOfFirst { it.id == settingChosen }.takeIf { it >= 0 } ?: 0
@@ -847,18 +848,19 @@ private fun EngineShellThemed(
             val n = labels.size
             val i = labels.indexOf(carChosen).takeIf { it >= 0 } ?: 0
             if (n > 0) when (key) {
-                Key.Tab -> carChosen = labels[(i + if (shift) -1 else 1).coerceIn(0, n - 1)]
-                Key.DirectionUp -> carChosen = labels[(i - 1).coerceAtLeast(0)]
-                Key.DirectionDown -> carChosen = labels[(i + 1).coerceAtMost(n - 1)]
+                // KA-3 (#5): every list wraps round, as home, Apps and Music do.
+                Key.Tab -> carChosen = labels[KnobList.step(i, if (shift) -1 else 1, n)]
+                Key.DirectionUp -> carChosen = labels[KnobList.step(i, -1, n)]
+                Key.DirectionDown -> carChosen = labels[KnobList.step(i, 1, n)]
                 else -> Unit
             }
             key in WORLD_KEYS
         } else if (p.world == World.SETTINGS) {
             val n = settingItems.size
             if (n > 0) when (key) {
-                Key.Tab -> settingChosen = settingItems[(settingIndex + if (shift) -1 else 1).coerceIn(0, n - 1)].id
-                Key.DirectionUp -> settingChosen = settingItems[(settingIndex - 1).coerceAtLeast(0)].id
-                Key.DirectionDown -> settingChosen = settingItems[(settingIndex + 1).coerceAtMost(n - 1)].id
+                Key.Tab -> settingChosen = settingItems[KnobList.step(settingIndex, if (shift) -1 else 1, n)].id
+                Key.DirectionUp -> settingChosen = settingItems[KnobList.step(settingIndex, -1, n)].id
+                Key.DirectionDown -> settingChosen = settingItems[KnobList.step(settingIndex, 1, n)].id
                 Key.Enter, Key.DirectionCenter, Key.NumPadEnter -> changeSetting(settingItems[settingIndex].id)
                 else -> Unit
             }
@@ -866,9 +868,9 @@ private fun EngineShellThemed(
         } else if (p.world == World.NAVIGATE) {
             val n = placeCount
             when (key) {
-                Key.Tab -> placeRing = (placeRing + if (shift) -1 else 1).coerceIn(0, n - 1)
-                Key.DirectionUp -> placeRing = (placeRing - 1).coerceAtLeast(0)
-                Key.DirectionDown -> placeRing = (placeRing + 1).coerceAtMost(n - 1)
+                Key.Tab -> placeRing = KnobList.step(placeRing, if (shift) -1 else 1, n)
+                Key.DirectionUp -> placeRing = KnobList.step(placeRing, -1, n)
+                Key.DirectionDown -> placeRing = KnobList.step(placeRing, 1, n)
                 Key.Enter, Key.DirectionCenter, Key.NumPadEnter -> goToPlace(placeRing.coerceIn(0, n - 1))
                 else -> Unit
             }
@@ -876,9 +878,9 @@ private fun EngineShellThemed(
         } else if (p.world == World.CALLS) {
             val n = phoneRows.size
             when (key) {
-                Key.Tab -> movePhone(phoneIndex + if (shift) -1 else 1)
-                Key.DirectionUp -> movePhone(phoneIndex - 1)
-                Key.DirectionDown -> movePhone(phoneIndex + 1)
+                Key.Tab -> movePhone(KnobList.step(phoneIndex, if (shift) -1 else 1, n))
+                Key.DirectionUp -> movePhone(KnobList.step(phoneIndex, -1, n))
+                Key.DirectionDown -> movePhone(KnobList.step(phoneIndex, 1, n))
                 Key.Enter, Key.DirectionCenter, Key.NumPadEnter -> openPhone(phoneKeys[phoneIndex.coerceAtMost(n - 1)])
                 else -> Unit
             }
@@ -996,7 +998,8 @@ private fun EngineShellThemed(
                     LyricsSlot(Modifier.align(Alignment.TopEnd).padding(tokens.edge)
                         .padding(end = with(LocalDensity.current) { (b.right - b.left).toDp() } + 16.dp))
                 }
-                Column(edge.align(Alignment.TopEnd).onGloballyPositioned { c -> if (!statusInSong) c.boundsInRoot().let { statusBox = FocusGraph.Box(it.left, it.top, it.right, it.bottom) } },
+                // KA-3 (#7): above the world pages, whose wash otherwise dims the clock on every page but Apps.
+                Column(edge.align(Alignment.TopEnd).zIndex(1f).onGloballyPositioned { c -> if (!statusInSong) c.boundsInRoot().let { statusBox = FocusGraph.Box(it.left, it.top, it.right, it.bottom) } },
                     horizontalAlignment = Alignment.End) {
                     if (!statusInSong) CompositionLocalProvider(LocalRoadIce provides roadIce, LocalOutsideTemp provides outside) {
                         skin.Status(Modifier.slot(Slot.STATUS).testTag(SLOT_STATUS))
@@ -1145,11 +1148,14 @@ private fun EngineShellThemed(
                     } else if (p.world == World.SETTINGS) {
                         val on = stringResource(R.string.myplay_on)
                         val off = stringResource(R.string.myplay_off)
+                        val sectionNames = SettingSection.entries.associateWith { stringResource(it.label) }
                         val rows = settingItems.map {
+                            val section = sectionNames[SettingLook.section(it.id)]
+                            val icon = SettingLook.icon(it.id)
                             when (it) {
-                                is SettingItem.Toggle -> SettingRow(it.title, if (it.on) on else off, switch = true, on = it.on, note = it.note)
-                                is SettingItem.Choice -> SettingRow(it.title, it.label, switch = false, on = false)
-                                is SettingItem.Open -> SettingRow(it.title, it.value.orEmpty(), switch = false, on = false)
+                                is SettingItem.Toggle -> SettingRow(it.title, if (it.on) on else off, switch = true, on = it.on, note = it.note, section = section, icon = icon)
+                                is SettingItem.Choice -> SettingRow(it.title, it.label, switch = false, on = false, section = section, icon = icon)
+                                is SettingItem.Open -> SettingRow(it.title, it.value.orEmpty(), switch = false, on = false, section = section, icon = icon)
                             }
                         }
                         skin.SettingsWorld(SettingsPage(rows), settingIndex, { i ->
@@ -1225,7 +1231,7 @@ private fun EngineShellThemed(
             // N8: the notifications list, over the home.
             if (listOpen && !ringing) {
                 val currentKeys by rememberUpdatedState(listKeys)
-                val time = { t: Long -> android.text.format.DateUtils.getRelativeTimeSpanString(t, System.currentTimeMillis(), android.text.format.DateUtils.MINUTE_IN_MILLIS, android.text.format.DateUtils.FORMAT_ABBREV_RELATIVE).toString() }
+                val time = { t: Long -> CarWords.ago(context, t) } // KA-3 (#8): as the calls say it
                 val hidden = stringResource(R.string.notif_new_message_placeholder)
                 val rows = notes.history.map { NoticeRow(it, if (driving) hidden else it.text, time(it.timeMs), it.actions.firstOrNull()?.first) } +
                     NoticeRow(null, "", "", null)

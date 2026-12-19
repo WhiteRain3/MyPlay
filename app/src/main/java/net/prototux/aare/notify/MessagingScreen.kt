@@ -151,7 +151,7 @@ private fun ConversationList(list: List<Conversation>, app: CarAppEntry, driving
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 Spacer(Modifier.width(12.dp))
-                Text(ago(c.timeMs), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(net.prototux.aare.ui.car.myplay.CarWords.ago(androidx.compose.ui.platform.LocalContext.current, c.timeMs), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
@@ -216,5 +216,3 @@ private fun Avatar(c: Conversation, app: CarAppEntry) {
 @Composable
 private fun messageCount(n: Int) = if (n == 1) stringResource(R.string.msg_message_count_one) else stringResource(R.string.msg_message_count_many, n)
 
-private fun ago(timeMs: Long): String =
-    DateUtils.getRelativeTimeSpanString(timeMs, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS, DateUtils.FORMAT_ABBREV_RELATIVE).toString()

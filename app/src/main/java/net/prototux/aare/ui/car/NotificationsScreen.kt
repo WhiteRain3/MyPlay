@@ -72,8 +72,7 @@ internal fun NotificationsScreen(ui: CarUiState, modifier: Modifier) {
                         Text(if (driving) stringResource(R.string.notif_new_message_placeholder) else n.text, style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
-                    Text(DateUtils.getRelativeTimeSpanString(n.timeMs, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS,
-                        DateUtils.FORMAT_ABBREV_RELATIVE).toString(), style = MaterialTheme.typography.bodySmall,
+                    Text(net.prototux.aare.ui.car.myplay.CarWords.ago(androidx.compose.ui.platform.LocalContext.current, n.timeMs), style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 if (n.actions.isNotEmpty()) {

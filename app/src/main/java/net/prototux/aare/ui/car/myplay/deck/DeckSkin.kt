@@ -244,7 +244,7 @@ object DeckSkin : MyPlaySkin by OrbitSkin {
                     now = System.currentTimeMillis()
                 }
             }
-            val time = DateFormat.format(if (DateFormat.is24HourFormat(context)) "H:mm" else "h:mm", now).toString()
+            val time = net.prototux.aare.ui.car.myplay.CarWords.clock(context, now)
             Column(horizontalAlignment = Alignment.End) {
                 Text(time, style = Deck.Type.clock.floating(p.text), maxLines = 1)
                 // As ORBIT (N5-3): no level when the phone does not tell it, never "0%".

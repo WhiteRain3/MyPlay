@@ -217,8 +217,9 @@ object LyricsFit {
     const val MIN_SP = 18
     const val STEP_SP = 2
     const val LINES = 2
-    const val NEXT_MAX_SP = 17
-    const val NEXT_MIN_SP = 14
+    // KA-3 (#9): the next line readable at a glance (it was 14-17).
+    const val NEXT_MAX_SP = 20
+    const val NEXT_MIN_SP = 16
 
     /** The largest size from [maxSp] down to [minSp] at which [text] fits [maxLines] lines of [widthPx]; [minSp] when none does. */
     fun size(measurer: TextMeasurer, text: String, style: TextStyle, widthPx: Int, maxLines: Int, maxSp: Int, minSp: Int): Int {

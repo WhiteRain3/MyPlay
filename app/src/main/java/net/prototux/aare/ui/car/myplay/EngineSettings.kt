@@ -1,6 +1,26 @@
 package net.prototux.aare.ui.car.myplay
 
 import android.content.Context
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.material.icons.rounded.AcUnit
+import androidx.compose.material.icons.rounded.Animation
+import androidx.compose.material.icons.rounded.DirectionsCar
+import androidx.compose.material.icons.rounded.Explore
+import androidx.compose.material.icons.rounded.Gesture
+import androidx.compose.material.icons.rounded.Gradient
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Map
+import androidx.compose.material.icons.rounded.Navigation
+import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.People
+import androidx.compose.material.icons.rounded.RecordVoiceOver
+import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Straighten
+import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material.icons.rounded.Tune
 import net.prototux.aare.R
 import net.prototux.aare.Settings
 import net.prototux.aare.car.SpeedRules
@@ -153,4 +173,55 @@ internal class CarSettingsSource(private val context: Context, private val state
             note = if (moving) s(R.string.myplay_setting_passenger_stopped) else null,
         ) { v -> if (!v || !(state.drivingRestricted && !settings.ignoreDriving)) settings.ignoreDriving = v }
     }
+}
+
+/** KA-3 (#5): one rule for every list the knob walks (Settings, Car, Navigate, Calls): it wraps round, as home, Apps and Music do. */
+internal object KnobList {
+    /** The index [by] steps from [i] in a list of [n], round past either end; [i] for an empty list. */
+    fun step(i: Int, by: Int, n: Int): Int = if (n <= 0) i else (i + by).mod(n)
+}
+
+/**
+ * KA-3 (#5, #6): the Settings world in a few parts, in this order, so a driver knows where they are
+ * and the dial's rows (last) are a few turns back from the top (the list wraps round). Each setting
+ * has an icon of its own. Ids not named here go with the screen.
+ */
+enum class SettingSection(val label: Int) {
+    // Driving first: its first row is Car data, the page a driver opens most from here (CR-1).
+    DRIVING(R.string.myplay_section_driving),
+    SCREEN(R.string.myplay_section_screen),
+    SOUND(R.string.myplay_section_sound),
+    DIAL(R.string.myplay_section_dial),
+}
+
+internal object SettingLook {
+    fun section(id: String): SettingSection = when {
+        id.startsWith("dial_") -> SettingSection.DIAL
+        id in setOf(SETTING_CAR, "speed_source", "speed_limit_margin", "limit_pulse", "drive_warnings", "maps_idle_home", "home_maps", "passenger") -> SettingSection.DRIVING
+        id in setOf("car_audio", "banners", "read_aloud") -> SettingSection.SOUND
+        else -> SettingSection.SCREEN
+    }
+
+    fun icon(id: String): ImageVector = when (id) {
+        SETTING_CAR -> Icons.Rounded.DirectionsCar
+        "colors" -> Icons.Rounded.Palette
+        "orbit_shade" -> Icons.Rounded.Gradient
+        "info_home" -> Icons.Rounded.Home
+        "gesture_line" -> Icons.Rounded.Gesture
+        "panel_timeout" -> Icons.Rounded.Timer
+        "home_maps" -> Icons.Rounded.Navigation
+        "maps_idle_home" -> Icons.Rounded.Map
+        "speed_source" -> Icons.Rounded.Speed
+        "speed_limit_margin" -> Icons.Rounded.Straighten
+        "limit_pulse" -> Icons.Rounded.Animation
+        "drive_warnings" -> Icons.Rounded.AcUnit
+        "passenger" -> Icons.Rounded.People
+        "car_audio" -> Icons.AutoMirrored.Rounded.VolumeUp
+        "banners" -> Icons.Rounded.Notifications
+        "read_aloud" -> Icons.Rounded.RecordVoiceOver
+        else -> if (id.startsWith("dial_")) Icons.Rounded.Explore else Icons.Rounded.Tune
+    }
+
+    /** [items] in their parts' order, each part keeping its own order. */
+    fun <T> ordered(items: List<T>, id: (T) -> String): List<T> = items.sortedBy { section(id(it)).ordinal }
 }
