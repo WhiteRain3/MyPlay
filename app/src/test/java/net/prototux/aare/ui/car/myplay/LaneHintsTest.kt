@@ -94,12 +94,14 @@ class LaneHintsTest {
         assertEquals(null, LaneHints.describe(androidx.car.app.navigation.model.Step.Builder("Go").build()))
     }
 
-    @Test fun theArrowsFitTheDiscsWidth() {
+    /** LN-1 (the dispatcher): full-size arrows up to six lanes, smaller only beyond; always inside the strip. */
+    @Test fun theArrowsAreFullSizeUpToSixLanesAndAlwaysFit() {
         for (n in 1..LaneHints.MAX) {
-            val total = OrbitSkin.laneArrowSize(n).value * n + 3f * (n - 1) + 16f
+            val total = OrbitSkin.laneArrowSize(n).value * n + OrbitSkin.LANE_GAP.value * (n - 1) + OrbitSkin.LANES_PAD.value * 2
             assertTrue("$n lanes: $total", total <= OrbitSkin.LANES_WIDTH.value + 0.5f)
+            if (n <= OrbitSkin.LANES_FULL) assertEquals(OrbitSkin.LANE_ARROW.value, OrbitSkin.laneArrowSize(n).value)
+            else assertTrue(OrbitSkin.laneArrowSize(n) < OrbitSkin.LANE_ARROW)
         }
-        assertEquals(26f, OrbitSkin.laneArrowSize(2).value)
     }
 
     @Test fun theLogSaysCountsOnly() {

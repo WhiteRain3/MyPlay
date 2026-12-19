@@ -129,6 +129,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -384,16 +385,25 @@ object OrbitSkin : MyPlaySkin {
      */
     @Composable
     private fun Lanes(lanes: List<net.prototux.aare.ui.car.myplay.LaneHint>, image: androidx.compose.ui.graphics.ImageBitmap?, accent: Color, g: Orbit.Glass, modifier: Modifier) {
-        val gap = 3.dp
         val size = laneArrowSize(lanes.size)
+        // LN-1 (the dispatcher: readable at a glance): the strip may be wider than the disc it sits
+        // under. It starts at the disc's left edge and reaches to the right, under the road's text,
+        // and tells the layout it is no wider than the disc, so the disc never moves for it.
+        val besideDisc = Modifier.layout { m, c ->
+            val p = m.measure(c.copy(minWidth = 0, maxWidth = LANES_WIDTH.roundToPx()))
+            layout(minOf(p.width, TURN_DISC.roundToPx()), p.height) { p.place(0, 0) }
+        }
+        // The app's own picture goes on a dark plate by day and night: maps apps draw it light, for
+        // Android Auto's own dark card (the Reviewer: white on ORBIT's day glass would be lost).
+        val plate = if (image != null) Color(0xF00B1318) else g.glass
         Row(
-            modifier.widthIn(max = LANES_WIDTH).clip(CircleShape).background(g.glass).border(1.5.dp, g.edge, CircleShape)
-                .padding(horizontal = 8.dp, vertical = 4.dp).testTag(LANES_TAG),
-            horizontalArrangement = Arrangement.spacedBy(gap), verticalAlignment = Alignment.CenterVertically,
+            modifier.then(besideDisc).clip(CircleShape).background(plate).border(1.5.dp, g.edge, CircleShape)
+                .padding(horizontal = LANES_PAD, vertical = 4.dp).testTag(LANES_TAG),
+            horizontalArrangement = Arrangement.spacedBy(LANE_GAP), verticalAlignment = Alignment.CenterVertically,
         ) {
             if (image != null) {
                 // LN-1: the maps app's own picture of the lanes, as it drew it (no arrows of ours).
-                Image(image, null, Modifier.size(width = LANES_WIDTH - 16.dp, height = LANES_IMAGE_H).testTag(LANES_IMAGE_TAG),
+                Image(image, null, Modifier.size(width = LANES_WIDTH - LANES_PAD * 2, height = LANES_IMAGE_H).testTag(LANES_IMAGE_TAG),
                     contentScale = ContentScale.Fit)
                 return@Row
             }
@@ -407,19 +417,27 @@ object OrbitSkin : MyPlaySkin {
         }
     }
 
-    /** The widest the lanes get: the turn disc's width. */
-    val LANES_WIDTH = 132.dp
+    /** The turn's disc (132 dp): the lanes strip says it is no wider than this. */
+    private val TURN_DISC = 132.dp
+    /** LN-1: each lane's arrow at full size (its glyph about 30 px), the room between two, and the strip's inner edge. */
+    val LANE_ARROW = 40.dp
+    val LANE_GAP = 6.dp
+    val LANES_PAD = 10.dp
+    /** How many lanes fit at full size; more shrink to fit [LANES_WIDTH]. */
+    const val LANES_FULL = 6
+    /** The widest the lanes get: [LANES_FULL] full-size arrows (wider than the disc; see Lanes). */
+    val LANES_WIDTH = LANE_ARROW * LANES_FULL + LANE_GAP * (LANES_FULL - 1) + LANES_PAD * 2
     const val LANES_TAG = "orbit_lanes"
     const val LANES_IMAGE_TAG = "orbit_lanes_image"
-    /** LN-1: the height the maps app's lanes picture is drawn at (its width fits the pill). */
-    val LANES_IMAGE_H = 30.dp
+    /** LN-1: the height the maps app's lanes picture is drawn at (its width fits the strip). */
+    val LANES_IMAGE_H = 44.dp
     fun laneTag(i: Int, recommended: Boolean) = "orbit_lane_${i}_" + if (recommended) "take" else "other"
 
-    /** Each arrow's size for [n] lanes: 26 dp, smaller when many lanes must fit inside [LANES_WIDTH]. */
+    /** Each arrow's size for [n] lanes: [LANE_ARROW] up to [LANES_FULL] lanes, smaller beyond, to fit [LANES_WIDTH]. */
     fun laneArrowSize(n: Int): androidx.compose.ui.unit.Dp {
-        if (n <= 0) return 26.dp
-        val room = LANES_WIDTH.value - 16f - 3f * (n - 1)
-        return (room / n).coerceIn(11f, 26f).dp
+        if (n <= 0) return LANE_ARROW
+        val room = LANES_WIDTH.value - LANES_PAD.value * 2 - LANE_GAP.value * (n - 1)
+        return (room / n).coerceIn(14f, LANE_ARROW.value).dp
     }
 
     /** The arrow for a turn MyPlay can draw; otherwise only the plain navigation arrow, never a guessed direction. */

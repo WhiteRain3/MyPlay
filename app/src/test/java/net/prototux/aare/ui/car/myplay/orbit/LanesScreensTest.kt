@@ -138,30 +138,40 @@ class LanesScreensTest {
         shot("lanes-unknown-neutral")
     }
 
+    /** Six lanes: all at full size, in order. */
+    @Test @Config(qualifiers = "w1280dp-h720dp-land-mdpi")
+    fun sixLanesAtFullSize() {
+        show(Maneuver.TYPE_KEEP_RIGHT, listOf(
+            lane(LaneDirection.SHAPE_NORMAL_LEFT to false), lane(LaneDirection.SHAPE_STRAIGHT to false),
+            lane(LaneDirection.SHAPE_STRAIGHT to false), lane(LaneDirection.SHAPE_STRAIGHT to false, LaneDirection.SHAPE_SLIGHT_RIGHT to true),
+            lane(LaneDirection.SHAPE_SLIGHT_RIGHT to true), lane(LaneDirection.SHAPE_NORMAL_RIGHT to false),
+        ))
+        assertEquals(listOf(false, false, false, true, true, false), drawn(6))
+        val arrow = rule.onNodeWithTag(OrbitSkin.laneTag(0, false), useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        assertEquals("full-size arrows", OrbitSkin.LANE_ARROW.value, arrow.width, 1f)
+        shot("lanes-six-full-size")
+    }
+
     /**
      * The app's own lanes picture (the turn card loads it where the app's template host is, and
-     * hands it over ready): drawn as it is, in place of our arrows.
+     * hands it over ready): drawn as it is, in place of our arrows, on a dark plate by day and night.
      */
-    @Test @Config(qualifiers = "w1280dp-h720dp-land-mdpi")
-    fun theAppsOwnLanesPictureIsDrawnAsItIs() {
-        // A picture as a maps app sends one: four lanes, the right two (to take) brighter.
+    private fun picture(night: Boolean, name: String) {
+        // As maps apps draw it for Android Auto's dark card: white lanes on nothing, the ones to take bolder.
         val bmp = Bitmap.createBitmap(256, 64, Bitmap.Config.ARGB_8888).apply {
             for (x in 0 until 256) for (y in 0 until 64) {
-                val bar = x % 64 in 28..36 && y in 10..54
-                setPixel(x, y, when {
-                    bar && x >= 128 -> 0xFF6EE7A8.toInt()
-                    bar -> 0xFF6B7280.toInt()
-                    else -> 0x00000000
-                })
+                val take = x >= 128
+                val bar = x % 64 in (if (take) 26..38 else 29..35) && y in 8..56
+                setPixel(x, y, if (bar) (if (take) 0xFFFFFFFF.toInt() else 0x99FFFFFF.toInt()) else 0x00000000)
             }
         }
         val turn = net.prototux.aare.ui.car.myplay.TurnSlot("350 m", "Hauptstraße", direction = net.prototux.aare.ui.car.myplay.TurnDirection.RIGHT,
             lanes = listOf(net.prototux.aare.ui.car.myplay.LaneHint(LaneDirection.SHAPE_NORMAL_RIGHT, true)),
             lanesImage = bmp.asImageBitmap())
         rule.setContent {
-            CarTheme(night = true) {
-                CompositionLocalProvider(net.prototux.aare.ui.car.myplay.LocalSkinTokens provides OrbitSkin.tokens(true)) {
-                    Box(androidx.compose.ui.Modifier.background(Color(0xFF0B1318)).testTag(ENGINE_TAG)) {
+            CarTheme(night = night) {
+                CompositionLocalProvider(net.prototux.aare.ui.car.myplay.LocalSkinTokens provides OrbitSkin.tokens(night)) {
+                    Box(androidx.compose.ui.Modifier.background(if (night) Color(0xFF0B1318) else Color(0xFFDCE3E8)).testTag(ENGINE_TAG)) {
                         OrbitSkin.Turn(turn, androidx.compose.ui.Modifier.padding(40.dp))
                     }
                 }
@@ -171,8 +181,20 @@ class LanesScreensTest {
         rule.onNodeWithTag(OrbitSkin.LANES_IMAGE_TAG, useUnmergedTree = true).assertExists()
         // Its picture, not our arrows.
         assertTrue(rule.onAllNodes(hasTestTag(OrbitSkin.laneTag(0, true)), useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
-        val bmpShot = rule.onNodeWithTag(ENGINE_TAG).captureToImage().asAndroidBitmap()
+        val shot = rule.onNodeWithTag(ENGINE_TAG).captureToImage().asAndroidBitmap()
+        // By day too, the white lanes stand out from what is round them (the dark plate).
+        val img = rule.onNodeWithTag(OrbitSkin.LANES_IMAGE_TAG, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val y = (img.top + img.height / 2).toInt()
+        val lit = (img.left.toInt() until img.right.toInt()).maxOf { x -> androidx.core.graphics.ColorUtils.calculateLuminance(shot.getPixel(x, y)) }
+        val plate = androidx.core.graphics.ColorUtils.calculateLuminance(shot.getPixel(img.left.toInt() + 2, img.top.toInt() + 2))
+        assertTrue("lanes $lit on plate $plate", (lit + 0.05) / (plate + 0.05) >= 4.5)
         val dir = File("build/reports/myplay-screens").apply { mkdirs() }
-        File(dir, "lanes-app-picture.png").outputStream().use { bmpShot.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        File(dir, "$name.png").outputStream().use { shot.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
+
+    @Test @Config(qualifiers = "w1280dp-h720dp-land-mdpi")
+    fun theAppsOwnLanesPictureReadsByNight() = picture(night = true, name = "lanes-app-picture-night")
+
+    @Test @Config(qualifiers = "w1280dp-h720dp-land-mdpi")
+    fun theAppsOwnLanesPictureReadsByDay() = picture(night = false, name = "lanes-app-picture-day")
 }
