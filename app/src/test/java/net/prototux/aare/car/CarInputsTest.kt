@@ -128,6 +128,40 @@ class CarInputsTest {
         assertEquals(2, host.events.size)
     }
 
+    /**
+     * KA-2: on the letter ring the push types the letter that is ringed when the knob goes down,
+     * before its up, and turns that follow 0 to 300 ms later move the ring; they never skip a song.
+     */
+    @Test fun onTheLetterRingAPushTypesOnItsDownAndTurnsAfterMoveTheRing() {
+        runtime.ui.letterRingOpen = true
+        for (gap in listOf(0L, 50L, 120L, 200L, 300L)) {
+            host.events.clear()
+            inputs.key(KeyEvent.KEYCODE_DPAD_CENTER, true)
+            assertEquals("at $gap ms: typed on the down", listOf(KeyEvent.KEYCODE_DPAD_CENTER to KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER to KeyEvent.ACTION_UP), codes())
+            if (gap > 0) idle(gap)
+            inputs.rotary(1)
+            inputs.key(KeyEvent.KEYCODE_DPAD_CENTER, false)
+            settle()
+            assertEquals("at $gap ms", listOf(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_TAB, KeyEvent.KEYCODE_TAB), host.events.map { it.keyCode })
+            assertEquals(0, media.nexts); assertEquals(0, media.previouses)
+        }
+    }
+
+    /** KA-2: on the letter ring Back held clears the text, and is not Home; held by a notice, it is Home again. */
+    @Test fun onTheLetterRingBackHeldClearsTheText() {
+        var clears = 0
+        var held = false
+        runtime.ui.letterRingOpen = true
+        runtime.ui.letterRingClear = { if (held) false else { clears++; true } }
+        val back = KeyEvent.KEYCODE_BACK
+        inputs.key(back, true); idle(settings.gestureTimings.holdMs + 50); inputs.key(back, false); settle()
+        assertEquals(1, clears)
+        assertTrue("nothing went to the screen", host.events.isEmpty())
+        held = true
+        inputs.key(back, true); idle(settings.gestureTimings.holdMs + 50); inputs.key(back, false); settle()
+        assertEquals(1, clears)
+    }
+
     /** FP-2: in a MyPlay list a push selects at once; two quick pushes are two selects, not the next song. */
     @Test fun inAListAPushSelectsAtOnce() {
         runtime.ui.pushSelects = true

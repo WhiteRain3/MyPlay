@@ -41,6 +41,7 @@ import net.prototux.aare.ui.theme.CarTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
+import androidx.compose.ui.test.assertCountEquals
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -92,17 +93,15 @@ class BlackoutScreensTest {
         return bmp
     }
 
+    /** KA-3 (#6): Blackout is an action, not a setting: not a Settings row (it stays on the dial and the Buttons). */
     @Test @Config(qualifiers = "w1280dp-h720dp-land-mdpi")
-    fun settingsHasABlackoutRowAndItsPushTurnsTheScreenDark() {
+    fun settingsHasNoBlackoutRow() {
         val state = show()
         rule.runOnIdle { state.engineOpenWorld = World.SETTINGS.id }
         rule.waitForIdle()
-        rule.onNodeWithText("Blackout: screen dark").assertExists()
-        shot(ENGINE_TAG, "blackout-settings-row-1280x720")
-        // A tap rings a row first (as every row), the next runs it.
-        rule.onNodeWithTag(settingRowTag(SETTING_BLACKOUT)).performClick()
-        rule.onNodeWithTag(settingRowTag(SETTING_BLACKOUT)).performClick()
-        rule.runOnIdle { assertEquals(1, blackouts) }
+        rule.onNodeWithTag(SLOT_SETTINGS).assertExists()
+        rule.onNodeWithText("Blackout: screen dark").assertDoesNotExist()
+        rule.onAllNodes(androidx.compose.ui.test.hasTestTag(settingRowTag(SETTING_BLACKOUT))).assertCountEquals(0)
     }
 
     @Test @Config(qualifiers = "w1280dp-h720dp-land-mdpi")

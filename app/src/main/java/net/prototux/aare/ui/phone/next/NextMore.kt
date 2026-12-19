@@ -410,6 +410,8 @@ fun NextBackupPage() {
                 },
             ))
             NextNote(stringResource(R.string.next_more_not_in_file_help), Icons.Outlined.Info)
+            // SV-1 review: the file carries text the owner wrote, so they know before sharing it.
+            NextNote(stringResource(R.string.next_more_in_file_help), Icons.Outlined.Info)
         }
     }
     // SV-1: the chosen file is read first; what it would change is shown before anything is written.

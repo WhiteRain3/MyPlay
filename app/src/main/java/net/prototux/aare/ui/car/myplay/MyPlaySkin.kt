@@ -85,6 +85,8 @@ data class PadHints(
 data class TurnSlot(val distance: String?, val road: String?, val arrow: Bitmap? = null, val direction: TurnDirection? = null,
     /** The lanes for this turn, when the maps app sends them (MyPlayLanes.kt); empty: none shown. */
     val lanes: List<LaneHint> = emptyList(),
+    /** LN-1: the maps app's own picture of the lanes; when set it is drawn as it is, in place of [lanes]. */
+    val lanesImage: androidx.compose.ui.graphics.ImageBitmap? = null,
     /**
      * Look C (18, 19): set when the maps app shows a message in the turn's place (arrived,
      * recalculating); [distance] is then its title and [road] its text.
@@ -207,9 +209,16 @@ data class NoticeRow(val notice: CarNotice?, val text: String, val time: String,
 data class NoticeListPage(val rows: List<NoticeRow>)
 
 /** N9: one row of the Settings world: its title, the value shown ("On", "Dark"), and whether it is a switch that is on. */
-data class SettingRow(val title: String, val value: String, val switch: Boolean, val on: Boolean, val note: String? = null)
+/** KA-3 (#5, #6): [section] the part of Settings the row is in (shown for the ringed row); [icon] its own icon. */
+data class SettingRow(
+    val title: String, val value: String, val switch: Boolean, val on: Boolean, val note: String? = null,
+    val section: String? = null, val icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
+)
 
 data class SettingsPage(val rows: List<SettingRow>)
+
+/** KA-3 (#5): the line under a list's title naming the part the ring is in (its test tag). */
+const val SETTING_SECTION_TAG = "setting_section"
 
 /** N8: a notice's stops (also their test tags). */
 const val NOTICE_DISMISS = "notice_dismiss"
@@ -239,23 +248,31 @@ const val PANEL_APP = "panel_app"
 /** What the home screen's slots show; null where there is nothing (no route, no song). */
 data class HomeSlots(val turn: TurnSlot?, val trip: TripSlot?, val song: SongSlot?) {
     companion object {
-        /** [time] formats an epoch time as the phone shows times (12 or 24 hours). */
-        fun from(state: CarUiState, time: (Long) -> String): HomeSlots {
+        /**
+         * [time] formats an epoch time as the phone shows times (12 or 24 hours); [nowMs] is now, for
+         * an arrival the maps app doesn't give (ET-1: now plus the time left).
+         */
+        fun from(state: CarUiState, time: (Long) -> String, nowMs: Long = System.currentTimeMillis()): HomeSlots {
             val trip = state.trip
             val turn = if (trip != null) {
                 val step = trip.steps.firstOrNull()
                 val distance = trip.stepTravelEstimates.firstOrNull()?.remainingDistance?.let { CarFormat.distance(it.displayDistance, it.displayUnit) }
                 val road = (step?.road ?: step?.cue ?: trip.currentRoad)?.toString()?.takeIf { it.isNotBlank() }
-                if (distance == null && road == null) null else TurnSlot(distance, road, direction = TurnDirection.of(step?.maneuver?.type),
-                    lanes = LaneHints.from(step?.lanes))
+                if (distance == null && road == null) null else LaneHints.of(step).let { l ->
+                    TurnSlot(distance, road, direction = TurnDirection.of(step?.maneuver?.type), lanes = l.hints, lanesImage = l.image)
+                }
             } else state.phoneGuidance?.let { g ->
                 TurnSlot(g.primary.takeIf { it.isNotBlank() }, g.secondary.takeIf { it.isNotBlank() }, arrow = g.arrow)
             }
             val est = trip?.destinationTravelEstimates?.firstOrNull()
+            val show = state.tripTime
             val tripSlot = est?.let { e ->
-                TripSlot(e.arrivalTimeAtDestination?.timeSinceEpochMillis?.let(time),
+                // ET-1: the arrival is the app's own, else now plus the time left; none when the time left is unknown.
+                val left = e.remainingTimeSeconds.takeIf { it >= 0 }
+                val arrivalMs = TripTime.arrivalMs(e.arrivalTimeAtDestination?.timeSinceEpochMillis, left, nowMs)
+                TripSlot(arrivalMs?.takeIf { show.showsArrival }?.let(time),
                     e.remainingDistance?.let { CarFormat.distance(it.displayDistance, it.displayUnit) },
-                    e.remainingTimeSeconds.takeIf { it >= 0 }?.let { CarFormat.duration(it) })
+                    left?.takeIf { show.showsLeft }?.let { CarFormat.duration(it) })
             }
             val song = state.nowPlaying?.let { SongSlot(it.title, it.subtitle, it.playing, it.art, it.positionMs, it.durationMs, it.updatedAtMs) }
             return HomeSlots(turn, tripSlot, song)

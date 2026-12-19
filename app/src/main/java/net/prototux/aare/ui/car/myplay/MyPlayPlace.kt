@@ -42,7 +42,12 @@ object Moves {
         else -> p
     }
 
-    /** Back: a world goes to the chooser on it, the chooser goes home; null at home (Back is then not ours). */
+    /**
+     * Back, for a world opened from the dial (the chooser): back to the chooser on it; the chooser
+     * goes home; null at home (Back is then not ours). KA-2 (#29, the knob audit): a world opened any
+     * other way (a home pad shortcut, DECK's hand, an Apps tile) is the engine model's [back]'s, not
+     * this: straight home (or back to Apps). So Back is "back to the dial" only when the dial was the way in.
+     */
     fun back(p: Place): Place? = when (p) {
         Place.Home -> null
         is Place.Chooser -> Place.Home
@@ -125,7 +130,11 @@ class MyPlayScreenModel(
         parent = null
     }
 
-    /** True when Back was used here. */
+    /**
+     * Back; true when it was used here. KA-2 (#29): a world opened from the dial goes back to the
+     * dial on it (Moves.back); one opened from the home pad, or with a hand (DECK), goes straight home;
+     * a page opened from a world (its parent) goes back to that world.
+     */
     fun back(): Boolean {
         val p = place
         parent?.let { if (p is Place.InWorld) { place = Place.InWorld(it); last = it; parent = null; return true } }
@@ -139,12 +148,14 @@ class MyPlayScreenModel(
 }
 
 /**
- * FP-2: where a push of the knob selects at once, with no double or triple wait: the dial and the
- * list worlds. Home, Navigate (the maps app) and Music keep the knob's double and triple pushes
- * (the next and previous song), so a single push there waits the double-press time for them.
+ * FP-2, KA-2 (#28, the knob audit): where a push of the knob selects at once, on its down, with no
+ * double or triple wait: everywhere on MyPlay's own screen but the home. The home keeps the knob's
+ * double and triple pushes (the next and previous song), so a single push there waits the
+ * double-press time for them; so do the phone apps on the car screen (the maps app full screen).
+ * Music has its own next and previous buttons, and Navigate is a list of places.
  */
 fun pushSelectsAt(p: Place): Boolean = when (p) {
     Place.Home -> false
     is Place.Chooser -> true
-    is Place.InWorld -> p.world != World.NAVIGATE && p.world != World.MUSIC
+    is Place.InWorld -> true
 }

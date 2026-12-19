@@ -125,9 +125,12 @@
         <item quantity="one">%d place so far</item>
         <item quantity="other">%d places so far</item>
     </plurals>
-    <string name="myplay_letter_ring_space" translatable="false">Space</string>
-    <string name="myplay_letter_ring_delete" translatable="false">Delete</string>
-    <string name="myplay_letter_ring_search" translatable="false">Search</string>
+    <!-- KA-2: the strip under the ring's field; each is also a tap. -->
+    <string name="myplay_letter_ring_hint_delete" translatable="false">Back delete</string>
+    <string name="myplay_letter_ring_hint_search" translatable="false">▶ search</string>
+    <string name="myplay_letter_ring_hint_space" translatable="false">▲ space</string>
+    <string name="myplay_letter_ring_hint_numbers" translatable="false">▼ 123</string>
+    <string name="myplay_letter_ring_hint_letters" translatable="false">▼ ABC</string>
     <!-- MyPlay (car screenshot) -->
     <string name="myplay_screenshot_action" translatable="false">Car screenshot</string>
     <string name="notif_action_screenshot" translatable="false">Screenshot</string>
@@ -204,6 +207,18 @@
     <string name="myplay_dial_not_installed" translatable="false">App not on the car</string>
     <!-- BO-1: Blackout -->
     <string name="myplay_blackout" translatable="false">Blackout</string>
-    <string name="myplay_blackout_row" translatable="false">Blackout: screen dark</string>
     <string name="myplay_blackout_action" translatable="false">Blackout (screen dark)</string>
+    <!-- KA-3 (#5, #6): the Settings world's parts, and its Car row named for what it opens. -->
+    <string name="myplay_setting_car_data" translatable="false">Car data</string>
+    <string name="myplay_section_screen" translatable="false">Screen</string>
+    <string name="myplay_section_driving" translatable="false">Driving</string>
+    <string name="myplay_section_sound" translatable="false">Sound and messages</string>
+    <string name="myplay_section_dial" translatable="false">Dial</string>
+    <!-- ET-1: a route's time -->
+    <string name="myplay_setting_trip_time" translatable="false">Trip time</string>
+    <string name="myplay_setting_trip_time_both" translatable="false">Time left and arrival</string>
+    <string name="myplay_setting_trip_time_left" translatable="false">Time left</string>
+    <string name="myplay_setting_trip_time_arrival" translatable="false">Arrival time</string>
+    <!-- KA-3 (minor, #27): DECK's music page hint, as its other pages have. -->
+    <string name="myplay_deck_hint_music" translatable="false">turn: choose · push: play · Back: home</string>
 </resources>

@@ -43,8 +43,9 @@ class MovesTest {
     @Test fun wherePushesSelectAtOnce() {
         assertFalse(pushSelectsAt(Place.Home))
         assertTrue(pushSelectsAt(Place.Chooser(World.MUSIC)))
-        assertFalse(pushSelectsAt(Place.InWorld(World.NAVIGATE)))
-        assertFalse(pushSelectsAt(Place.InWorld(World.MUSIC)))
+        // KA-2 (#28): Music and Navigate select at once too; only the home waits for a double push.
+        assertTrue(pushSelectsAt(Place.InWorld(World.NAVIGATE)))
+        assertTrue(pushSelectsAt(Place.InWorld(World.MUSIC)))
         for (w in listOf(World.CALLS, World.APPS, World.CAR, World.SETTINGS)) assertTrue(w.id, pushSelectsAt(Place.InWorld(w)))
     }
 }

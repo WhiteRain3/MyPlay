@@ -30,7 +30,12 @@ internal object CarFormat {
             UNIT_MILES -> "${v.roundToLong()} mi"
             UNIT_FEET -> "${v.roundToLong()} ft"
             UNIT_YARDS -> "${v.roundToLong()} yd"
-            else -> "${v.roundToLong()} m"
+            // KA-3 (#8): metres from 1 km up read as km ("9.4 km", not "9400 m"); a tenth below 10 km.
+            else -> when {
+                v >= 9_950 -> "${(v / 1000).roundToLong()} km"
+                v >= 1_000 -> String.format(locale, "%.1f km", v / 1000)
+                else -> "${v.roundToLong()} m"
+            }
         }
     }
 

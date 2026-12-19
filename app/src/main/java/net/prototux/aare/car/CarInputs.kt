@@ -213,6 +213,9 @@ class CarInputs(
         },
         emit = ::onGesture,
         tripleCapable = { !plainPushes() && buttonTable.tripleCapable(it) },
+        // KA-2: where a push answers at once, the knob's push acts on its down, on what is ringed
+        // then (a turn right after it never changes what it picked, and is never a hold and turn).
+        pressOnDown = { plainPushes() && it in buttonTable.codes(ButtonTable.Control.KNOB_PUSH) },
     )
 
     /**
@@ -222,7 +225,7 @@ class CarInputs(
      */
     private fun plainPushes(): Boolean {
         val ui = runtime.ui
-        return ui.call != null || ui.notices.any { it.actions.isNotEmpty() } || ui.knobBusy || ui.pushSelects
+        return ui.call != null || ui.notices.any { it.actions.isNotEmpty() } || ui.knobBusy || ui.pushSelects || ui.letterRingOpen
     }
 
     /** FP-2: when each button-table key was last released, to log how long its gesture took to come. */
@@ -237,6 +240,12 @@ class CarInputs(
             is GestureEngine.Gesture.Double -> ButtonTable.Gesture.DOUBLE
             is GestureEngine.Gesture.Triple -> ButtonTable.Gesture.TRIPLE
             is GestureEngine.Gesture.HoldTurn -> ButtonTable.Gesture.HOLD_TURN
+        }
+        // KA-2: on the letter ring, Back held clears the text typed (not Home).
+        if (g is GestureEngine.Gesture.Hold && buttonTable.control(g.code) == ButtonTable.Control.BACK &&
+            runtime.ui.letterRingClear?.invoke() == true) {
+            DiagLog.add("button ${KeyEvent.keyCodeToString(g.code)} hold: the letter ring's text cleared")
+            return
         }
         val action = buttonTable.resolve(g.code, gesture) ?: return
         // FP-2: how long after the key's release the gesture came (the double-press wait, measured).

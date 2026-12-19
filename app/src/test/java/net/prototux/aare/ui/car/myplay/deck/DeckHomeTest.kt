@@ -243,7 +243,7 @@ class DeckHomeTest {
         rule.onNodeWithTag(STOP_SONG).assertDoesNotExist()
         rule.onNodeWithTag(STOP_HUB).assertIsSelected()
         rule.onNodeWithTag(SLOT_TRIP).assertExists()
-        rule.onNodeWithText("18 min · 9400 m").assertExists() // the test route is in metres
+        rule.onNodeWithText("18 min · 9.4 km").assertExists() // the test route is in metres
         rule.onNodeWithTag(DECK_PROGRESS_TAG).assertExists()
     }
 

@@ -187,7 +187,17 @@ internal fun MyPlayAppFrame(
     // LR-2: held while a call rings or a notice holds the knob, so Back is theirs first.
     val ringHeld by rememberUpdatedState(modal)
     val letterRing: (@Composable (LetterRingInput, Modifier) -> Unit)? = remember(skin.letterRing) {
-        skin.letterRing?.let { draw -> { input, m -> draw(input.heldBy { ringHeld }, m) } }
+        skin.letterRing?.let { draw -> { input, m ->
+            // KA-2: while the ring is open, a knob push types at once, on its down, and Back held
+            // clears the text (CarInputs).
+            val inputNow by rememberUpdatedState(input)
+            androidx.compose.runtime.DisposableEffect(Unit) {
+                state.letterRingOpen = true
+                state.letterRingClear = { if (ringHeld) false else { LetterRing.clear(inputNow); true } }
+                onDispose { state.letterRingOpen = false; state.letterRingClear = null }
+            }
+            draw(input.heldBy { ringHeld }, m)
+        } }
     }
     CompositionLocalProvider(LocalSkinTokens provides tokens, LocalLetterRing provides letterRing) {
         BoxWithConstraints(

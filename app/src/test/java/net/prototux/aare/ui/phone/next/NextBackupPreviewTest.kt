@@ -90,6 +90,7 @@ class NextBackupPreviewTest {
         assertEquals(mapOf(BackupArea.DIAL to 1, BackupArea.LYRICS to 2), read.preview.changes)
         assertEquals(3, read.preview.total)
         assertEquals(2, read.preview.leftOut)
+        assertEquals(4, read.preview.loadable)
         assertFalse("myplay_places" in read.imported.values)
     }
 
@@ -122,6 +123,20 @@ class NextBackupPreviewTest {
         rule.setContent { NextBackupPreviewSheet(BackupPreview(emptyMap(), 0), {}, {}) }
         rule.onNodeWithText("Nothing changes: they match this phone").assertExists()
         rule.onNode(hasText("Load") and hasClickAction()).assertIsNotEnabled()
+    }
+
+    @Test fun aFileWithNothingUsableSaysSoNotThatItMatches() {
+        rule.setContent { NextBackupPreviewSheet(BackupPreview(emptyMap(), 4), {}, {}) }
+        rule.onNodeWithText("Nothing in it that this MyPlay can load").assertExists()
+        rule.onNodeWithText("Nothing changes: they match this phone").assertDoesNotExist()
+        rule.onNodeWithText("4 left out as unknown or blocked").assertExists()
+    }
+
+    @Test fun loadableButMatchingSaysItMatchesEvenWithSomeLeftOut() {
+        // SV-1 review nit: some entries loadable (all the same as now) and some left out is "they match".
+        rule.setContent { NextBackupPreviewSheet(BackupPreview(emptyMap(), 2, loadable = 5), {}, {}) }
+        rule.onNodeWithText("Nothing changes: they match this phone").assertExists()
+        rule.onNodeWithText("2 left out as unknown or blocked").assertExists()
     }
 
     @Test fun aNewerFileSaysSo() {

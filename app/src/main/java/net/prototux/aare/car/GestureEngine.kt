@@ -13,6 +13,9 @@ package net.prototux.aare.car
  * - **Double**: two presses of a [doubleCapable] key within [Timings.doubleMs].
  * - **Hold and turn**: a knob turn while a key is down. The turn is the hold's (it does not move
  *   the ring), each turn reported with its steps; the key's up then does nothing more.
+ * - KA-2: a key in [pressOnDown] (the knob's push where a push selects: a list, the letter ring)
+ *   is a **press at once, on its down**, so it acts on what was ringed when it went down; its up
+ *   does nothing more, it has no hold, and turns while it is down move the ring as usual.
  *
  * Main thread only (R3-1): keys and knob turns are both posted to it, in the order they came.
  *
@@ -26,6 +29,8 @@ internal class GestureEngine(
     private val clock: Clock,
     /** G-2: keys whose triple press does something (they then wait for a third press after a second). */
     private val tripleCapable: (code: Int) -> Boolean = { false },
+    /** KA-2: keys that press at once on their down (see the class notes). */
+    private val pressOnDown: (code: Int) -> Boolean = { false },
     private val emit: (Gesture) -> Unit,
 ) {
     data class Timings(val holdMs: Long = HOLD_MS, val doubleMs: Long = DOUBLE_MS, val staleMs: Long = STALE_MS)
@@ -50,6 +55,8 @@ internal class GestureEngine(
     private class Down(val at: Long, var lastSeen: Long, var cancelHold: () -> Unit = {}) {
         /** The hold (or a hold and turn) already fired: the up does nothing. */
         var used = false
+        /** KA-2: pressed on its down: turns while it is down are the ring's, not a hold and turn. */
+        var pressedOnDown = false
     }
 
     private val downs = HashMap<Int, Down>()
@@ -69,8 +76,17 @@ internal class GestureEngine(
             }
             if (d == null) {
                 val fresh = Down(now, now)
-                fresh.cancelHold = clock.after(timings().holdMs) { fireHold(code, fresh) }
                 downs[code] = fresh
+                if (pressOnDown(code)) {
+                    // KA-2: a press now, on what is ringed now; its up, a hold and turns while down do nothing of its.
+                    fresh.used = true
+                    fresh.pressedOnDown = true
+                    // A run of presses waiting (a double begun elsewhere) is dropped: this one is plain.
+                    waiting.remove(code)?.invoke(); presses.remove(code)
+                    emit(Gesture.Press(code))
+                    return
+                }
+                fresh.cancelHold = clock.after(timings().holdMs) { fireHold(code, fresh) }
                 d = fresh
             } else d.lastSeen = now
             if (carLongPress) fireHold(code, d)
@@ -106,7 +122,7 @@ internal class GestureEngine(
     fun onTurn(steps: Int, takesTurn: (code: Int) -> Boolean = { true }): Boolean {
         if (steps == 0) return false
         val now = clock.now()
-        val (code, d) = downs.entries.filter { now - it.value.lastSeen <= timings().staleMs && takesTurn(it.key) }
+        val (code, d) = downs.entries.filter { now - it.value.lastSeen <= timings().staleMs && !it.value.pressedOnDown && takesTurn(it.key) }
             .maxByOrNull { it.value.at }?.toPair() ?: return false
         d.cancelHold()
         d.used = true

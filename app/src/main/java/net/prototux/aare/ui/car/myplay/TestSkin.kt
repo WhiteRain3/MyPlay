@@ -154,10 +154,10 @@ object TestSkin : MyPlaySkin {
             Text(label, color = if (id == ringed) t.accent else t.onSurface, fontSize = 18.sp, modifier = stop(id).padding(12.dp))
         Column(modifier.background(t.background.copy(alpha = 0.8f)).padding(12.dp)) {
             Row {
-                item(PANEL_APP, "APP")
                 item(PANEL_PREV, "PREV")
                 item(PANEL_PLAY, if (page.song?.playing == true) "PAUSE" else "PLAY")
                 item(PANEL_NEXT, "NEXT")
+                item(PANEL_APP, "APP")
             }
             if (page.transport.canSeek) item(PANEL_SEEK, "SEEK")
         }

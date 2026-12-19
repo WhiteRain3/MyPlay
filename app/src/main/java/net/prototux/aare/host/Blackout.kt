@@ -9,7 +9,9 @@ import android.view.MotionEvent
  *
  * The gate: while dark, the first key, knob turn or touch only wakes the screen. The rest of that
  * same press (its release), of that touch (to its lift) and the knob's detents in the same flick
- * ([SETTLE_MS]) are swallowed too, so the input that woke never also acts.
+ * ([SETTLE_MS]) are swallowed too, so the input that woke never also acts. KA-2 (#4, the knob
+ * audit): the media keys ([MEDIA_KEYS]: the wheel's play/pause, next and previous) act at once and
+ * leave the screen dark: music is what Blackout is for.
  */
 class BlackoutGate(
     private val isOn: () -> Boolean,
@@ -25,6 +27,7 @@ class BlackoutGate(
 
     /** A key from the car; true when it is the gate's (wakes or finishes a waking press), not for the screen. */
     fun key(code: Int, down: Boolean): Boolean {
+        if (code in MEDIA_KEYS && code !in held) return false
         if (isOn()) {
             // A release of a key pressed before the dark is let through: whatever waits for it gets it.
             if (!down) return held.remove(code)
@@ -70,6 +73,13 @@ class BlackoutGate(
     companion object {
         /** How long after waking the knob's and the touchpad's next steps still belong to the waking one. */
         const val SETTLE_MS = 400L
+
+        /** KA-2 (#4): keys that act while dark and never wake it (the music's own keys). */
+        val MEDIA_KEYS = setOf(
+            android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, android.view.KeyEvent.KEYCODE_MEDIA_PLAY,
+            android.view.KeyEvent.KEYCODE_MEDIA_PAUSE, android.view.KeyEvent.KEYCODE_MEDIA_NEXT,
+            android.view.KeyEvent.KEYCODE_MEDIA_PREVIOUS, android.view.KeyEvent.KEYCODE_HEADSETHOOK,
+        )
     }
 }
 

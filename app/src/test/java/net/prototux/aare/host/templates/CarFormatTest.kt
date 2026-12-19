@@ -18,6 +18,12 @@ class CarFormatTest {
         assertEquals("80 yd", CarFormat.distance(80.0, CarFormat.UNIT_YARDS, l))
         assertEquals("2,5 km", CarFormat.distance(2.5, CarFormat.UNIT_KILOMETERS_P1, Locale.FRANCE))
         assertEquals("0 m", CarFormat.distance(-3.0, CarFormat.UNIT_METERS, l))
+        // KA-3: metres from 1 km up read as km.
+        assertEquals("999 m", CarFormat.distance(999.0, CarFormat.UNIT_METERS, l))
+        assertEquals("1.0 km", CarFormat.distance(1000.0, CarFormat.UNIT_METERS, l))
+        assertEquals("9.4 km", CarFormat.distance(9400.0, CarFormat.UNIT_METERS, l))
+        assertEquals("10 km", CarFormat.distance(9960.0, CarFormat.UNIT_METERS, l))
+        assertEquals("23 km", CarFormat.distance(23_400.0, CarFormat.UNIT_METERS, l))
     }
 
     @Test
