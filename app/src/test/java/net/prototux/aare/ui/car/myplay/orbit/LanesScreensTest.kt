@@ -14,6 +14,7 @@ import androidx.car.app.navigation.model.Trip
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.CompositionLocalProvider
@@ -197,4 +198,39 @@ class LanesScreensTest {
 
     @Test @Config(qualifiers = "w1280dp-h720dp-land-mdpi")
     fun theAppsOwnLanesPictureReadsByDay() = picture(night = false, name = "lanes-app-picture-day")
+
+    /**
+     * LN-1 follow-up (the Reviewer): a two-line road at the largest text size never touches the lanes,
+     * and the turn's part (what the map is told it covers) includes the lanes' full width.
+     */
+    @Test @Config(qualifiers = "w1280dp-h720dp-land-mdpi")
+    fun aLongRoadAtTheLargestTextNeverTouchesTheLanes() {
+        val turn = net.prototux.aare.ui.car.myplay.TurnSlot("350 m", "Kurfürstendamm towards Charlottenburg and the city ring road",
+            direction = net.prototux.aare.ui.car.myplay.TurnDirection.RIGHT,
+            lanes = List(6) { net.prototux.aare.ui.car.myplay.LaneHint(if (it >= 4) LaneDirection.SHAPE_NORMAL_RIGHT else LaneDirection.SHAPE_STRAIGHT, it >= 4) })
+        rule.setContent {
+            val d = androidx.compose.ui.platform.LocalDensity.current
+            CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(d.density,
+                d.fontScale * net.prototux.aare.ui.theme.CarTextSize.LARGEST.fontScale)) {
+                CarTheme(night = true) {
+                    CompositionLocalProvider(net.prototux.aare.ui.car.myplay.LocalSkinTokens provides OrbitSkin.tokens(true)) {
+                        Box(androidx.compose.ui.Modifier.background(Color(0xFF0B1318)).testTag(ENGINE_TAG)) {
+                            // As the engine places it: at most 40 % of the screen wide (so the road wraps).
+                            OrbitSkin.Turn(turn, androidx.compose.ui.Modifier.padding(40.dp).widthIn(max = 512.dp))
+                        }
+                    }
+                }
+            }
+        }
+        rule.waitForIdle()
+        val road = rule.onNodeWithTag(OrbitSkin.TURN_ROAD_TAG, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val lanes = rule.onNodeWithTag(OrbitSkin.LANES_TAG, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        assertTrue("road $road, lanes $lanes", road.bottom <= lanes.top)
+        val line = rule.onNodeWithTag(OrbitSkin.TURN_ROAD_TAG, useUnmergedTree = true).fetchSemanticsNode()
+            .let { n -> mutableListOf<androidx.compose.ui.text.TextLayoutResult>().also { n.config[androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult].action?.invoke(it) }.single() }
+        assertEquals("the road on two lines", 2, line.lineCount)
+        assertTrue("six full-size lanes reach under the text", lanes.width > 132f)
+        val bmp = rule.onNodeWithTag(ENGINE_TAG).captureToImage().asAndroidBitmap()
+        File(File("build/reports/myplay-screens").apply { mkdirs() }, "lanes-long-road-largest-text.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
 }

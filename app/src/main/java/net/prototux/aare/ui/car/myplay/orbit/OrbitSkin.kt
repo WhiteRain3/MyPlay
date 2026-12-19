@@ -129,7 +129,6 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -339,7 +338,11 @@ object OrbitSkin : MyPlaySkin {
             // accent disc, or, while the way is worked out (or it sends no image), the spinner on glass.
             val message = turn.message
             val spinning = message != null && (message.loading || message.icon == null)
-            Row(Modifier.carPart(CarPart.OrbitTurn), verticalAlignment = Alignment.Top) {
+            // LN-1 follow-up (the Reviewer): the lanes go under the whole turn, the disc and its text,
+            // below whichever is taller, so a two-line road at any text size pushes them down rather
+            // than running into them; the turn's part, and what covers the map, include them.
+            Column(Modifier.carPart(CarPart.OrbitTurn)) {
+            Row(verticalAlignment = Alignment.Top) {
               Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 OrbitDisc(132.dp, LocalSkinTokens.current.night, Modifier.coversMap().orbitFocus(LocalStopRinged.current, nav, g.halo),
                     fill = if (spinning) null else nav, edge = if (spinning) null else nav) {
@@ -356,9 +359,6 @@ object OrbitSkin : MyPlaySkin {
                         Icon(arrowIcon(turn.direction), null, Modifier.size(78.dp), tint = Orbit.onAccent(LocalSkinTokens.current.night))
                     }
                 }
-                // The lanes for this turn, when the maps app sends them: under the disc, never wider than
-                // it, so they stay left of the map's free area (MC-1) and are not a part that counts.
-                if (turn.lanes.isNotEmpty() || turn.lanesImage != null) Lanes(turn.lanes, turn.lanesImage, nav, g, Modifier.padding(top = 10.dp))
               }
                 Spacer(Modifier.width(22.dp))
                 // LN-1: the text stays centred on the disc; the lanes reach below it without moving it.
@@ -372,12 +372,18 @@ object OrbitSkin : MyPlaySkin {
                     }
                     turn.distance?.let { Text(it, style = titleStyle.floating(g.text), maxLines = if (message == null) 1 else 2, overflow = TextOverflow.Ellipsis,
                         modifier = if (message != null) Modifier.testTag(TURN_MESSAGE_TITLE_TAG) else Modifier) }
-                    turn.road?.let { Text(it, style = Orbit.Type.secondary.floating(g.secondary), maxLines = 2, overflow = TextOverflow.Ellipsis) }
+                    turn.road?.let { Text(it, style = Orbit.Type.secondary.floating(g.secondary), maxLines = 2, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.testTag(TURN_ROAD_TAG)) }
                   }
                 }
             }
+            // The lanes for this turn, when the maps app sends them: from the disc's left edge, under it all.
+            if (turn.lanes.isNotEmpty() || turn.lanesImage != null) Lanes(turn.lanes, turn.lanesImage, nav, g, Modifier.padding(top = 10.dp))
+            }
         }
     }
+
+    const val TURN_ROAD_TAG = "orbit_turn_road"
 
     /**
      * The lanes as small arrows on a glass pill as wide as the turn disc at most: the lanes to take
@@ -386,18 +392,12 @@ object OrbitSkin : MyPlaySkin {
     @Composable
     private fun Lanes(lanes: List<net.prototux.aare.ui.car.myplay.LaneHint>, image: androidx.compose.ui.graphics.ImageBitmap?, accent: Color, g: Orbit.Glass, modifier: Modifier) {
         val size = laneArrowSize(lanes.size)
-        // LN-1 (the dispatcher: readable at a glance): the strip may be wider than the disc it sits
-        // under. It starts at the disc's left edge and reaches to the right, under the road's text,
-        // and tells the layout it is no wider than the disc, so the disc never moves for it.
-        val besideDisc = Modifier.layout { m, c ->
-            val p = m.measure(c.copy(minWidth = 0, maxWidth = LANES_WIDTH.roundToPx()))
-            layout(minOf(p.width, TURN_DISC.roundToPx()), p.height) { p.place(0, 0) }
-        }
         // The app's own picture goes on a dark plate by day and night: maps apps draw it light, for
         // Android Auto's own dark card (the Reviewer: white on ORBIT's day glass would be lost).
         val plate = if (image != null) Color(0xF00B1318) else g.glass
         Row(
-            modifier.then(besideDisc).clip(CircleShape).background(plate).border(1.5.dp, g.edge, CircleShape)
+            // LN-1 follow-up (the Reviewer, MC-1): wider than the disc now, so it covers the map where it is drawn.
+            modifier.widthIn(max = LANES_WIDTH).coversMap().clip(CircleShape).background(plate).border(1.5.dp, g.edge, CircleShape)
                 .padding(horizontal = LANES_PAD, vertical = 4.dp).testTag(LANES_TAG),
             horizontalArrangement = Arrangement.spacedBy(LANE_GAP), verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -417,15 +417,13 @@ object OrbitSkin : MyPlaySkin {
         }
     }
 
-    /** The turn's disc (132 dp): the lanes strip says it is no wider than this. */
-    private val TURN_DISC = 132.dp
     /** LN-1: each lane's arrow at full size (its glyph about 30 px), the room between two, and the strip's inner edge. */
     val LANE_ARROW = 40.dp
     val LANE_GAP = 6.dp
     val LANES_PAD = 10.dp
     /** How many lanes fit at full size; more shrink to fit [LANES_WIDTH]. */
     const val LANES_FULL = 6
-    /** The widest the lanes get: [LANES_FULL] full-size arrows (wider than the disc; see Lanes). */
+    /** The widest the lanes get: [LANES_FULL] full-size arrows (wider than the disc, under the turn's text). */
     val LANES_WIDTH = LANE_ARROW * LANES_FULL + LANE_GAP * (LANES_FULL - 1) + LANES_PAD * 2
     const val LANES_TAG = "orbit_lanes"
     const val LANES_IMAGE_TAG = "orbit_lanes_image"
