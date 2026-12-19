@@ -166,6 +166,11 @@ enum class ButtonAction(val id: String) {
     TOGGLE_HOME_LYRICS("toggle_home_lyrics"),
     /** BO-1: the car screen dark until the next key, knob turn or touch (on no button by default). */
     BLACKOUT("blackout"),
+    /**
+     * BG-1: the log's last minutes saved on the phone to look at later (on no button by default:
+     * every free gesture would make its button's press wait for a double).
+     */
+    REPORT_PROBLEM("report_problem"),
     NOTHING("nothing"),
     ;
 

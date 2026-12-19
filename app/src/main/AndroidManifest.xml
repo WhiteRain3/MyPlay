@@ -178,6 +178,17 @@
             android:authorities="${applicationId}.car"
             android:exported="true" />
 
+        <!-- BG-1: a problem report shared as a file (a long log as text can pass the Binder limit). -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.reports"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/problem_reports" />
+        </provider>
+
         <!-- Shizuku (adb rights without root): car audio including navigation voice. -->
         <provider
             android:name="rikka.shizuku.ShizukuProvider"

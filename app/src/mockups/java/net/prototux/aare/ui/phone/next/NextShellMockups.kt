@@ -191,9 +191,12 @@ class NextShellMockups {
     // SV-1: what a chosen file would change, before anything is written; and a file from a newer MyPlay.
     // Paparazzi doesn't draw the sheet's window, so its contents are drawn in a plain frame over the page.
     @Composable
-    private fun OverPage(title: String, sub: String?, content: @Composable () -> Unit) = Page("more/backup") {
+    private fun OverPage(title: String, sub: String?, content: @Composable () -> Unit) = OverPageOf("more/backup", { NextBackupPage() }, title, sub, content)
+
+    @Composable
+    private fun OverPageOf(route: String, page: @Composable () -> Unit, title: String, sub: String?, content: @Composable () -> Unit) = Page(route) {
         Box(Modifier.fillMaxSize()) {
-            NextBackupPage()
+            page()
             Box(Modifier.fillMaxSize().background(NextColors.Scrim))
             Column(
                 Modifier.align(Alignment.BottomCenter).fillMaxWidth()
@@ -205,6 +208,28 @@ class NextShellMockups {
                 Spacer(Modifier.height(16.dp))
                 content()
             }
+        }
+    }
+
+    // BG-1: the saved problem reports: the list, none yet, and one open (its sheet drawn in a plain frame).
+    private class MockProblems(n: Int) : ProblemStore {
+        private val text = "MyPlay problem snapshot\nTaken: 2026-12-19 01:55:22\nMyPlay: 0.1.82 (182)\nAndroid: 15 (SDK 35), Google Pixel 8\nCar screen: Music\n\n" +
+            "Log, the last 3 minutes (4 lines; anything that looked personal taken out):\n01:53:40 car audio: AAudio\n01:54:02 audio focus: car answered GAIN\n" +
+            "01:55:10 lyrics: not found (412 ms)\n01:55:21 button KEYCODE_F2 press: Something went wrong"
+        private val all = (0 until n).map { i -> net.prototux.aare.ProblemSnapshot.Saved(java.io.File("myplay-problem-$i.txt"), 1797645322000L - i * 7_200_000L) }
+        override fun list() = all
+        override fun read(saved: net.prototux.aare.ProblemSnapshot.Saved) = if (saved == all.getOrNull(1)) text.replace("Music", "Settings") else text
+        override fun delete(saved: net.prototux.aare.ProblemSnapshot.Saved) = false
+        override fun share(saved: net.prototux.aare.ProblemSnapshot.Saved) = Unit
+    }
+
+    @Test fun moreProblems() = paparazzi.snapshot { Page("more/diagnostics/problems") { NextProblemsPage(MockProblems(3)) } }
+    @Test fun moreProblemsNone() = paparazzi.snapshot { Page("more/diagnostics/problems") { NextProblemsPage(MockProblems(0)) } }
+    @Test fun moreProblemsOpen() = paparazzi.snapshot {
+        val p = MockProblems(3)
+        val when_ = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT)
+        OverPageOf("more/diagnostics/problems", { NextProblemsPage(p) }, when_.format(p.list().first().atMs), "MyPlay 0.1.82 (182) · Music") {
+            ProblemBody(p.read(p.list().first()), {}, {})
         }
     }
 

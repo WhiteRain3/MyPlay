@@ -147,6 +147,38 @@ class CarRuntime(
     /** BO-1: while dark, the first key, knob turn or touch only wakes (CarInputs and the session ask it). */
     val blackoutGate = BlackoutGate({ ui.blackout }, { setBlackout(false) }, { SystemClock.uptimeMillis() })
 
+    /**
+     * BG-1: the "Something went wrong" button: the log's last minutes, the version and what the car
+     * screen shows saved on the phone ([net.prototux.aare.ProblemSnapshot]), and a short note on the
+     * car screen once it is saved. Main thread.
+     */
+    fun saveProblemSnapshot() {
+        val screen = problemScreen()
+        DiagLog.add("something went wrong: snapshot asked ($screen)")
+        net.prototux.aare.ProblemSnapshot.saveAsync(context, screen) { saved ->
+            main.post {
+                DiagLog.add(if (saved != null) "something went wrong: snapshot saved" else "something went wrong: snapshot NOT saved")
+                notice(context.getString(R.string.myplay_problem_action),
+                    context.getString(if (saved != null) R.string.myplay_problem_saved_car else R.string.myplay_problem_failed_car), durationMs = 2_000)
+            }
+        }
+    }
+
+    /** BG-1: what the car screen shows, in a few words for the snapshot (no titles, texts or places). */
+    internal fun problemScreen(): String = buildList {
+        add(when (val s = ui.screen) {
+            net.prototux.aare.ui.car.CarScreen.Dashboard -> "home"
+            net.prototux.aare.ui.car.CarScreen.Launcher -> "apps"
+            is net.prototux.aare.ui.car.CarScreen.App -> "app ${s.appId}"
+        })
+        add(if (ui.drivingRestricted) "driving" else "parked")
+        if (ui.call != null) add("call")
+        if (ui.letterRingOpen) add("letter ring")
+        if (ui.pushSelects) add("list")
+        if (ui.blackout) add("blackout")
+        if (ui.notices.isNotEmpty()) add("notices ${ui.notices.size}")
+    }.joinToString(", ")
+
     init {
         // MyPlay (SL-13): a new connection logs once again what the car side sees of the speed limit file.
         net.prototux.aare.ui.car.myplay.SpeedLimitDiag.fileLine = null

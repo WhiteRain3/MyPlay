@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- BG-1: only the saved problem reports (filesDir/problems) can be shared, as a file. -->
+<paths>
+    <files-path name="problems" path="problems/" />
+</paths>

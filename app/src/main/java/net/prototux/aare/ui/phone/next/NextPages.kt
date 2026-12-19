@@ -66,6 +66,7 @@ object NextPages {
         "more/diagnostics/car-check" to R.string.next_more_car_check_label,
         "more/diagnostics/car-data" to R.string.next_more_car_data_label,
         "more/diagnostics/log" to R.string.next_more_log_label,
+        "more/diagnostics/problems" to R.string.next_problems_label,
         "more/advanced" to R.string.next_more_advanced_label,
         "more/advanced/sound" to R.string.next_car_sound_label,
         "more/advanced/certificates" to R.string.next_more_certificates_label,
@@ -122,6 +123,7 @@ fun NextPage(route: String) {
         "more/diagnostics/car-check" -> NextCarCheckPage()
         "more/diagnostics/car-data" -> NextCarDataPage()
         "more/diagnostics/log" -> NextLogPage()
+        "more/diagnostics/problems" -> NextProblemsPage()
         "more/advanced" -> NextAdvancedPage()
         "more/advanced/sound" -> NextSoundPage()
         "more/advanced/certificates" -> NextCertificatesPage()

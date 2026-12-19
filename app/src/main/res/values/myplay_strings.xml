@@ -131,6 +131,10 @@
     <string name="myplay_letter_ring_hint_space" translatable="false">▲ space</string>
     <string name="myplay_letter_ring_hint_numbers" translatable="false">▼ 123</string>
     <string name="myplay_letter_ring_hint_letters" translatable="false">▼ ABC</string>
+    <!-- BG-1: the "Something went wrong" button. -->
+    <string name="myplay_problem_action" translatable="false">Something went wrong</string>
+    <string name="myplay_problem_saved_car" translatable="false">Saved, thanks</string>
+    <string name="myplay_problem_failed_car" translatable="false">Couldn\'t save it</string>
     <!-- MyPlay (car screenshot) -->
     <string name="myplay_screenshot_action" translatable="false">Car screenshot</string>
     <string name="notif_action_screenshot" translatable="false">Screenshot</string>
