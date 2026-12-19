@@ -30,8 +30,10 @@ import net.prototux.aare.ui.car.CarShell
 import net.prototux.aare.ui.car.CarUiState
 import net.prototux.aare.ui.car.PadWalkStates
 import net.prototux.aare.ui.theme.CarTheme
+import net.prototux.aare.ui.car.myplay.orbit.OrbitSkin
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -95,12 +97,12 @@ class TripTimeTest {
         HomeSlots.from(state, time, now).trip!!.let { assertNull(it.arrival); assertNull(it.timeLeft); assertEquals("9.4 km", it.distanceLeft) } // KA-3: metres from 1 km up read as km
     }
 
-    private fun show(deck: Boolean, show: TripTimeShow, speed: Boolean = true): CarUiState {
+    private fun show(deck: Boolean, show: TripTimeShow, speed: Boolean = true, leftS: Long = 840, arrivalMs: Long? = null): CarUiState {
         val state = PadWalkStates.state(CarLayout.MAP_BEHIND, CarScreen.Dashboard).apply {
             enginePreview = true; night = true; tripTime = show
             if (deck) engineLanguage = "deck"
             if (!speed) speedSource = net.prototux.aare.car.SpeedSourceMode.OFF
-            trip = trip(840, System.currentTimeMillis() + 840_000)
+            trip = trip(leftS, arrivalMs ?: (System.currentTimeMillis() + leftS * 1_000))
         }
         rule.setContent {
             CarTheme(night = state.night, theme = state.theme) {
@@ -141,5 +143,42 @@ class TripTimeTest {
         show(deck = true, show = TripTimeShow.BOTH)
         rule.onNodeWithText("14 min", substring = true).assertExists()
         shot("trip-time-deck-both-1280x720")
+    }
+
+    /** ET-1 follow-up: the speed disc never fits its time below 18 sp: one line, else two, else the time left alone. */
+    @Test fun theSpeedDiscsTimeHasAFloor() {
+        val o = net.prototux.aare.ui.car.myplay.orbit.OrbitSkin
+        assertEquals(OrbitSkin.HubTimeLayout.ONE_LINE, o.hubTimeLayout(1f, 1f))
+        assertEquals(OrbitSkin.HubTimeLayout.ONE_LINE, o.hubTimeLayout(0.7f, 1f)) // 18.2 sp
+        assertEquals(OrbitSkin.HubTimeLayout.TWO_LINES, o.hubTimeLayout(0.6f, 1f))
+        assertEquals(OrbitSkin.HubTimeLayout.TWO_LINES, o.hubTimeLayout(0.5f, 0.7f))
+        assertEquals(OrbitSkin.HubTimeLayout.LEFT_ONLY, o.hubTimeLayout(0.5f, 0.6f))
+    }
+
+    /** "1 h 25 min · 10:31 AM": in the phone's 12 or 24 hour style; never below the floor. */
+    private fun longRoute(h24: Boolean, name: String): String {
+        android.provider.Settings.System.putString(androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>().contentResolver,
+            android.provider.Settings.System.TIME_12_24, if (h24) "24" else "12")
+        val arrival = java.util.Calendar.getInstance().apply { set(java.util.Calendar.HOUR_OF_DAY, 10); set(java.util.Calendar.MINUTE, 31); set(java.util.Calendar.SECOND, 0) }.timeInMillis
+        show(deck = false, show = TripTimeShow.BOTH, leftS = 85 * 60, arrivalMs = arrival)
+        rule.onNodeWithText("1 h 25 min", substring = true).assertExists()
+        shot(name)
+        val o = net.prototux.aare.ui.car.myplay.orbit.OrbitSkin
+        return OrbitSkin.HubTimeLayout.entries.first { l ->
+            rule.onAllNodes(androidx.compose.ui.test.hasTestTag(o.HUB_TIME_TAG + "_" + l.name.lowercase()), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+        }.name
+    }
+
+    @Test @Config(qualifiers = "w1280dp-h720dp-land-mdpi")
+    fun aLongRouteIn12HourStyle() {
+        val layout = longRoute(h24 = false, name = "trip-time-orbit-long-12h-1280x720")
+        rule.onNodeWithText("10:31", substring = true).assertExists()
+        assertEquals("two lines rather than too small", "TWO_LINES", layout)
+    }
+
+    @Test @Config(qualifiers = "w1280dp-h720dp-land-mdpi")
+    fun aLongRouteIn24HourStyle() {
+        longRoute(h24 = true, name = "trip-time-orbit-long-24h-1280x720")
+        rule.onNodeWithText("10:31", substring = true).assertExists()
     }
 }

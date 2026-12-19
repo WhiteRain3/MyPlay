@@ -713,9 +713,11 @@ object OrbitSkin : MyPlaySkin {
                             }
                             // O8-1, ET-1 (the owner: the time left and the arrival time): "14 min · 18:42", as the
                             // setting says, fitted to the disc; else the distance.
-                            (net.prototux.aare.ui.car.myplay.TripTime.line(trip?.timeLeft, trip?.arrival, net.prototux.aare.ui.car.myplay.TripTimeShow.BOTH)
-                                ?: trip?.distanceLeft)?.let {
-                                FitText(it, TextStyle(fontSize = 26.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold, color = g.text), 150.dp)
+                            val hubStyle = TextStyle(fontSize = HUB_TIME_SP.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold, color = g.text)
+                            if (trip?.timeLeft != null || trip?.arrival != null) {
+                                HubTime(trip.timeLeft, trip.arrival, hubStyle)
+                            } else trip?.distanceLeft?.let {
+                                FitText(it, hubStyle, 150.dp)
                             } ?: trip?.thisDrive?.let {
                                 // LB-11: no route: this drive so far, smaller and quieter than a route's time left.
                                 Box(Modifier.testTag(THIS_DRIVE_TAG)) {
@@ -1060,6 +1062,50 @@ object OrbitSkin : MyPlaySkin {
     }
 
     /** One line of [text] in [style], made smaller when it is wider than [width]. */
+    /** ET-1 follow-up: the speed disc's route time: one line, two lines, or the time left alone. */
+    enum class HubTimeLayout { ONE_LINE, TWO_LINES, LEFT_ONLY }
+
+    /** The speed disc's time text at full size, and the smallest it may be fitted to (the Reviewer, O8-1: read at a glance). */
+    const val HUB_TIME_SP = 26f
+    const val HUB_TIME_FLOOR_SP = 18f
+
+    /**
+     * ET-1 follow-up, pure: "time left · arrival" on one line while it fits at [HUB_TIME_FLOOR_SP] or
+     * more ([oneLineFit]: the scale that fits it); else the two on two lines, while each fits so
+     * ([twoLineFit]: the smaller of the two scales); else the time left alone (the arrival stays on
+     * the plain hub and the trip card).
+     */
+    fun hubTimeLayout(oneLineFit: Float, twoLineFit: Float): HubTimeLayout = when {
+        oneLineFit * HUB_TIME_SP >= HUB_TIME_FLOOR_SP -> HubTimeLayout.ONE_LINE
+        twoLineFit * HUB_TIME_SP >= HUB_TIME_FLOOR_SP -> HubTimeLayout.TWO_LINES
+        else -> HubTimeLayout.LEFT_ONLY
+    }
+
+    const val HUB_TIME_TAG = "orbit_hub_time"
+
+    @Composable
+    private fun HubTime(left: String?, arrival: String?, style: TextStyle) {
+        val measurer = rememberTextMeasurer()
+        val room = with(LocalDensity.current) { 150.dp.toPx() }
+        fun fit(t: String?): Float {
+            if (t == null) return 1f
+            val needed = measurer.measure(t, style, maxLines = 1).size.width
+            return if (needed > room && needed > 0) room / needed else 1f
+        }
+        val one = net.prototux.aare.ui.car.myplay.TripTime.line(left, arrival, net.prototux.aare.ui.car.myplay.TripTimeShow.BOTH).orEmpty()
+        val layout = remember(left, arrival, style) { hubTimeLayout(fit(one), minOf(fit(left), fit(arrival))) }
+        Column(Modifier.testTag(HUB_TIME_TAG + "_" + layout.name.lowercase()), horizontalAlignment = Alignment.CenterHorizontally) {
+            when {
+                layout == HubTimeLayout.ONE_LINE || left == null || arrival == null -> FitText(one, style, 150.dp)
+                layout == HubTimeLayout.TWO_LINES -> {
+                    FitText(left, style, 150.dp)
+                    FitText(arrival, style.copy(color = glass().secondary), 150.dp)
+                }
+                else -> FitText(left, style, 150.dp)
+            }
+        }
+    }
+
     @Composable
     private fun FitText(text: String, style: TextStyle, width: androidx.compose.ui.unit.Dp) {
         val measurer = rememberTextMeasurer()
