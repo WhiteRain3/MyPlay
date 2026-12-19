@@ -144,7 +144,15 @@ private fun EngineShellThemed(
     val tokens = skin.tokens(state.night)
     val context = LocalContext.current
     val timeFormat = remember(context) { DateFormat.getTimeFormat(context) }
-    val plain = HomeSlots.from(state) { timeFormat.format(it) }
+    // ET-1: with a route, the minute ticks over (an arrival worked out as now plus the time left moves on).
+    val minute by produceState(System.currentTimeMillis() / 60_000, state.trip != null) {
+        while (state.trip != null) {
+            delay(60_000 - System.currentTimeMillis() % 60_000)
+            value = System.currentTimeMillis() / 60_000
+        }
+    }
+    val nowMs = remember(minute, state.trip) { System.currentTimeMillis() }
+    val plain = HomeSlots.from(state, { timeFormat.format(it) }, nowMs)
     // N5: the trip's progress, from the longest distance left seen on this route. N5-4: a new
     // destination is a new route even when navigation never ended (compared only, never logged).
     val destination = state.trip?.destinations?.firstOrNull()?.let { it.name?.toString() to it.address?.toString() }

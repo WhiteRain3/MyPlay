@@ -85,6 +85,13 @@ internal class CarSettingsSource(private val context: Context, private val state
             },
             settings.myplaySpeedLimitMargin.toString(),
         ) { settings.myplaySpeedLimitMargin = it.toInt() },
+        // ET-1: a route's time: the time left, the arrival time, or both.
+        SettingItem.Choice(
+            "trip_time", s(R.string.myplay_setting_trip_time),
+            listOf(TripTimeShow.BOTH.id to s(R.string.myplay_setting_trip_time_both), TripTimeShow.LEFT.id to s(R.string.myplay_setting_trip_time_left),
+                TripTimeShow.ARRIVAL.id to s(R.string.myplay_setting_trip_time_arrival)),
+            settings.myplayTripTime.id,
+        ) { settings.myplayTripTime = TripTimeShow.byId(it) },
         // O2: how long a panel over the map (the music panel, the dial) stays open untouched.
         SettingItem.Choice(
             "panel_timeout", s(R.string.myplay_setting_panel_timeout),

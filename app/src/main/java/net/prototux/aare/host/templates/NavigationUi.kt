@@ -392,8 +392,17 @@ private fun TravelEstimateCard(estimate: TravelEstimate, modifier: Modifier) {
     val scheme = MaterialTheme.colorScheme
     val context = LocalContext.current
     val r = LocalCarDimens.current.cardRadius
-    val arrival = remember(estimate.arrivalTimeAtDestination) { estimate.arrivalTimeAtDestination?.let { arrivalText(it, context) } }
-    val remaining = CarFormat.duration(estimate.remainingTimeSeconds)
+    // ET-1: the time left and the arrival as the setting says; the app's own arrival, else now plus
+    // the time left (the card is drawn again on each update); none when the time left is unknown.
+    val show = net.prototux.aare.ui.car.myplay.LocalTripTimeShow.current
+    val leftSeconds = estimate.remainingTimeSeconds.takeIf { it >= 0 }
+    val arrival = remember(estimate.arrivalTimeAtDestination, leftSeconds, show) {
+        if (!show.showsArrival || leftSeconds == null) null
+        else estimate.arrivalTimeAtDestination?.let { arrivalText(it, context) }
+            ?: net.prototux.aare.ui.car.myplay.TripTime.arrivalMs(null, leftSeconds, System.currentTimeMillis())
+                ?.let { android.text.format.DateFormat.getTimeFormat(context).format(Date(it)) }
+    }
+    val remaining = leftSeconds?.takeIf { show.showsLeft }?.let { CarFormat.duration(it) }
     val distance = estimate.remainingDistance?.let { CarFormat.distance(it.displayDistance, it.displayUnit) }
     Row(
         modifier.shadow(8.dp, RoundedCornerShape(r)).clip(RoundedCornerShape(r)).background(scheme.surfaceContainer)

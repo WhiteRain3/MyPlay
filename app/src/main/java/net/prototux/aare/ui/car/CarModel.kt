@@ -147,6 +147,8 @@ class CarUiState {
     var homeLyrics by mutableStateOf(false)
     /** DE-1: the owner's dial: what each pad direction and the middle open. */
     var dial by mutableStateOf(net.prototux.aare.ui.car.myplay.Dial.DEFAULT)
+    /** ET-1: what a route's time shows: the time left, the arrival clock time, or both. */
+    var tripTime by mutableStateOf(net.prototux.aare.ui.car.myplay.TripTimeShow.DEFAULT)
     /** BO-1: the car screen pure black (music, the maps app's voice, calls and the link carry on). */
     var blackout by mutableStateOf(false)
     /**

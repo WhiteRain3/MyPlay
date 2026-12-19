@@ -206,4 +206,9 @@
     <string name="myplay_blackout" translatable="false">Blackout</string>
     <string name="myplay_blackout_row" translatable="false">Blackout: screen dark</string>
     <string name="myplay_blackout_action" translatable="false">Blackout (screen dark)</string>
+    <!-- ET-1: a route's time -->
+    <string name="myplay_setting_trip_time" translatable="false">Trip time</string>
+    <string name="myplay_setting_trip_time_both" translatable="false">Time left and arrival</string>
+    <string name="myplay_setting_trip_time_left" translatable="false">Time left</string>
+    <string name="myplay_setting_trip_time_arrival" translatable="false">Arrival time</string>
 </resources>
