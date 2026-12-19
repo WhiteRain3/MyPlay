@@ -160,13 +160,20 @@ class CarUiState {
 
     /**
      * FP-2: a MyPlay list is open (the dial, Calls, Apps, Car, Settings), where a push selects:
-     * it acts at once, with no double or triple wait. Home, Navigate and Music keep the knob's
-     * double and triple pushes (next and previous song), so a single push there waits for them.
+     * it acts at once, with no double or triple wait. KA-2: so too in Navigate and Music; only
+     * Home keeps the knob's double and triple pushes (next and previous song), so a single push
+     * there waits for them.
      */
     var pushSelects by mutableStateOf(false)
 
     /** KA-2: the letter ring is open (a search typed with the knob): a push types at once, on its down. */
     var letterRingOpen by mutableStateOf(false)
+
+    /**
+     * KA-2: while the letter ring is open, Back held clears its text (true: done; false: something
+     * over the ring holds the knob, so Back held does what the button table says). Main thread.
+     */
+    var letterRingClear: (() -> Boolean)? = null
 
     /**
      * SO-1: the car says it is parked (speed 0). Unknown counts as moving, and nothing lifts it

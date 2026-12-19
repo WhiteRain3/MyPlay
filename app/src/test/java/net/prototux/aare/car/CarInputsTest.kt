@@ -147,6 +147,21 @@ class CarInputsTest {
         }
     }
 
+    /** KA-2: on the letter ring Back held clears the text, and is not Home; held by a notice, it is Home again. */
+    @Test fun onTheLetterRingBackHeldClearsTheText() {
+        var clears = 0
+        var held = false
+        runtime.ui.letterRingOpen = true
+        runtime.ui.letterRingClear = { if (held) false else { clears++; true } }
+        val back = KeyEvent.KEYCODE_BACK
+        inputs.key(back, true); idle(settings.gestureTimings.holdMs + 50); inputs.key(back, false); settle()
+        assertEquals(1, clears)
+        assertTrue("nothing went to the screen", host.events.isEmpty())
+        held = true
+        inputs.key(back, true); idle(settings.gestureTimings.holdMs + 50); inputs.key(back, false); settle()
+        assertEquals(1, clears)
+    }
+
     /** FP-2: in a MyPlay list a push selects at once; two quick pushes are two selects, not the next song. */
     @Test fun inAListAPushSelectsAtOnce() {
         runtime.ui.pushSelects = true

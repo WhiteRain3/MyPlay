@@ -22,7 +22,7 @@ class LetterRingInput(
     val backspace: () -> Unit,
     /** Search: the app is told, and the ring closes onto the results. */
     val submit: () -> Unit,
-    /** Back: the ring closes, the text stays. */
+    /** The ring closes, the text stays (Back with nothing typed). */
     val hide: () -> Unit,
     /**
      * LR-2: true while something over the app holds the knob (a ringing call, a notice with
@@ -38,32 +38,35 @@ class LetterRingInput(
 /** Where a SearchTemplate finds the skin's letter ring; null: the plain keyboard. Provided by the app frame. */
 val LocalLetterRing = staticCompositionLocalOf<(@Composable (LetterRingInput, Modifier) -> Unit)?> { null }
 
-/** The ring's keys and how the knob moves on them (pure, for the skin and the tests). */
+/**
+ * The ring's keys and how the knob moves on them (pure, for the skin and the tests).
+ *
+ * KA-2 (the owner): the ring holds only characters. The rest is on keys round it: Back deletes the
+ * last character (with nothing typed it closes the ring; held, it clears the text), pad right
+ * searches, pad up types a space, pad down turns the ring between letters and numbers.
+ */
 object LetterRing {
-    sealed interface Key {
-        data class Letter(val c: Char) : Key
-        data object Space : Key
-        data object Delete : Key
-        data object Search : Key
-    }
+    /** A to Z, clockwise from the top. */
+    val LETTERS: List<Char> = ('A'..'Z').toList()
 
-    /** Clockwise from the top: A to Z, then space, delete and Search, which sits just left of A. */
-    val KEYS: List<Key> = ('A'..'Z').map { Key.Letter(it) } + listOf(Key.Space, Key.Delete, Key.Search)
+    /** Pad down's other ring: the digits (house numbers), then the marks that are in names and addresses. */
+    val NUMBERS: List<Char> = ('0'..'9').toList() + listOf('-', '.', ',', '\'', '&', '/')
 
-    /** The dispatcher (the design's open question): pad left and right jump this many keys, the knob one. */
-    const val PAD_JUMP = 5
+    /** The keys of the ring shown: [numbers] or the letters. */
+    fun keys(numbers: Boolean): List<Char> = if (numbers) NUMBERS else LETTERS
 
-    /** The key [by] steps (a knob detent each; negative: back) from [index], round the ring. */
-    fun move(index: Int, by: Int): Int = Math.floorMod(index + by, KEYS.size)
+    /** The key [by] steps (a knob detent each; negative: back) from [index], round a ring of [size] keys. */
+    fun move(index: Int, by: Int, size: Int = LETTERS.size): Int = Math.floorMod(index + by, size)
 
-    /** Where key [index] sits, in degrees (0 = right, clockwise; -90 = top), in the middle of its share. */
-    fun angleDeg(index: Int): Float = -90f + 360f / KEYS.size * (index + 0.5f)
+    /** Where key [index] of [size] sits, in degrees (0 = right, clockwise; -90 = top), in the middle of its share. */
+    fun angleDeg(index: Int, size: Int = LETTERS.size): Float = -90f + 360f / size * (index + 0.5f)
 
-    /** Pushes [key]: a letter is typed (lower case, as the design's field shows), the others do their job. */
-    fun press(key: Key, input: LetterRingInput) = when (key) {
-        is Key.Letter -> input.type(key.c.lowercaseChar().toString())
-        Key.Space -> input.type(" ")
-        Key.Delete -> input.backspace()
-        Key.Search -> input.submit()
-    }
+    /** Types [c] (a letter in lower case, as the design's field shows). */
+    fun press(c: Char, input: LetterRingInput) = input.type(c.lowercaseChar().toString())
+
+    /** Back: deletes the last character; with nothing typed, closes the ring. */
+    fun back(input: LetterRingInput) = if (input.query.isEmpty()) input.hide() else input.backspace()
+
+    /** Back held: the whole text goes (the ring stays open). */
+    fun clear(input: LetterRingInput) = repeat(input.query.length) { input.backspace() }
 }
