@@ -3,6 +3,7 @@ package net.prototux.aare.host
 import net.prototux.aare.ui.car.myplay.myplayDial
 import net.prototux.aare.ui.car.myplay.myplayTripTime
 import net.prototux.aare.lyrics.myplayLyricsHome
+import net.prototux.aare.sub.myplaySubIndicator
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -147,6 +148,25 @@ class CarRuntime(
     /** BO-1: while dark, the first key, knob turn or touch only wakes (CarInputs and the session ask it). */
     /** SB-1: commands to the sub through AudiSub, while a car session holds its link; null otherwise. */
     var sub: net.prototux.aare.sub.SubControls? = null
+
+    /** SB-1: the Sub sheet on MyPlay's home (from an app: home first). Nothing while there is no sub. Main thread. */
+    fun openSubSheet() {
+        if (ui.sub == null) { DiagLog.add("sub: the Sub sheet asked for, but AudiSub isn't connected"); return }
+        if (ui.screen != net.prototux.aare.ui.car.CarScreen.Dashboard) actions.goHome()
+        ui.subSheetAsked = true
+    }
+
+    /**
+     * SB-1: AudiSub's new state. A change made elsewhere (on the phone, in AudiSub) while the sheet is
+     * closed and MyPlay sent nothing for a while is said in a short note on the car screen.
+     */
+    fun subState(new: net.prototux.aare.sub.SubState?) {
+        val old = ui.sub
+        ui.sub = new
+        if (ui.subSheetOpen || SystemClock.uptimeMillis() - (sub?.lastCommandAtMs ?: 0L) < SUB_OWN_MS) return
+        net.prototux.aare.ui.car.myplay.SubUi.changeNote(old, new) { res, arg -> if (arg == null) context.getString(res) else context.getString(res, arg) }
+            ?.let { notice(context.getString(R.string.myplay_sub), it, durationMs = 1_500) }
+    }
 
     val blackoutGate = BlackoutGate({ ui.blackout }, { setBlackout(false) }, { SystemClock.uptimeMillis() })
 
@@ -494,6 +514,7 @@ class CarRuntime(
         ui.homeLyrics = settings.myplayLyricsHome // LY-2: lyrics by the song on the home
         ui.dial = settings.myplayDial // DE-1: the owner's dial
         ui.tripTime = settings.myplayTripTime // ET-1: time left, arrival or both
+        ui.subIndicator = settings.myplaySubIndicator // SB-1: the sub's glyph
         ui.orbitShadeSoft = settings.myplayOrbitShade != net.prototux.aare.ui.car.myplay.ORBIT_SHADE_NONE // MyPlay (SH-1)
         ui.driveWarnings = settings.myplayDriveWarnings // MyPlay: quiet road and phone warnings
         ui.limitPulse = settings.myplayLimitPulse // MyPlay (LP-1): the limit sign's pulse
@@ -1123,6 +1144,7 @@ class CarRuntime(
         override fun mediaSkipTo(queueId: Long) = media.skipTo(queueId) // MyPlay (N7)
         override fun lyrics() = lyricsEngine // LY-1
         override fun blackout() = setBlackout(true) // BO-1
+        override fun sub() = this@CarRuntime.sub // SB-1
         override fun toggleHomeLyrics() { // LY-2: the wheel's row, a button's action
             settings.myplayLyricsHome = !settings.myplayLyricsHome
             ui.homeLyrics = settings.myplayLyricsHome
@@ -1367,6 +1389,8 @@ class CarRuntime(
         /** BO-1: the car screen's root, and the same while dark (for tests and pictures). */
         const val ROOT_TAG = "car_root"
         const val BLACKOUT_TAG = "car_blackout"
+        /** SB-1: changes this soon after MyPlay's own command are its answer, not a change from elsewhere. */
+        const val SUB_OWN_MS = 4_000L
         fun carId(app: CarAppInfo) = "car:${app.service.flattenToShortString()}"
         fun mediaId(pkg: String) = "media:$pkg"
         fun messagingId(pkg: String) = "messages:$pkg"

@@ -135,6 +135,34 @@
     <string name="myplay_problem_action" translatable="false">Something went wrong</string>
     <string name="myplay_problem_saved_car" translatable="false">Saved, thanks</string>
     <string name="myplay_problem_failed_car" translatable="false">Couldn\'t save it</string>
+    <!-- SB-1: the sub, through AudiSub. -->
+    <string name="myplay_sub" translatable="false">Sub</string>
+    <string name="myplay_sub_none" translatable="false">No sub: AudiSub isn\'t connected</string>
+    <string name="myplay_setting_sub_glyph" translatable="false">Sub glyph by the clock</string>
+    <string name="myplay_sub_on" translatable="false">On</string>
+    <string name="myplay_sub_off" translatable="false">Off</string>
+    <string name="myplay_sub_bypass" translatable="false">Full bass</string>
+    <string name="myplay_sub_connected" translatable="false">Connected</string>
+    <string name="myplay_sub_searching" translatable="false">Looking for the sub…</string>
+    <string name="myplay_sub_out_of_range" translatable="false">Out of reach (is the stereo on?)</string>
+    <string name="myplay_sub_bluetooth_off" translatable="false">Bluetooth is off</string>
+    <string name="myplay_sub_permission" translatable="false">AudiSub needs a permission: open it on the phone</string>
+    <string name="myplay_sub_not_connected" translatable="false">Not connected</string>
+    <string name="myplay_sub_no_bass_knob" translatable="false">The bass knob isn\'t wired (AudiSub)</string>
+    <string name="myplay_sub_bypass_on_level" translatable="false">Full bass is on: the level waits</string>
+    <string name="myplay_sub_no_bypass" translatable="false">This sub has no Full bass</string>
+    <string name="myplay_sub_failed" translatable="false">AudiSub didn\'t answer</string>
+    <string name="myplay_sub_hint_arc" translatable="false">Turn: bass · Push: on/off · ▼ presets</string>
+    <string name="myplay_sub_hint_arc_only" translatable="false">Push: on/off</string>
+    <string name="myplay_sub_hint_chips" translatable="false">Push: choose · ▲ bass</string>
+    <string name="myplay_sub_hint_hold" translatable="false">Push, then wait 1.5 s (any key stops it)</string>
+    <string name="myplay_sub_hint_holding" translatable="false">Hold on… any key stops it</string>
+    <string name="myplay_sub_note_on" translatable="false">On</string>
+    <string name="myplay_sub_note_off" translatable="false">Off</string>
+    <string name="myplay_sub_note_bypass_on" translatable="false">Full bass on</string>
+    <string name="myplay_sub_note_bypass_off" translatable="false">Full bass off</string>
+    <string name="myplay_sub_note_preset" translatable="false">%s</string>
+    <string name="myplay_sub_note_bass" translatable="false">Bass %d</string>
     <!-- MyPlay (car screenshot) -->
     <string name="myplay_screenshot_action" translatable="false">Car screenshot</string>
     <string name="notif_action_screenshot" translatable="false">Screenshot</string>

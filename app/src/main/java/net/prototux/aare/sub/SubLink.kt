@@ -123,8 +123,12 @@ class SubLink(
         runCatching { app.unbindService(connection) }
     }
 
+    @Volatile override var lastCommandAtMs = 0L
+        private set
+
     private fun call(done: (SubResult) -> Unit, what: (ISubControl) -> Int) {
         val c = control ?: run { done(SubResult.FAILED); return }
+        lastCommandAtMs = android.os.SystemClock.uptimeMillis()
         runCatching {
             io.execute {
                 val r = runCatching { SubResult.of(what(c)) }.getOrDefault(SubResult.FAILED)

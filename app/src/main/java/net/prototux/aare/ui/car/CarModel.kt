@@ -171,6 +171,12 @@ class CarUiState {
 
     /** SB-1: the sub as AudiSub reports it while the car is connected; null: no sub to show (no AudiSub). */
     var sub by mutableStateOf<net.prototux.aare.sub.SubState?>(null)
+    /** SB-1: the glyph by the clock shows (the owner can turn it off; the sheet stays on the dial and the Buttons). */
+    var subIndicator by mutableStateOf(true)
+    /** SB-1: the Sub sheet asked for (a button, the dial); the engine opens it and clears this. */
+    var subSheetAsked by mutableStateOf(false)
+    /** SB-1: the Sub sheet is open: it shows the sub's changes itself, so no note is put up for them. Main thread. */
+    var subSheetOpen = false
 
     /**
      * KA-2: while the letter ring is open, Back held clears its text (true: done; false: something
@@ -321,6 +327,8 @@ interface CarActions {
     fun openPlayingOnCar(): Boolean = false
     /** BO-1: the car screen dark until the next key, knob turn or touch (or a call or a message). */
     fun blackout() = Unit
+    /** SB-1: commands to the sub through AudiSub; null while there is none (no AudiSub, or not connected to the car). */
+    fun sub(): net.prototux.aare.sub.SubControls? = null
     /** DE-1: a short notice on the car screen (a few seconds), e.g. "App not on the car". */
     fun say(text: String) = Unit
 }

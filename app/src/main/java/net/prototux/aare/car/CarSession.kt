@@ -187,7 +187,7 @@ class CarSession(
         runtime.projection = projection
         runtime.exitToCar = ::exitToCar
         // SB-1: the sub through AudiSub, its link held while this session lasts (nothing when AudiSub is absent).
-        subLink = net.prototux.aare.sub.SubLink(context) { runtime.ui.sub = it }.also { runtime.sub = it; it.start() }
+        subLink = net.prototux.aare.sub.SubLink(context, runtime::subState).also { runtime.sub = it; it.start() }
         runtime.onTrip = { _, trip ->
             guidanceChanged(hosted = true, guiding = trip != null)
             navBridge?.update(trip)

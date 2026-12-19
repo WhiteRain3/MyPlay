@@ -90,6 +90,8 @@ enum class SubResult(val code: Int) {
 
 /** SB-1: what the car's Sub glyph and sheet can ask of the sub. Each call is answered on the main thread. */
 interface SubControls {
+    /** uptimeMillis of MyPlay's last command (0: none), so its answer is not taken for a change made elsewhere. */
+    val lastCommandAtMs: Long
     fun setSub(on: Boolean, done: (SubResult) -> Unit = {})
     /** Bass up or down by [delta]; quick turns are joined into one call. */
     fun nudgeBass(delta: Int, done: (SubResult) -> Unit = {})

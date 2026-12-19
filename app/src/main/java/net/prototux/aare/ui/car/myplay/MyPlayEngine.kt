@@ -255,8 +255,17 @@ private fun EngineShellThemed(
     // O1-1: keyed on the skin, so a new language (DECK has no song slot to draw it) starts closed.
     var panelOpen by remember(skin.id) { mutableStateOf(false) }
     var panelChosen by remember(skin.id) { mutableStateOf(PANEL_OPENS_ON) }
+    // SB-1: the Sub sheet over the home (the glyph, the dial, a button), while AudiSub reports a sub.
+    val sub = state.sub
+    var subOpen by remember { mutableStateOf(false) }
+    var subChosen by remember { mutableStateOf(SubUi.ARC) }
+    var subHold by remember { mutableStateOf<String?>(null) }
+    var subHoldProgress by remember { mutableStateOf(0f) }
+    var subProblem by remember { mutableStateOf<Int?>(null) }
+    var subInputs by remember { mutableIntStateOf(0) }
+    val subAccel = remember { SubUi.Accel { android.os.SystemClock.uptimeMillis() } }
     // G-4: the car side takes the knob's push as a plain press while the panel or an alert holds it.
-    val knobBusy = panelOpen || homeAlert != null
+    val knobBusy = panelOpen || homeAlert != null || subOpen
     // G-5: cleared when the engine leaves the screen (an app opened over an alert), so the knob's
     // double and triple work in the app.
     DisposableEffect(knobBusy) {
@@ -295,6 +304,8 @@ private fun EngineShellThemed(
         if (slots.turn != null) put(STOP_TURN) { memory.origin = boxes[STOP_TURN]; openMaps() }
         if (hand != null) put(STOP_HUB) { openFront() } else put(STOP_HUB) { model.push() }
         if (slots.song != null && hand == null) put(STOP_SONG) { panelOpen = true; panelChosen = PANEL_OPENS_ON }
+        // SB-1: the glyph by the clock opens the Sub sheet.
+        if (sub != null && state.subIndicator && model.place == Place.Home && !listOpen) put(STOP_SUB) { subOpen = true; subChosen = SubUi.ARC }
     }
     // A stop that went away (the song ended) leaves the graph; the ring goes back to the hub.
     val live = boxes.filterKeys { it in actionsOf }
@@ -593,6 +604,7 @@ private fun EngineShellThemed(
             is DialTarget.App -> openDialApp(t.appId)
             // BO-1: the dial closes, then the screen goes dark (the next input wakes it to the home).
             DialTarget.Blackout -> { model.back(); actions.blackout() }
+            DialTarget.Sub -> { model.back(); if (state.sub != null) state.subSheetAsked = true else actions.say(context.getString(R.string.myplay_sub_none)) }
             DialTarget.Nothing -> Unit
         }
     }
@@ -714,6 +726,86 @@ private fun EngineShellThemed(
     // that card is the call's.)
     BackHandler(enabled = notice != null && !ringing) { notice?.let { sources.notifications.dismiss(it) } }
 
+    // SB-1: the Sub sheet. A command's answer, if it was not done, shows in the hint line a while.
+    fun subDone(r: net.prototux.aare.sub.SubResult) { subProblem = SubUi.problemWords(r) }
+    /** Applies a chip: a preset, or Full bass on or off. */
+    fun subRun(stop: String) {
+        val c = actions.sub() ?: return
+        val s = state.sub ?: return
+        if (stop == SubUi.BYPASS) c.setBypass(s.bypass != true, ::subDone) else SubUi.presetOf(stop)?.let { c.applyPreset(it, ::subDone) }
+    }
+    /**
+     * A push (or tap) on [stop]: the arc turns the sub on or off; a chip applies at once, or, where
+     * AudiSub asks for the long press, starts the hold ring, which applies it after 1.5 s unless any
+     * key, turn or Back comes first (the car's box sends every key as a quick down and up, G-1, so
+     * the knob can't be held: the wait is the long press).
+     */
+    fun subPush(stop: String) {
+        val s = state.sub ?: return
+        when {
+            subHold != null -> subHold = null
+            stop == SubUi.ARC -> actions.sub()?.setSub(s.subOn != true, ::subDone)
+            SubUi.needsHold(s, stop) -> subHold = stop
+            else -> subRun(stop)
+        }
+    }
+    LaunchedEffect(subHold) {
+        val stop = subHold ?: run { subHoldProgress = 0f; return@LaunchedEffect }
+        // The ring fills on the frame clock; cancelled (another key, Back) it stops where it is.
+        androidx.compose.animation.core.Animatable(0f).animateTo(1f, androidx.compose.animation.core.tween(SubUi.HOLD_MS.toInt(),
+            easing = androidx.compose.animation.core.LinearEasing)) { subHoldProgress = value }
+        subRun(stop)
+        subHold = null
+    }
+    fun closeSub() { subOpen = false; subHold = null; if (STOP_SUB in currentActions) chosen = STOP_SUB }
+    LaunchedEffect(state.subSheetAsked) {
+        if (!state.subSheetAsked) return@LaunchedEffect
+        state.subSheetAsked = false
+        if (state.sub == null) return@LaunchedEffect
+        panelOpen = false; listOpen = false
+        subOpen = true; subChosen = SubUi.ARC
+    }
+    // No sub any more (the car or AudiSub went), or a call rings: the sheet closes.
+    LaunchedEffect(sub == null, ringing) { if (sub == null || ringing) { subOpen = false; subHold = null } }
+    // The brief: it closes by itself after 6 s without input (not while a hold ring fills).
+    LaunchedEffect(subOpen, subInputs, subHold) {
+        if (!subOpen || subHold != null) return@LaunchedEffect
+        delay(SubUi.IDLE_CLOSE_MS)
+        closeSub()
+    }
+    LaunchedEffect(subProblem) { if (subProblem != null) { delay(3_000); subProblem = null } }
+    DisposableEffect(subOpen) {
+        state.subSheetOpen = subOpen
+        onDispose { state.subSheetOpen = false }
+    }
+    // The Full bass countdown ticks only while Full bass is on.
+    var subNow by remember { androidx.compose.runtime.mutableLongStateOf(android.os.SystemClock.elapsedRealtime()) }
+    LaunchedEffect(sub?.bypass == true) {
+        subNow = android.os.SystemClock.elapsedRealtime()
+        while (state.sub?.bypass == true) { delay(500); subNow = android.os.SystemClock.elapsedRealtime() }
+    }
+    // Declared last, so it comes first: Back stops a hold ring, else closes the sheet.
+    BackHandler(enabled = subOpen) { if (subHold != null) subHold = null else closeSub() }
+    /** The sheet's keys: on the arc, a turn is the bass and a push on or off; the pad goes to the chips. */
+    fun subKey(key: Key, shift: Boolean) {
+        subInputs++
+        val s = state.sub ?: return
+        if (subHold != null) { subHold = null; return }
+        val chips = SubUi.chipStops(s)
+        val onArc = subChosen !in chips
+        fun toChips() { if (chips.isNotEmpty()) subChosen = chips.getOrNull(s.activePreset) ?: chips.first() }
+        when (key) {
+            Key.Tab -> if (onArc) { if (s.hasBassKnob) actions.sub()?.nudgeBass(subAccel.step() * if (shift) -1 else 1, ::subDone) }
+                else knobCycle(chips, subChosen, if (shift) -1 else 1)?.let { subChosen = it }
+            Key.DirectionUp -> subChosen = SubUi.ARC
+            Key.DirectionDown -> if (onArc) toChips()
+            Key.DirectionLeft, Key.DirectionRight -> if (onArc) toChips()
+                else knobCycle(chips, subChosen, if (key == Key.DirectionRight) 1 else -1)?.let { subChosen = it }
+            Key.Enter, Key.DirectionCenter, Key.NumPadEnter -> subPush(if (onArc) SubUi.ARC else subChosen)
+            else -> Unit
+        }
+    }
+
     /** O6: what a home pad key does while the ring is hidden. */
     fun runPad(action: HomePadAction) {
         when (action) {
@@ -741,6 +833,9 @@ private fun EngineShellThemed(
             Key.Enter, Key.DirectionCenter, Key.NumPadEnter -> callActions[callRing]?.invoke()
             else -> Unit
         }
+        key in WORLD_KEYS
+    } else if (subOpen) {
+        subKey(key, shift)
         key in WORLD_KEYS
     } else if (listOpen) {
         val n = listKeys.size
@@ -1026,11 +1121,25 @@ private fun EngineShellThemed(
                     if (STOP_BELL in actionsOf) {
                         ringed(STOP_BELL) { skin.Bell(notes.unseen, LocalStopRinged.current, Modifier.slot(Slot.STATUS).stop(STOP_BELL)) }
                     }
+                    // SB-1: the sub's glyph, a stop on the home (it opens the sheet), shown on the other pages too.
+                    if (sub != null && state.subIndicator) {
+                        if (STOP_SUB in actionsOf) ringed(STOP_SUB) { skin.SubGlyph(sub, subNow, LocalStopRinged.current, Modifier.slot(Slot.STATUS).stop(STOP_SUB)) }
+                        else skin.SubGlyph(sub, subNow, false, Modifier.slot(Slot.STATUS))
+                    }
                     if (skin.showsSpeed && !(skin.speedInHub && hand == null) && state.speedSource != SpeedSourceMode.OFF) {
                         EngineSpeed(state, sources.speed) { skin.Speed(it, Modifier.slot(Slot.SPEED).testTag(SLOT_SPEED)) }
                     }
                     // ORBIT: under the bell (or at the top when there is none).
                     if (!skin.lyricsBesideStatus) LyricsSlot(Modifier.padding(top = if (STOP_BELL in actionsOf) 12.dp else 0.dp))
+                }
+                // SB-1: the Sub sheet over everything on the home, the map dimmed under it.
+                if (subOpen) state.sub?.let { s ->
+                    val chips = SubUi.chipStops(s)
+                    skin.SubSheet(s, SubSheetView(subChosen.takeIf { it in chips } ?: SubUi.ARC, subHold, subHoldProgress, subProblem), subNow,
+                        onTapArc = { subInputs++; subChosen = SubUi.ARC; subPush(SubUi.ARC) },
+                        onTapChip = { stop -> subInputs++; subChosen = stop; subPush(stop) },
+                        onHold = { stop, down -> subInputs++; if (down) { subChosen = stop; subHold = stop } else if (subHold == stop) subHold = null },
+                        Modifier.fillMaxSize().zIndex(5f).background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.45f)))
                 }
                 if (home && hand != null) {
                     // N13: the hand, bottom right; it is the hub's stop (a push opens the front card).
@@ -1372,6 +1481,8 @@ const val STOP_CALL = "stop_call"
 const val STOP_HANG_UP = "stop_hang_up"
 /** N8: the bell under the clock (while there are unseen notifications). */
 const val STOP_BELL = "stop_bell"
+/** SB-1: the sub's glyph by the clock (it opens the Sub sheet). */
+const val STOP_SUB = "stop_sub"
 internal const val SLOT_STATUS = "slot_status"
 internal const val SLOT_SPEED = "slot_speed"
 /** N13: the trip under the turn read-out (a skin with a hand; the hand itself is [STOP_HUB]). */
@@ -1504,6 +1615,7 @@ fun dialLabel(t: DialTarget, appLabel: String? = null): String = when (t) {
     DialTarget.Home -> androidx.compose.ui.res.stringResource(R.string.myplay_dial_home)
     DialTarget.Nothing -> androidx.compose.ui.res.stringResource(R.string.myplay_dial_nothing)
     DialTarget.Blackout -> androidx.compose.ui.res.stringResource(R.string.myplay_blackout)
+    DialTarget.Sub -> androidx.compose.ui.res.stringResource(R.string.myplay_sub)
     is DialTarget.App -> appLabel ?: androidx.compose.ui.res.stringResource(R.string.myplay_dial_missing_app)
 }
 
@@ -1515,6 +1627,7 @@ fun dialLabel(context: android.content.Context, t: DialTarget, appLabel: String?
     DialTarget.Home -> context.getString(R.string.myplay_dial_home)
     DialTarget.Nothing -> context.getString(R.string.myplay_dial_nothing)
     DialTarget.Blackout -> context.getString(R.string.myplay_blackout)
+    DialTarget.Sub -> context.getString(R.string.myplay_sub)
     is DialTarget.App -> appLabel ?: context.getString(R.string.myplay_dial_missing_app)
 }
 

@@ -171,6 +171,8 @@ enum class ButtonAction(val id: String) {
      * every free gesture would make its button's press wait for a double).
      */
     REPORT_PROBLEM("report_problem"),
+    /** SB-1: the Sub sheet (AudiSub's sub) on the home; nothing without AudiSub. On no button by default. */
+    OPEN_SUB("open_sub"),
     NOTHING("nothing"),
     ;
 

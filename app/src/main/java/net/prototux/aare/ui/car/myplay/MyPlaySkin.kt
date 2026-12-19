@@ -3,6 +3,11 @@ package net.prototux.aare.ui.car.myplay
 import android.graphics.Bitmap
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
@@ -487,6 +492,28 @@ interface MyPlaySkin {
 
     /** N8: the bell under the clock with the number of unseen notifications ([count] > 0; the engine hides it at 0). */
     @Composable fun Bell(count: Int, ringed: Boolean, modifier: Modifier)
+
+    /** SB-1: the colours the sub's glyph and sheet are drawn in; the default takes the tokens'. */
+    @Composable fun subColours(): SubColours {
+        val t = LocalSkinTokens.current
+        return SubColours(t.onSurface, t.dim, t.dim.copy(alpha = 0.35f), t.accent, Color(0xFFFF8A3D), t.surface, t.onAccent)
+    }
+
+    /** SB-1: the sub's glyph under the clock (and the bell); [ringed] when the knob's ring is on it. */
+    @Composable fun SubGlyph(sub: net.prototux.aare.sub.SubState, nowElapsedMs: Long, ringed: Boolean, modifier: Modifier) {
+        val c = subColours()
+        Box(modifier.padding(top = 8.dp).let { if (ringed) it.border(3.dp, c.accent, CircleShape) else it }.padding(4.dp)) {
+            SubGlyphFace(sub, nowElapsedMs, c, 48.dp)
+        }
+    }
+
+    /** SB-1: the Sub sheet in the middle of the screen ([SubSheetFace]). */
+    @Composable fun SubSheet(
+        sub: net.prototux.aare.sub.SubState, view: SubSheetView, nowElapsedMs: Long,
+        onTapArc: () -> Unit, onTapChip: (String) -> Unit, onHold: (String, Boolean) -> Unit, modifier: Modifier,
+    ) {
+        Box(modifier, contentAlignment = Alignment.Center) { SubSheetFace(sub, view, nowElapsedMs, subColours(), onTapArc, onTapChip, onHold) }
+    }
 
     /** LY-3: the home's lyrics card, [width] wide; the default draws [LyricsCard] in the artwork's colours, else the tokens'. */
     @Composable fun HomeLyrics(card: HomeLyricCard, width: Dp, modifier: Modifier) {
