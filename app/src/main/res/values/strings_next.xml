@@ -41,6 +41,14 @@
     <string name="next_more_car_check_label" translatable="false">Car check</string>
     <string name="next_more_car_data_label" translatable="false">Car data</string>
     <string name="next_more_log_label" translatable="false">Connection log</string>
+    <string name="next_problems_label" translatable="false">Problem reports</string>
+    <string name="next_problems_none_label" translatable="false">No problem reports yet</string>
+    <string name="next_problems_none_help" translatable="false">Set a button to Something went wrong on the Buttons page</string>
+    <string name="next_problems_kept_help" translatable="false">The newest 20 are kept; nothing is sent until you share</string>
+    <string name="next_problems_share_label" translatable="false">Share</string>
+    <string name="next_problems_delete_label" translatable="false">Delete</string>
+    <string name="next_problems_delete_all_label" translatable="false">Delete all reports</string>
+    <string name="next_problems_delete_all_info" translatable="false">Every saved problem report is deleted from this phone. This can\'t be undone.</string>
     <string name="next_more_advanced_label" translatable="false">Advanced</string>
     <string name="next_more_certificates_label" translatable="false">Certificates</string>
     <string name="next_more_developer_label" translatable="false">Developer</string>
