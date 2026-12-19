@@ -145,6 +145,9 @@ class CarRuntime(
     }
 
     /** BO-1: while dark, the first key, knob turn or touch only wakes (CarInputs and the session ask it). */
+    /** SB-1: commands to the sub through AudiSub, while a car session holds its link; null otherwise. */
+    var sub: net.prototux.aare.sub.SubControls? = null
+
     val blackoutGate = BlackoutGate({ ui.blackout }, { setBlackout(false) }, { SystemClock.uptimeMillis() })
 
     /**

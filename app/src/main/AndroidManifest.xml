@@ -81,6 +81,11 @@
     <uses-feature android:name="android.hardware.bluetooth" android:required="false" />
     <uses-feature android:name="android.hardware.wifi" android:required="false" />
 
+    <!-- SB-1: AudiSub's control API (the sub), bound only while the car is connected. -->
+    <queries>
+        <package android:name="com.audisub.controller" />
+    </queries>
+
     <application
         android:name=".AareApp"
         android:allowBackup="false"

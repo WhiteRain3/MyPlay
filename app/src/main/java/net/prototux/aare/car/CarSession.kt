@@ -186,6 +186,8 @@ class CarSession(
         runtime.microphone = { sink, stopped -> micRouter.open(sink, stopped) }
         runtime.projection = projection
         runtime.exitToCar = ::exitToCar
+        // SB-1: the sub through AudiSub, its link held while this session lasts (nothing when AudiSub is absent).
+        subLink = net.prototux.aare.sub.SubLink(context) { runtime.ui.sub = it }.also { runtime.sub = it; it.start() }
         runtime.onTrip = { _, trip ->
             guidanceChanged(hosted = true, guiding = trip != null)
             navBridge?.update(trip)
@@ -397,6 +399,9 @@ class CarSession(
             }
         }
     }
+
+    /** SB-1: AudiSub's link for this session, from [start] to the teardown. Main thread. */
+    private var subLink: net.prototux.aare.sub.SubLink? = null
 
     /** Media paused by an unsolicited transient focus loss, to resume on the next gain (main thread). */
     private var pausedByCar = false
@@ -1079,6 +1084,8 @@ class CarSession(
         drivingMode.stop()
         cluster?.stop()
         micRouter.shutdown()
+        runtime.sub = null
+        subLink?.stop(); subLink = null
         teardownVideo()
         runtime.stop()
         CarData.reset(owner = this)

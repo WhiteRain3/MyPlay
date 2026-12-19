@@ -169,6 +169,9 @@ class CarUiState {
     /** KA-2: the letter ring is open (a search typed with the knob): a push types at once, on its down. */
     var letterRingOpen by mutableStateOf(false)
 
+    /** SB-1: the sub as AudiSub reports it while the car is connected; null: no sub to show (no AudiSub). */
+    var sub by mutableStateOf<net.prototux.aare.sub.SubState?>(null)
+
     /**
      * KA-2: while the letter ring is open, Back held clears its text (true: done; false: something
      * over the ring holds the knob, so Back held does what the button table says). Main thread.
