@@ -178,11 +178,6 @@ class CarUiState {
     /** SB-1: the Sub sheet is open: it shows the sub's changes itself, so no note is put up for them. Main thread. */
     var subSheetOpen = false
 
-    /**
-     * KA-2: while the letter ring is open, Back held clears its text (true: done; false: something
-     * over the ring holds the knob, so Back held does what the button table says). Main thread.
-     */
-    var letterRingClear: (() -> Boolean)? = null
 
     /**
      * SO-1: the car says it is parked (speed 0). Unknown counts as moving, and nothing lifts it

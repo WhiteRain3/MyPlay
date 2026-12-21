@@ -244,12 +244,6 @@ class CarInputs(
             is GestureEngine.Gesture.Triple -> ButtonTable.Gesture.TRIPLE
             is GestureEngine.Gesture.HoldTurn -> ButtonTable.Gesture.HOLD_TURN
         }
-        // KA-2: on the letter ring, Back held clears the text typed (not Home).
-        if (g is GestureEngine.Gesture.Hold && buttonTable.control(g.code) == ButtonTable.Control.BACK &&
-            runtime.ui.letterRingClear?.invoke() == true) {
-            DiagLog.add("button ${KeyEvent.keyCodeToString(g.code)} hold: the letter ring's text cleared")
-            return
-        }
         val action = buttonTable.resolve(g.code, gesture) ?: return
         // FP-2: how long after the key's release the gesture came (the double-press wait, measured).
         // A hold fires while the key is down, so only presses (single, double, triple) have a release to count from.
