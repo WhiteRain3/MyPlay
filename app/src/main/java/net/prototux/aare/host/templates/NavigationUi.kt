@@ -386,6 +386,11 @@ private fun MessageInfoCard(info: MessageInfo, background: CarColor?, modifier: 
     }
 }
 
+/** ET-2: the maps app's trip card at the bottom (arrival, time left and distance). */
+const val TRAVEL_ESTIMATE_TAG = "nav_travel_estimate"
+const val TRAVEL_ARRIVAL_TAG = "nav_travel_arrival"
+const val TRAVEL_LEFT_TAG = "nav_travel_left"
+
 /** Arrival time, remaining time and distance, trip text: one calm line of glanceable facts. */
 @Composable
 private fun TravelEstimateCard(estimate: TravelEstimate, modifier: Modifier) {
@@ -406,22 +411,24 @@ private fun TravelEstimateCard(estimate: TravelEstimate, modifier: Modifier) {
     val distance = estimate.remainingDistance?.let { CarFormat.distance(it.displayDistance, it.displayUnit) }
     Row(
         modifier.shadow(8.dp, RoundedCornerShape(r)).clip(RoundedCornerShape(r)).background(scheme.surfaceContainer)
-            .heightIn(min = LocalCarDimens.current.touchTarget).padding(horizontal = 22.dp, vertical = 12.dp),
+            .heightIn(min = LocalCarDimens.current.touchTarget).testTag(TRAVEL_ESTIMATE_TAG).padding(horizontal = 22.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(Modifier.weight(1f)) {
-            if (arrival != null) {
-                Text(arrival, style = MaterialTheme.typography.headlineSmall, color = scheme.onSurface, maxLines = 1)
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (remaining != null) {
-                    Text(remaining, style = MaterialTheme.typography.titleMedium, color = carColor(estimate.remainingTimeColor, scheme.primary), maxLines = 1)
+        // ET-2 (the owner, with Waze: the time "just goes out of frame"): each line measured into the
+        // card's room: the arrival, then "1 h 47 min · 1234 km" (compact units, then smaller down to
+        // 18 sp, then the time left alone). The time left keeps the app's colour.
+        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f)) {
+            val room = maxWidth
+            Column {
+                if (arrival != null) {
+                    net.prototux.aare.ui.car.myplay.FittedTripTime(null, arrival, MaterialTheme.typography.headlineSmall.copy(color = scheme.onSurface),
+                        room, twoLines = false, 18.sp, TRAVEL_ARRIVAL_TAG, horizontalAlignment = Alignment.Start)
                 }
-                if (remaining != null && distance != null) {
-                    Text("  ·  ", style = MaterialTheme.typography.titleMedium, color = scheme.onSurfaceVariant)
-                }
-                if (distance != null) {
-                    Text(distance, style = MaterialTheme.typography.titleMedium, color = carColor(estimate.remainingDistanceColor, scheme.onSurfaceVariant), maxLines = 1)
+                if (remaining != null || distance != null) {
+                    net.prototux.aare.ui.car.myplay.FittedTripTime(remaining, distance,
+                        MaterialTheme.typography.titleMedium.copy(color = carColor(estimate.remainingTimeColor, scheme.primary)),
+                        room, twoLines = false, 18.sp, TRAVEL_LEFT_TAG, horizontalAlignment = Alignment.Start,
+                        otherColor = carColor(estimate.remainingDistanceColor, scheme.onSurfaceVariant))
                 }
             }
         }

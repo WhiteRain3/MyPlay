@@ -719,7 +719,20 @@ object OrbitSkin : MyPlaySkin {
                             // setting says, fitted to the disc; else the distance.
                             val hubStyle = TextStyle(fontSize = HUB_TIME_SP.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold, color = g.text)
                             if (trip?.timeLeft != null || trip?.arrival != null) {
-                                HubTime(trip.timeLeft, trip.arrival, hubStyle)
+                                // ET-2: the ring's inside is measured at the line's own height, under the
+                                // speed, the km/h (and the source mark) as they are drawn at this text size.
+                                val measurer = rememberTextMeasurer()
+                                val density = LocalDensity.current
+                                val marked = net.prototux.aare.ui.car.myplay.LocalSpeedSourceMark.current && speed != null
+                                val room = remember(measurer, density, marked, hubStyle) {
+                                    fun h(t: String, st: TextStyle) = measurer.measure(t, st, maxLines = 1).size.height.toFloat()
+                                    val above = h("88", TextStyle(fontSize = 64.sp, lineHeight = 64.sp, fontWeight = FontWeight.ExtraBold)) +
+                                        h("km/h", TextStyle(fontSize = 24.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold)) +
+                                        (if (marked) h("GPS", TextStyle(fontSize = 12.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold)) else 0f)
+                                    val line = h("8", hubStyle)
+                                    with(density) { hubTimeRoom(HUB_INNER_RADIUS.toPx(), above, line).toDp() }
+                                }
+                                HubTime(trip.timeLeft, trip.arrival, hubStyle, room)
                             } else trip?.distanceLeft?.let {
                                 FitText(it, hubStyle, 150.dp)
                             } ?: trip?.thisDrive?.let {
@@ -813,11 +826,15 @@ object OrbitSkin : MyPlaySkin {
                         if (arrival != null) {
                             // "10:31 AM" in 12 hour style is wider than the ring: shrink it to fit.
                             FitText(arrival, Orbit.Type.clock.copy(color = g.text), 150.dp)
-                            (trip.timeLeft ?: trip.distanceLeft)?.let { Text(it, style = TextStyle(fontSize = 24.sp, color = g.secondary), maxLines = 1) }
+                            // ET-2: under it, measured into the ring's narrower lower part ("23h 59m" before smaller).
+                            net.prototux.aare.ui.car.myplay.FittedTripTime(trip.timeLeft ?: trip.distanceLeft, null, TextStyle(fontSize = 24.sp, color = g.secondary),
+                                136.dp, twoLines = false, HUB_TIME_FLOOR_SP.sp, HUB_LEFT_TAG)
                         } else if (trip?.timeLeft != null) {
-                            // ET-1: the time left only (as set): in the arrival's place.
-                            FitText(trip.timeLeft, Orbit.Type.clock.copy(color = g.text), 150.dp)
-                            trip.distanceLeft?.let { Text(it, style = TextStyle(fontSize = 24.sp, color = g.secondary), maxLines = 1) }
+                            // ET-1: the time left only (as set): in the arrival's place. ET-2: measured, compact before smaller.
+                            net.prototux.aare.ui.car.myplay.FittedTripTime(trip.timeLeft, null, Orbit.Type.clock.copy(color = g.text),
+                                150.dp, twoLines = false, HUB_TIME_FLOOR_SP.sp, HUB_TIME_TAG)
+                            trip.distanceLeft?.let { net.prototux.aare.ui.car.myplay.FittedTripTime(it, null, TextStyle(fontSize = 24.sp, color = g.secondary),
+                                136.dp, twoLines = false, HUB_TIME_FLOOR_SP.sp, HUB_LEFT_TAG) }
                         } else {
                             Icon(Icons.Rounded.DonutLarge, null, Modifier.size(64.dp), tint = nav)
                             Text(stringResource(R.string.myplay_hub_menu), style = TextStyle(fontSize = 24.sp, color = g.secondary))
@@ -1065,49 +1082,36 @@ object OrbitSkin : MyPlaySkin {
         OrbitRing(progress, 152.dp, 7.dp, colour, track, modifier.progressSemantics(progress), content)
     }
 
-    /** One line of [text] in [style], made smaller when it is wider than [width]. */
-    /** ET-1 follow-up: the speed disc's route time: one line, two lines, or the time left alone. */
-    enum class HubTimeLayout { ONE_LINE, TWO_LINES, LEFT_ONLY }
-
-    /** The speed disc's time text at full size, and the smallest it may be fitted to (the Reviewer, O8-1: read at a glance). */
+    /** The speed disc's time text at full size, and the smallest it may be (the Reviewer, O8-1: read at a glance). */
     const val HUB_TIME_SP = 26f
     const val HUB_TIME_FLOOR_SP = 18f
 
-    /**
-     * ET-1 follow-up, pure: "time left · arrival" on one line while it fits at [HUB_TIME_FLOOR_SP] or
-     * more ([oneLineFit]: the scale that fits it); else the two on two lines, while each fits so
-     * ([twoLineFit]: the smaller of the two scales); else the time left alone (the arrival stays on
-     * the plain hub and the trip card).
-     */
-    fun hubTimeLayout(oneLineFit: Float, twoLineFit: Float): HubTimeLayout = when {
-        oneLineFit * HUB_TIME_SP >= HUB_TIME_FLOOR_SP -> HubTimeLayout.ONE_LINE
-        twoLineFit * HUB_TIME_SP >= HUB_TIME_FLOOR_SP -> HubTimeLayout.TWO_LINES
-        else -> HubTimeLayout.LEFT_ONLY
-    }
-
     const val HUB_TIME_TAG = "orbit_hub_time"
+    const val HUB_LEFT_TAG = "orbit_hub_left"
 
+    /**
+     * ET-2 (the owner: the time "just goes out of frame"): the speed disc's route time, measured into
+     * the 150 units it has under the speed: "1 h 47 min · 11:42 PM", "1h 47m · 11:42 PM", smaller down
+     * to 18 sp, else the time left alone. One line only: two lines under the speed reach into the ring
+     * (the ET-1 follow-up's two lines did, at the bottom).
+     */
     @Composable
-    private fun HubTime(left: String?, arrival: String?, style: TextStyle) {
-        val measurer = rememberTextMeasurer()
-        val room = with(LocalDensity.current) { 150.dp.toPx() }
-        fun fit(t: String?): Float {
-            if (t == null) return 1f
-            val needed = measurer.measure(t, style, maxLines = 1).size.width
-            return if (needed > room && needed > 0) room / needed else 1f
-        }
-        val one = net.prototux.aare.ui.car.myplay.TripTime.line(left, arrival, net.prototux.aare.ui.car.myplay.TripTimeShow.BOTH).orEmpty()
-        val layout = remember(left, arrival, style) { hubTimeLayout(fit(one), minOf(fit(left), fit(arrival))) }
-        Column(Modifier.testTag(HUB_TIME_TAG + "_" + layout.name.lowercase()), horizontalAlignment = Alignment.CenterHorizontally) {
-            when {
-                layout == HubTimeLayout.ONE_LINE || left == null || arrival == null -> FitText(one, style, 150.dp)
-                layout == HubTimeLayout.TWO_LINES -> {
-                    FitText(left, style, 150.dp)
-                    FitText(arrival, style.copy(color = glass().secondary), 150.dp)
-                }
-                else -> FitText(left, style, 150.dp)
-            }
-        }
+    private fun HubTime(left: String?, arrival: String?, style: TextStyle, room: androidx.compose.ui.unit.Dp) =
+        net.prototux.aare.ui.car.myplay.FittedTripTime(left, arrival, style, room, twoLines = false, HUB_TIME_FLOOR_SP.sp, HUB_TIME_TAG)
+
+    /** ET-2: the inside of the speed disc's ring (its 184 across, less the 9 wide ring). */
+    val HUB_INNER_RADIUS = 83.dp
+
+    /**
+     * ET-2, pure: the width inside a ring of [radius] for the line under [above] (the speed and km/h,
+     * stacked, all centred in the ring), [line] high: the chord at the line's glyphs' far edge, less a
+     * little air. All in px. Low in the circle it is narrower than across the middle.
+     */
+    fun hubTimeRoom(radius: Float, above: Float, line: Float): Float {
+        val centreToLine = (above + line) / 2f - line / 2f
+        val glyphs = centreToLine + line * 0.35f
+        val half = kotlin.math.sqrt((radius * radius - glyphs * glyphs).coerceAtLeast(0f))
+        return (2f * half - radius * 0.06f).coerceAtLeast(0f)
     }
 
     @Composable
