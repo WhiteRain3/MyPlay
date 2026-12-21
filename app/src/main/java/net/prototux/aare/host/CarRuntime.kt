@@ -157,6 +157,26 @@ class CarRuntime(
     }
 
     /**
+     * SB-2 (the owner: on and off was too fiddly): the sub on or off in one press, from a button or the
+     * dial, with the 1.5 s note. Never Full bass (that keeps its two pushes). Without AudiSub, or with the
+     * sub out of reach: "Sub not connected", and nothing else. Main thread.
+     */
+    fun toggleSub() {
+        val s = ui.sub
+        val c = sub
+        if (s == null || c == null || !s.connected) {
+            notice(context.getString(R.string.myplay_sub), context.getString(R.string.myplay_sub_toggle_none), durationMs = 1_500)
+            return
+        }
+        val on = s.subOn != true
+        c.setSub(on) { r ->
+            val words = net.prototux.aare.ui.car.myplay.SubUi.problemWords(r)
+                ?: if (on) R.string.myplay_sub_note_on else R.string.myplay_sub_note_off
+            notice(context.getString(R.string.myplay_sub), context.getString(words), durationMs = 1_500)
+        }
+    }
+
+    /**
      * SB-1: AudiSub's new state. A change made elsewhere (on the phone, in AudiSub) while the sheet is
      * closed and MyPlay sent nothing for a while is said in a short note on the car screen.
      */
@@ -1145,6 +1165,7 @@ class CarRuntime(
         override fun lyrics() = lyricsEngine // LY-1
         override fun blackout() = setBlackout(true) // BO-1
         override fun sub() = this@CarRuntime.sub // SB-1
+        override fun toggleSub() = this@CarRuntime.toggleSub() // SB-2
         override fun toggleHomeLyrics() { // LY-2: the wheel's row, a button's action
             settings.myplayLyricsHome = !settings.myplayLyricsHome
             ui.homeLyrics = settings.myplayLyricsHome

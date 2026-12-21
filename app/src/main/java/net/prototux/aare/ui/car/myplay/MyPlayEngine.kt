@@ -609,6 +609,7 @@ private fun EngineShellThemed(
             // BO-1: the dial closes, then the screen goes dark (the next input wakes it to the home).
             DialTarget.Blackout -> { model.back(); actions.blackout() }
             DialTarget.Sub -> { model.back(); if (state.sub != null) state.subSheetAsked = true else actions.say(context.getString(R.string.myplay_sub_none)) }
+            DialTarget.SubToggle -> { model.back(); actions.toggleSub() }
             DialTarget.Nothing -> Unit
         }
     }
@@ -779,7 +780,7 @@ private fun EngineShellThemed(
     }
     // No sub any more (the car or AudiSub went), or a call rings: the sheet closes.
     LaunchedEffect(sub == null, ringing) { if (sub == null || ringing) { subOpen = false; subHold = null; subArmed = null } }
-    // The brief: it closes by itself after 6 s without input (not while armed or held).
+    // SB-2: it closes by itself 8 s after the last input; every detent, push and touch starts that again (not while armed or held).
     LaunchedEffect(subOpen, subInputs, subHold, subArmed) {
         if (!subOpen || subHold != null || subArmed != null) return@LaunchedEffect
         delay(SubUi.IDLE_CLOSE_MS)
@@ -1634,6 +1635,7 @@ fun dialLabel(t: DialTarget, appLabel: String? = null): String = when (t) {
     DialTarget.Nothing -> androidx.compose.ui.res.stringResource(R.string.myplay_dial_nothing)
     DialTarget.Blackout -> androidx.compose.ui.res.stringResource(R.string.myplay_blackout)
     DialTarget.Sub -> androidx.compose.ui.res.stringResource(R.string.myplay_sub)
+    DialTarget.SubToggle -> androidx.compose.ui.res.stringResource(R.string.myplay_sub_toggle)
     is DialTarget.App -> appLabel ?: androidx.compose.ui.res.stringResource(R.string.myplay_dial_missing_app)
 }
 
@@ -1646,6 +1648,7 @@ fun dialLabel(context: android.content.Context, t: DialTarget, appLabel: String?
     DialTarget.Nothing -> context.getString(R.string.myplay_dial_nothing)
     DialTarget.Blackout -> context.getString(R.string.myplay_blackout)
     DialTarget.Sub -> context.getString(R.string.myplay_sub)
+    DialTarget.SubToggle -> context.getString(R.string.myplay_sub_toggle)
     is DialTarget.App -> appLabel ?: context.getString(R.string.myplay_dial_missing_app)
 }
 

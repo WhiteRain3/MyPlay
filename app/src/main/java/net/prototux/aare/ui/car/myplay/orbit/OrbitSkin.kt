@@ -1349,7 +1349,7 @@ object OrbitSkin : MyPlaySkin {
     private fun dialAccent(e: net.prototux.aare.ui.car.myplay.DialEntry, night: Boolean): Color = Orbit.accent(
         e.world ?: when (e.target) {
             net.prototux.aare.ui.car.myplay.DialTarget.Audiobooks, net.prototux.aare.ui.car.myplay.DialTarget.Lyrics,
-            net.prototux.aare.ui.car.myplay.DialTarget.Sub -> World.MUSIC
+            net.prototux.aare.ui.car.myplay.DialTarget.Sub, net.prototux.aare.ui.car.myplay.DialTarget.SubToggle -> World.MUSIC
             else -> World.APPS
         }, night,
     )
@@ -1370,7 +1370,7 @@ object OrbitSkin : MyPlaySkin {
                     net.prototux.aare.ui.car.myplay.DialTarget.Home -> Icons.Rounded.Home
                     net.prototux.aare.ui.car.myplay.DialTarget.Nothing -> Icons.Rounded.Block
                     net.prototux.aare.ui.car.myplay.DialTarget.Blackout -> Icons.Rounded.DarkMode
-                    net.prototux.aare.ui.car.myplay.DialTarget.Sub -> Icons.Rounded.Speaker
+                    net.prototux.aare.ui.car.myplay.DialTarget.Sub, net.prototux.aare.ui.car.myplay.DialTarget.SubToggle -> Icons.Rounded.Speaker
                     else -> Icons.Rounded.Apps
                 }, null, Modifier.size(size), tint = tint,
             )

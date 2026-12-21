@@ -174,6 +174,37 @@ class CarInputsTest {
         assertTrue("nothing went to the screen", host.events.isEmpty())
     }
 
+    /** SB-2: "Sub on/off" on a button: the sub off in one press, with its note; never Full bass. */
+    @Test fun aButtonGivenSubOnOffTogglesTheSub() {
+        settings.myplayButtons = ButtonTable.encodeOverrides(mapOf((ButtonTable.Control.MENU to ButtonTable.Gesture.HOLD) to ButtonAction.SUB_TOGGLE))
+        val sent = mutableListOf<String>()
+        runtime.sub = object : net.prototux.aare.sub.SubControls {
+            override val lastCommandAtMs = 0L
+            override fun setSub(on: Boolean, done: (net.prototux.aare.sub.SubResult) -> Unit) { sent += "sub:$on"; done(net.prototux.aare.sub.SubResult.OK) }
+            override fun nudgeBass(delta: Int, done: (net.prototux.aare.sub.SubResult) -> Unit) { sent += "bass" }
+            override fun setBypass(on: Boolean, done: (net.prototux.aare.sub.SubResult) -> Unit) { sent += "bypass" }
+            override fun applyPreset(index: Int, done: (net.prototux.aare.sub.SubResult) -> Unit) { sent += "preset" }
+            override fun reconnect(done: (net.prototux.aare.sub.SubResult) -> Unit) {}
+        }
+        fun state(on: Boolean, connection: net.prototux.aare.sub.SubState.Connection = net.prototux.aare.sub.SubState.Connection.CONNECTED) =
+            net.prototux.aare.sub.SubState(connection, on, 60, false, true, 0, true, true, emptyList(), -1)
+        fun hold() { inputs.key(KeyEvent.KEYCODE_MENU, true); idle(settings.gestureTimings.holdMs + 50); inputs.key(KeyEvent.KEYCODE_MENU, false); settle() }
+        runtime.ui.sub = state(on = true)
+        hold()
+        assertEquals(listOf("sub:false"), sent)
+        assertTrue(runtime.ui.notices.any { it.title == "Sub" && it.text == "Off" })
+        runtime.ui.sub = state(on = false)
+        hold()
+        assertEquals(listOf("sub:false", "sub:true"), sent)
+        // Out of reach, or no AudiSub: said, nothing sent.
+        runtime.ui.sub = state(on = true, connection = net.prototux.aare.sub.SubState.Connection.OUT_OF_RANGE)
+        hold()
+        runtime.ui.sub = null
+        hold()
+        assertEquals(2, sent.size)
+        assertTrue(runtime.ui.notices.any { it.text == "Sub not connected" })
+    }
+
     /** FP-2: in a MyPlay list a push selects at once; two quick pushes are two selects, not the next song. */
     @Test fun inAListAPushSelectsAtOnce() {
         runtime.ui.pushSelects = true

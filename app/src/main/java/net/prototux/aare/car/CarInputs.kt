@@ -192,6 +192,7 @@ class CarInputs(
         ButtonAction.BLACKOUT -> R.string.myplay_blackout_action
         ButtonAction.REPORT_PROBLEM -> R.string.myplay_problem_action
         ButtonAction.OPEN_SUB -> R.string.myplay_sub
+        ButtonAction.SUB_TOGGLE -> R.string.myplay_sub_toggle
         ButtonAction.NOTHING -> R.string.phone_action_nothing
     }
 
@@ -298,6 +299,7 @@ class CarInputs(
             ButtonAction.BLACKOUT -> runtime.setBlackout(true)
             ButtonAction.REPORT_PROBLEM -> runtime.saveProblemSnapshot()
             ButtonAction.OPEN_SUB -> runtime.openSubSheet()
+            ButtonAction.SUB_TOGGLE -> runtime.toggleSub()
             ButtonAction.NOTHING -> Unit
         }
     }

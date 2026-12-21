@@ -85,8 +85,8 @@ object SubUi {
     const val HOLD_MS = 1_500L
     /** How long an armed Full bass waits for the second push (the dispatcher's two steps on keys). */
     const val ARM_MS = 3_000L
-    /** The sheet closes by itself after this long without input. */
-    const val IDLE_CLOSE_MS = 6_000L
+    /** The sheet closes by itself this long after the last input (SB-2: 8 s; every detent and push starts it again). */
+    const val IDLE_CLOSE_MS = 8_000L
 
     /**
      * The knob's acceleration: detents closer than [FAST_MS] apart are a quick turn, and its steps

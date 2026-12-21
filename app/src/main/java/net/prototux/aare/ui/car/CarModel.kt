@@ -329,6 +329,8 @@ interface CarActions {
     fun blackout() = Unit
     /** SB-1: commands to the sub through AudiSub; null while there is none (no AudiSub, or not connected to the car). */
     fun sub(): net.prototux.aare.sub.SubControls? = null
+    /** SB-2: the sub on or off in one press (a button, the dial), with its note; "Sub not connected" without one. */
+    fun toggleSub() = Unit
     /** DE-1: a short notice on the car screen (a few seconds), e.g. "App not on the car". */
     fun say(text: String) = Unit
 }

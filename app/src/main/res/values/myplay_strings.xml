@@ -137,6 +137,8 @@
     <string name="myplay_problem_failed_car" translatable="false">Couldn\'t save it</string>
     <!-- SB-1: the sub, through AudiSub. -->
     <string name="myplay_sub" translatable="false">Sub</string>
+    <string name="myplay_sub_toggle" translatable="false">Sub on/off</string>
+    <string name="myplay_sub_toggle_none" translatable="false">Sub not connected</string>
     <string name="myplay_sub_none" translatable="false">No sub: AudiSub isn\'t connected</string>
     <string name="myplay_setting_sub_glyph" translatable="false">Sub glyph by the clock</string>
     <string name="myplay_sub_on" translatable="false">On</string>

@@ -13,3 +13,5 @@ top right. With no AudiSub (or an older one without the API), none of this shows
 | `orbit-sheet-fullbass-day.png` | Day, Full bass on with its countdown on the chip |
 | `orbit-sheet-no-bass-knob-night.png` | AudiSub's "bass knob wired" off: only on/off |
 | `deck-*.png` | DECK's glyph and sheet |
+| `orbit-sub-toggle-off-note-night.png` | SB-2: "Sub on/off" from a button or the dial: the 1.5 s note |
+| `orbit-sub-toggle-not-connected-night.png` | SB-2: the same with no AudiSub or the sub out of reach: "Sub not connected", nothing sent |
