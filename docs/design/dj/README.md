@@ -226,7 +226,8 @@ paused for 10 minutes, the service stops. When the phone reports heat, backgroun
 
 ### Work in other people's areas (through the dispatcher)
 
-1. **One library service, shared with the audiobooks** (proposed, to be agreed with the Worker; needed for stage 1).
+1. **One library service, shared with the audiobooks** (agreed with the Worker, 2026-12-21: made on this
+   branch, reviewed by the Worker against `BookTree` and the saved place; needed for stage 1).
    `MediaDiscovery.scan` keeps one library service per app, reached as `media:<package>`, so a second one would be
    dropped or take the audiobooks' place. So no second service: `AudiobookService` keeps its name, its one session and
    its root as they are, and gains:
@@ -238,7 +239,10 @@ paused for 10 minutes, the service stops. When the phone reports heat, backgroun
 
    App ids, the dial and the session tracker need no change. To check when building: that the now-playing card
    follows a player swap cleanly.
-2. `CarInputs` (Worker): next, previous and Menu offered to the DJ first (as `videoWheelJump` is today), and two new button actions.
+2. `CarInputs` (Worker): next, previous and Menu offered to the DJ first (as `videoWheelJump` is today), and two new button actions,
+   "open DJ" and "next DJ mode", on no button by default (names in `CarInputs.actionNameRes` and `ButtonsScreen.actionName`).
+   The Worker will write down, after KA-4, one way for a screen to take the controls first and say whether pushes wait:
+   they wait on two decks, not on Auto DJ.
 3. `MyPlaySkin`, ORBIT and DECK (Worker): the new screens and the mix part of the song's ring.
 4. The phone app (phone app worker): the Apps > DJ page.
 
