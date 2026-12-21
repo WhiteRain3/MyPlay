@@ -1,0 +1,257 @@
+# DJ: Auto DJ and two decks (design, for the owner's approval)
+
+Nothing is built yet. The pictures are drawings, not screenshots. Figures marked *estimate* have
+not been measured; stage 1 measures them.
+
+## In short
+
+- **Auto DJ** plays the songs stored on the phone and mixes each into the next, on the beat. It
+  works while driving: turn for the mix style, push to mix now.
+- **Two decks** is hands-on mixing with the knob and the pad. Parked only, behind the same check
+  as video. Drive off and Auto DJ carries on with the mix; the music does not stop.
+- **Only music files on the phone.** Spotify and YouTube do not let other apps mix their sound, and
+  MyPlay will not try to get round that.
+- **No new library, no new permission, no network use.** The mixing and beat finding are our own code
+  on Android's own decoder.
+
+## Questions for the owner
+
+1. **Is this the right look and set of controls?** (pictures below)
+2. **The double push while Auto DJ plays:** it is "next song" today. Recommended: it becomes "mix
+   into the next song now", also from the home screen.
+3. **The sub following the bass kill:** recommended off, or left out. The kill already takes the bass
+   out of the sound the sub gets, and the sub's level would change at a slightly different moment.
+
+## Pictures
+
+Each has a `-night.png` and a `-day.png`, 1280x720, in ORBIT's colours. A is violet, B is amber, and
+both always carry their letter or place too, so colour is never the only sign.
+
+| Picture | Shows |
+|---|---|
+| `01-auto-dj-driving` | Now, next, the time to the mix, the mix style |
+| `02-auto-dj-mixing` | A mix running: the ring fills as the next song takes over |
+| `03-auto-dj-on-home` | The normal home while Auto DJ plays: the song's ring shows where the mix comes |
+| `04-two-decks-crossfader` | Two decks, knob on the crossfader (how it opens) |
+| `05-two-decks-tempo-a` | Knob on deck A's speed, Sync on: B follows |
+| `06-two-decks-tempo-b` | Knob on deck B's speed, Sync off: the beats drift, the ring is on Sync |
+| `07-two-decks-filter` | Knob on the filter, a 4-beat loop on |
+| `08-two-decks-eq` | Knob on the EQ, Low all the way down (bass kill) |
+| `09-load-a-track` | Choosing a song for a deck, best match first |
+| `10-parked-to-driving` | The car moves off: the notice, and Auto DJ finishing the mix |
+
+To draw them again: `node docs/design/dj/src/render.js`. DECK (the other look) gets its own drawing of
+the same parts when stage 1 is built; it is not mocked up here.
+
+## What the car's controls really send
+
+The code records these about the owner's box (`car/ButtonTable.kt`):
+
+- Every key comes as an instant down and up, so **a hold never arrives**. Nothing here needs a hold.
+- The steering wheel has **no next or previous keys**, and its click arrives as the knob's push. So
+  in this car "steering-wheel keys" means one, two or three pushes. Cars that do send play/pause,
+  next and previous get the same actions from those keys.
+
+### Auto DJ
+
+| Control | Does |
+|---|---|
+| Turn | Mix style: Quick cut, Smooth, Long blend (stops at the ends) |
+| Push | Mix into the next song now, from the next bar. Ignored while a mix runs, so a double push is harmless |
+| Back | Home; the music carries on |
+| Media next | Mix now |
+| Media previous | This song from its start; within its first 5 seconds, mix back to the last one |
+| Pad | Nothing |
+
+On the home, one, two or three pushes do what they do today; next and previous become the mixes above.
+
+### Two decks
+
+| Control | Does |
+|---|---|
+| Turn | The knob's mode: crossfader, tempo A, tempo B, filter, EQ |
+| Menu | Next mode (elsewhere Menu stays Home; Back is the way out here) |
+| Pad left, right | Pick deck A or B. The ring, the filter and the EQ act on it. Going to a tempo mode picks that deck |
+| Pad up, down | Move along the deck's stops: Load, Sync, Cue 4 to 1, **Play/Pause**, Loop 1, 2, 4, 8 beats |
+| Push | Do the ringed stop. The ring goes back to Play/Pause after 5 s |
+| Two, three pushes | Next, previous cue. A single push waits 0.25 s for these, as on the home |
+| Media play/pause, next, previous | The picked deck's play/pause, next cue, previous cue |
+| Back | Leaves; Auto DJ takes over what is playing |
+
+- In EQ mode, up and down pick Low, Mid or High instead of the stops, and push resets that band.
+- Play, cue jumps and loops wait for the next beat (loops and cues never break the beat).
+- If Menu does not reach MyPlay, "next DJ mode" is also an action for any taught button.
+- Load opens a wheel list, best match first; pad right opens the existing letter ring to search.
+  Loading onto a deck that is playing and audible asks for a second push.
+- Full bass is never turned on by any of this.
+
+## Driving and parked
+
+- Two decks shows only while `CarUiState.videoParked` is true: the car's word, else its own speed at
+  0 for 3 s, else unknown, which counts as moving. Passenger mode never lifts it. The check is made
+  where the screen is drawn and again where each deck command is taken.
+- The Auto DJ screen shows two titles, one time and the style. No waveforms, lists, BPM or search. The
+  next turn, the speed and the clock stay. Choosing a different playlist is parked only, or on the phone;
+  while driving, opening Auto DJ carries on the last one.
+- Calls, map alerts and message notices show over it as they do elsewhere.
+
+**When the car moves off** the same engine keeps running and only its driver changes, so there is no
+gap in the sound:
+
+| Decks at that moment | What Auto DJ does |
+|---|---|
+| Both playing | Finishes the fade towards the deck being mixed in, over at most 16 beats |
+| One playing | Carries on with it; a song loaded on the other deck becomes the next one |
+| Only the faded-out deck playing | Brings that deck up over 4 beats |
+| A loop on | Let go at the loop's end |
+| Filter or EQ moved | Eased back to normal over 8 beats |
+| Speed changed | Eased back slowly once the mix is over |
+| Both paused | Stays paused. Driving off never starts sound |
+
+The notice shows for 5 seconds. Parked again, the decks do not reopen by themselves (it may be a red
+light); they are a stop on the Auto DJ screen.
+
+## The audio engine
+
+**Choice: our own two-deck mixer in Kotlin, on Android's own parts.**
+
+```
+file -> MediaExtractor + MediaCodec -> deck A buffer -> speed -> EQ, filter -> gain \
+file -> MediaExtractor + MediaCodec -> deck B buffer -> speed -> EQ, filter -> gain -> sum, limiter -> one AudioTrack
+```
+
+One mixer means both songs are counted on one sample clock, so once lined up they stay lined up.
+
+| Option | Verdict |
+|---|---|
+| Own mixer, one `AudioTrack` | **Chosen.** Sample-exact, testable on the PC without a phone, no new library |
+| Two ExoPlayers | No. Two separate outputs whose start cannot be placed exactly; 20 ms apart is already heard as a double beat |
+| ExoPlayer decoding into our mixer | Possible, but its buffering and clock work against exact cues and loops |
+| Oboe (C++) | No. Its gain is low delay, which car Bluetooth cancels out; it adds a C++ build to every release |
+
+- **Sound path:** float samples at the output's own rate, blocks of about 10 ms, about 100 ms buffered.
+  Nothing is allocated while playing. EQ and filter are standard biquads; every change is ramped over
+  10 to 20 ms so nothing clicks. The bass kill is a steep low cut at about 200 Hz.
+- **Speed:** up to 1.5% is done by plain resampling (the pitch shift is about a quarter of a semitone).
+  Beyond that, our own time-stretch (WSOLA, a published method) keeps the pitch, and knows exactly which song
+  sample is playing, which the beat lock needs. media3's Sonic (Apache-2.0, already in the app) was made
+  for speech and does not give that exact position; it is the fallback if ours sounds worse. **Sound
+  quality on real music is the biggest unknown**; stage 1 compares both on the PC before any screen.
+- **Loudness:** each song's level is measured, so quiet and loud songs mix evenly.
+- **Formats:** what the phone decodes: MP3, AAC/M4A, FLAC, Ogg, Opus, WAV. Protected files are skipped and
+  counted ("3 songs can't be mixed").
+
+### Licences
+
+MyPlay is GPL-3.0-or-later. The build adds **no dependency**.
+
+| Part | Licence | State |
+|---|---|---|
+| MediaCodec, MediaExtractor, AudioTrack, MediaStore, SAF, JobScheduler | Android platform | Used |
+| `media3-session`, `media3-common` 1.11.1 (session, `SimpleBasePlayer`, Sonic) | Apache-2.0 | Already in the app |
+| Robolectric, JUnit | MIT, EPL | Already in the tests |
+| Oboe | Apache-2.0 | Not used |
+| Rubber Band, aubio | GPL | Not used |
+| SoundTouch | LGPL-2.1 | Not used |
+| Signalsmith Stretch | MIT | Not used. The best candidate if our own stretch disappoints; needs the dispatcher's OK first |
+
+Published methods are written afresh from their descriptions; no code is copied.
+
+## Finding the beat
+
+Once per song, kept on the phone: decode to mono at 22 kHz; mark where the sound jumps; find the
+tempo (60 to 200 BPM); follow the beats; fit a steady grid, or a bending one for live drummers; find the
+bar's first beat from the bass and the chord changes; find 8-bar phrases where the music changes. The same
+pass gives the key, the energy (1 to 10), the loudness, the waveform and up to four automatic cue points
+(first beat, first full section, break, outro).
+
+- Each song gets a **confidence**. Low confidence (rubato, no drums, odd time) means no beat match for
+  that song: a plain 4 s fade, no pretending.
+- Half and double time are treated as equal (70 mixes with 140).
+- Wrong grids will happen. Parked, a song's grid can be doubled, halved or have its first beat moved.
+- When: the next three songs as they come up, the rest only while the phone charges. A song that is not ready
+  in time gets the plain fade.
+- Kept about 30 KB a song (*estimate*), in the app's own storage, never backed up. The log gets counts and
+  timings, never titles, file names or folders.
+
+## The mix
+
+| Style | Length | Sound |
+|---|---|---|
+| Quick cut | 4 beats (2 s at 120 BPM) | Swap on the bar, bass and all |
+| Smooth | 32 beats (16 s) | Fade; the bass changes hands in one bar at the middle |
+| Long blend | 64 beats (32 s) | Slow fade, mids and highs first; bass handed over at the middle |
+
+- The mix starts on a phrase of the playing song and brings the next in on one of its own, ending
+  before the first song does. If there is no room, it steps down to the shorter style.
+- The next song is sped up or slowed down to match, **never more than 8%**, then eased back to its own speed
+  after the mix, too slowly to notice. More than 8% apart: a quick cut without beat matching.
+- The fade keeps equal power; only one bass line plays at a time.
+- **Order:** as listed, or *Smart* (default): the next song is the one closest in speed, key and energy, from those not yet
+  played, never the same artist twice running if it can be helped. Speed, key or energy can also lead alone.
+
+## Delay
+
+The owner's sound goes over the car's Bluetooth: typically 150 to 300 ms (*estimate*), plus our 100 ms.
+
+- Both decks are late by the same amount, so the mix itself is not affected.
+- The knob is heard a quarter to half a second late. That rules out scratching and lining up beats by ear, so
+  they are not offered; Sync and moves placed on the beat do that work.
+- The ring and waveforms are drawn at the *heard* moment, from `AudioTrack.getTimestamp`, with a
+  "sound delay" setting in case the car reports it wrongly.
+
+## Battery
+
+*Estimates, to be measured in stage 1:* playing costs about what a music app does, plus a second decoder
+during a mix. The stretch is the heaviest part and runs only on a song whose speed is changed by more than
+1.5%. Finding the beat takes some seconds a song, once. Decks and waveforms are drawn only while on screen;
+paused for 10 minutes, the service stops. When the phone reports heat, background beat finding stops.
+
+## Fitting into MyPlay
+
+- **Media session:** a `DjService` (media3 `MediaLibraryService`, like the audiobooks) over a
+  `SimpleBasePlayer` that reports the mixer. The now-playing card, home song, phone notification and
+  media keys then work as for any player. The "now" song changes when the next becomes the louder.
+- **Lyrics:** the session reports the song's own position and its real speed (say 1.016), which the
+  lyrics clock already follows. They stay parked only.
+- **Audio focus:** one request for both decks. A navigation voice lowers the music; a call pauses both
+  decks in step and they resume in step; another player starting pauses the DJ for good; Bluetooth
+  dropping pauses it.
+- **Sound to the car:** same kind of stream as the audiobooks', so either route (Bluetooth, or MyPlay's
+  own "Sound to the car") should carry it. Not tried.
+- **Permissions:** music files use the permission lyrics already have; a folder uses Android's folder picker.
+- **Opening it:** the Apps world, a dial place, or a button. Picking folders is on the phone
+  (Apps > DJ).
+
+### Work in other people's areas (through the dispatcher)
+
+1. **Media discovery keeps one library service per app** (`MediaDiscovery.scan`), and MyPlay's is the audiobooks, reached as
+   `media:<package>`. A second one would be dropped or take its place. The app list, dial and session tracker need to tell the
+   two apart. Needed for stage 1.
+2. `CarInputs`: next, previous and Menu offered to the DJ first (as `videoWheelJump` is today), and two new button actions.
+3. `MyPlaySkin`, ORBIT and DECK: the new screens and the mix part of the song's ring.
+4. The phone app: the Apps > DJ page.
+
+New code goes in its own `dj/` and `ui/car/myplay/dj/` folders. The code says "two decks", since DECK is already a look.
+
+## Stages and tests
+
+1. **Auto DJ.** Engine and beat finding first, checked on the PC; then service, screens, phone page.
+2. **Two decks,** with the parked check and the hand-over.
+
+| Tests | Check |
+|---|---|
+| Beat grid | Made-up drum tracks from 60 to 200 BPM: tempo within 0.05 BPM, beats within 10 ms; half/double; a drifting drummer; silence and speech give low confidence |
+| Crossfade | Equal power within 0.5 dB; one bass at a time; starts and ends on a phrase; no jumps; never past 8% |
+| Engine | Two click tracks at 122 and 126 BPM, mixed offline, stay within 5 ms for the whole mix; loops exact; no clipping |
+| Parked check | Unknown, moving, 0 for under 3 s and passenger mode all refuse two decks; every row of the hand-over table; no sound started by driving off |
+| Session | Focus loss and return, "now" changes once per mix, position and speed for the lyrics |
+| Screens | Knob and pad walks, 1280x720 pictures, no waveform or list while moving |
+
+Not covered by any test: how it sounds, and anything in the car. Release notes will say "not tried in the car".
+
+## Left out
+
+Scratching, headphone cueing (the car has one output), effects beyond the filter, recording, streaming services.
+The sub following the bass kill waits for question 3; if wanted, it only lowers the level and puts it back, and
+does nothing while Full bass is on.
