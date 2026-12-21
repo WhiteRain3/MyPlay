@@ -65,6 +65,13 @@ class CarInputsTest {
     private val runtime by lazy { CarRuntime(context, CoroutineScope(Dispatchers.Unconfined), settings, media, ownsMedia = false, primary = false) }
     private val inputs by lazy { CarInputs(context, settings, runtime, media, main, host) }
 
+    /** KA-4: the overlay registry is the car screen's, shared: each test starts with none. */
+    @org.junit.Before fun noOverlays() {
+        net.prototux.aare.ui.car.CarOverlays.open.clear()
+        net.prototux.aare.ui.car.CarOverlays.focusShown = false
+        net.prototux.aare.ui.car.CarOverlays.clearFocus = null
+    }
+
     private fun tap(code: Int) { inputs.key(code, true); inputs.key(code, false) }
     private fun idle(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
     private fun settle() = idle(settings.gestureTimings.doubleMs * 3 + 50)
@@ -189,6 +196,55 @@ class CarInputsTest {
         hold()
         assertEquals(2, sent.size)
         assertTrue(runtime.ui.notices.any { it.text == "Sub not connected" })
+    }
+
+    /** KA-4: a short Menu closes the top overlay (as Back does) and does nothing else; with none open, its job. */
+    @Test fun menuClosesTheTopOverlayFirst() {
+        val overlays = net.prototux.aare.ui.car.CarOverlays
+        overlays.open.add("sub sheet")
+        tap(KeyEvent.KEYCODE_MENU); settle()
+        assertEquals("Menu went back, not to the apps", net.prototux.aare.ui.car.CarScreen.Dashboard, runtime.ui.screen)
+        assertTrue(net.prototux.aare.DiagLog.lines.value.last().endsWith("press: closes sub sheet"))
+        overlays.open.clear()
+        tap(KeyEvent.KEYCODE_MENU); settle()
+        assertEquals("then its own job: the apps", net.prototux.aare.ui.car.CarScreen.Launcher, runtime.ui.screen)
+    }
+
+    /** FC-1: with nothing open, a short Back or Menu only hides the focus ring; the next one does its job. */
+    @Test fun backOrMenuHidesTheFocusRingFirst() {
+        val overlays = net.prototux.aare.ui.car.CarOverlays
+        var cleared = 0
+        overlays.clearFocus = { cleared++; overlays.focusShown = false }
+        overlays.focusShown = true
+        tap(KeyEvent.KEYCODE_MENU); settle()
+        assertEquals(1, cleared)
+        assertEquals(net.prototux.aare.ui.car.CarScreen.Dashboard, runtime.ui.screen)
+        overlays.focusShown = true
+        tap(KeyEvent.KEYCODE_BACK); settle()
+        assertEquals(2, cleared)
+        tap(KeyEvent.KEYCODE_MENU); settle()
+        assertEquals("nothing shows: Menu's own job", net.prototux.aare.ui.car.CarScreen.Launcher, runtime.ui.screen)
+        // An open overlay comes before the ring.
+        overlays.focusShown = true
+        overlays.open.add("lyrics")
+        tap(KeyEvent.KEYCODE_BACK); settle()
+        assertEquals(2, cleared)
+    }
+
+    @Test fun theOrder() {
+        val o = net.prototux.aare.ui.car.CarOverlays
+        assertEquals(net.prototux.aare.ui.car.CarOverlays.Step.CLOSE_OVERLAY, o.step(overlayOpen = true, focusShown = true))
+        assertEquals(net.prototux.aare.ui.car.CarOverlays.Step.CLOSE_OVERLAY, o.step(overlayOpen = true, focusShown = false))
+        assertEquals(net.prototux.aare.ui.car.CarOverlays.Step.CLEAR_FOCUS, o.step(overlayOpen = false, focusShown = true))
+        assertEquals(net.prototux.aare.ui.car.CarOverlays.Step.NORMAL, o.step(overlayOpen = false, focusShown = false))
+    }
+
+    /** A held Menu is still the assistant's, whatever is open (only a short press closes or hides). */
+    @Test fun aHeldMenuIsNotTouched() {
+        net.prototux.aare.ui.car.CarOverlays.open.add("sub sheet")
+        val before = net.prototux.aare.DiagLog.lines.value.size
+        inputs.key(KeyEvent.KEYCODE_MENU, true); idle(settings.gestureTimings.holdMs + 50); inputs.key(KeyEvent.KEYCODE_MENU, false); settle()
+        assertTrue(net.prototux.aare.DiagLog.lines.value.drop(before).none { it.contains("closes") })
     }
 
     /** FP-2: in a MyPlay list a push selects at once; two quick pushes are two selects, not the next song. */

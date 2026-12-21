@@ -382,4 +382,16 @@ class SubSheetTest {
         rule.runOnIdle { state.notices.clear(); state.sub = null; state.notices.add(net.prototux.aare.ui.car.CarNotice("n2", "Sub", "Sub not connected", null, emptyList())) }
         rule.waitForIdle(); save("orbit-sub-toggle-not-connected-night")
     }
+
+    /** KA-4: the sheet is an overlay while open (so a short Menu closes it too). */
+    @Test @Config(qualifiers = "w1280dp-h720dp-land-mdpi")
+    fun theSheetIsAnOverlay() {
+        show(sub())
+        assertEquals(null, net.prototux.aare.ui.car.CarOverlays.top)
+        open()
+        assertEquals("sub sheet", net.prototux.aare.ui.car.CarOverlays.top)
+        rule.runOnIdle { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        rule.waitForIdle()
+        assertEquals(null, net.prototux.aare.ui.car.CarOverlays.top)
+    }
 }

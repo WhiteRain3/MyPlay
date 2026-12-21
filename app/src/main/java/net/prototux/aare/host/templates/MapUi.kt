@@ -183,6 +183,8 @@ internal fun MapScaffold(
         runCatching { mapFocus.requestFocus() }
     }
     fun openWheel() { wheelRing = 0; wheelOpen = true; wheelBackAt = Long.MIN_VALUE / 2 }
+    // KA-4: the open wheel is an overlay (Menu closes it too); closed, Back opens it, which is the map's own Back.
+    net.prototux.aare.ui.car.RegisterOverlay("map wheel", wheelOpen && wheelHost != null && !panMode)
     // Declared before the map's own (move mode's), so moving the map keeps Back while it lasts.
     BackHandler(enabled = wheelHost != null && !panMode && !wheelHost.held()) {
         val w = wheelHost ?: return@BackHandler

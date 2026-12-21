@@ -286,6 +286,8 @@ private fun EngineShellThemed(
     val padMap = state.homePad
     val padHome = hand == null && HomePad.active(padMap)
     var ringAwake by remember(skin.id) { mutableStateOf(false) }
+    // FC-1: Back or Menu hid the home's ring (nothing else open); the next turn or pad key shows it again where it was.
+    var ringCleared by remember(skin.id) { mutableStateOf(false) }
     // O11, IH-2: the info-only home only while a pad key opens the dial or the Apps world, so the
     // car's worlds (and Settings, with this switch) are always reachable from the car.
     val infoHome = padHome && state.infoHome && padMap.values.any { it == HomePadAction.DIAL || it == HomePadAction.APPS }
@@ -702,11 +704,12 @@ private fun EngineShellThemed(
     val focus = remember { FocusRequester() }
     // Not in the phone's picture of the car screen: it must not pull focus into the phone's own UI.
     LaunchedEffect(Unit) { if (!sources.picture) runCatching { focus.requestFocus() } }
-    BackHandler(enabled = model.place != Place.Home) {
-        // F2-1: a page opened from an Apps tile goes back to the Apps world, the ring on that tile.
-        if (fromApps && model.place != Place.InWorld(World.APPS)) { fromApps = false; model.enter(World.APPS) } else model.back()
-    }
-    BackHandler(enabled = listOpen) {
+    // F2-1: a page opened from an Apps tile goes back to the Apps world, the ring on that tile.
+    fun backFromPlace() { if (fromApps && model.place != Place.InWorld(World.APPS)) { fromApps = false; model.enter(World.APPS) } else model.back() }
+    // A world's page: Back goes back (not an overlay: Menu keeps its own job there). KA-4: the dial is an overlay.
+    BackHandler(enabled = model.place is Place.InWorld) { backFromPlace() }
+    net.prototux.aare.ui.car.OverlayBackHandler("dial", enabled = model.place is Place.Chooser) { backFromPlace() }
+    net.prototux.aare.ui.car.OverlayBackHandler("notifications", enabled = listOpen) {
         listOpen = false
         if (fromApps) { fromApps = false; model.enter(World.APPS) }
     }
@@ -721,15 +724,15 @@ private fun EngineShellThemed(
         notes.history.firstOrNull { "n:${it.key}" == key }?.actions?.firstOrNull()?.second?.invoke()
     }
     // O1: Back closes the music panel, the ring back on the song.
-    BackHandler(enabled = panelOpen) { panelOpen = false; chosen = STOP_SONG }
+    net.prototux.aare.ui.car.OverlayBackHandler("music panel", enabled = panelOpen) { panelOpen = false; chosen = STOP_SONG }
     // Declared later, so it comes first: Back goes up the library, then out of it.
-    BackHandler(enabled = lib != null) { if (lib?.canGoBack == true) lib.back() else library = null }
+    net.prototux.aare.ui.car.OverlayBackHandler("library", enabled = lib != null) { if (lib?.canGoBack == true) lib.back() else library = null }
     // LY-1: Back closes the lyrics, back to the music screen.
-    BackHandler(enabled = lyricsOpen) { lyricsWanted = false }
+    net.prototux.aare.ui.car.OverlayBackHandler("lyrics", enabled = lyricsOpen) { lyricsWanted = false }
     // KA-2 (#1, the knob audit): Back on a message card dismisses it, as its Dismiss button does;
     // a second Back goes back as usual. Declared last, so it comes first. (Not while a call rings:
     // that card is the call's.)
-    BackHandler(enabled = notice != null && !ringing) { notice?.let { sources.notifications.dismiss(it) } }
+    net.prototux.aare.ui.car.OverlayBackHandler("notice", enabled = notice != null && !ringing) { notice?.let { sources.notifications.dismiss(it) } }
 
     // SB-1: the Sub sheet. A command's answer, if it was not done, shows in the hint line a while.
     fun subDone(r: net.prototux.aare.sub.SubResult) { subProblem = SubUi.problemWords(r) }
@@ -798,7 +801,7 @@ private fun EngineShellThemed(
         while (state.sub?.bypass == true) { delay(500); subNow = android.os.SystemClock.elapsedRealtime() }
     }
     // Declared last, so it comes first: Back disarms (or stops a touch hold), else closes the sheet.
-    BackHandler(enabled = subOpen) { if (subArmed != null || subHold != null) { subArmed = null; subHold = null } else closeSub() }
+    net.prototux.aare.ui.car.OverlayBackHandler("sub sheet", enabled = subOpen) { if (subArmed != null || subHold != null) { subArmed = null; subHold = null } else closeSub() }
     /** The sheet's keys: on the arc, a turn is the bass and a push on or off; the pad goes to the chips. */
     fun subKey(key: Key, shift: Boolean) {
         subInputs++
@@ -880,6 +883,10 @@ private fun EngineShellThemed(
             true
         } else if (infoHome && notice == null && homeAlert == null && call == null && (key == Key.Tab || padKeyOf(key) != null)) {
             // O11: the info-only home: no ring ever; a turn or a key set to nothing does nothing here.
+            true
+        } else if (!padHome && ringCleared && (key == Key.Tab || padKeyOf(key) != null)) {
+            // FC-1: the ring hidden by Back or Menu comes back where it was; this key only shows it.
+            ringCleared = false
             true
         } else if (padHome && !ringAwake && notice == null && homeAlert == null && call == null && (key == Key.Tab || padKeyOf(key) != null)) {
             // The first turn only shows the ring, where it was. O6-1: so does a pad key set to
@@ -1059,7 +1066,13 @@ private fun EngineShellThemed(
                 }
                 val edge = Modifier.padding(tokens.edge).widthIn(max = maxWidth * 0.4f)
                 val showRing = model.place == Place.Home && CarFocusVisibility.keyInput && !panelOpen &&
-                    (!padHome || ringAwake || notice != null || homeAlert != null || call != null)
+                    (!padHome || ringAwake || notice != null || homeAlert != null || call != null) && !(ringCleared && !padHome)
+                // FC-1: the car's Back and Menu hide the home's ring first, when it shows and nothing is open over it.
+                androidx.compose.runtime.SideEffect { net.prototux.aare.ui.car.CarOverlays.focusShown = showRing }
+                androidx.compose.runtime.DisposableEffect(Unit) {
+                    net.prototux.aare.ui.car.CarOverlays.clearFocus = { ringAwake = false; if (!padHome) ringCleared = true }
+                    onDispose { net.prototux.aare.ui.car.CarOverlays.focusShown = false; net.prototux.aare.ui.car.CarOverlays.clearFocus = null }
+                }
                 // O4: shades only behind the parts shown (DECK, frozen, keeps both).
                 val turnShown = slots.turn != null && model.place !is Place.InWorld
                 val songShown = slots.song != null && model.place !is Place.InWorld && !listOpen

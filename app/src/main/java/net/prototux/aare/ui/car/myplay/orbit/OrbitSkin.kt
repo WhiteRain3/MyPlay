@@ -574,7 +574,7 @@ object OrbitSkin : MyPlaySkin {
         val inputNow by androidx.compose.runtime.rememberUpdatedState(input)
         // LR-2: while something over the app holds the knob (a ringing call, a notice with buttons), Back is its.
         // KB-3: Back leaves the ring; the text stays.
-        androidx.activity.compose.BackHandler(enabled = !input.held()) { ringKeys.back(inputNow) }
+        net.prototux.aare.ui.car.OverlayBackHandler("letter ring", enabled = !input.held()) { ringKeys.back(inputNow) }
         // Read from the state, not [keys]: keys that come together (down, then a turn) act before a recomposition.
         fun press(i: Int) { at = i; ringKeys.keys(page).getOrNull(i)?.let { page = ringKeys.press(it, page, inputNow) } }
         fun turnPage() { val wasNumbers = page.numbers; page = page.next; if (wasNumbers != page.numbers) at = 0 }

@@ -244,6 +244,27 @@ class CarInputs(
             is GestureEngine.Gesture.Triple -> ButtonTable.Gesture.TRIPLE
             is GestureEngine.Gesture.HoldTurn -> ButtonTable.Gesture.HOLD_TURN
         }
+        // KA-4, FC-1: a short Back or Menu first closes the top overlay (as Back does), else hides the
+        // home's focus ring; only then does it do its usual job. A held Menu (the assistant) is not touched.
+        if (g is GestureEngine.Gesture.Press) {
+            val control = buttonTable.control(g.code)
+            if (control == ButtonTable.Control.BACK || control == ButtonTable.Control.MENU) {
+                val overlays = net.prototux.aare.ui.car.CarOverlays
+                when (overlays.step(overlays.top != null, overlays.focusShown)) {
+                    net.prototux.aare.ui.car.CarOverlays.Step.CLOSE_OVERLAY -> {
+                        DiagLog.add("button ${KeyEvent.keyCodeToString(g.code)} press: closes ${overlays.top}")
+                        back()
+                        return
+                    }
+                    net.prototux.aare.ui.car.CarOverlays.Step.CLEAR_FOCUS -> {
+                        DiagLog.add("button ${KeyEvent.keyCodeToString(g.code)} press: hides the focus ring")
+                        overlays.clearFocus?.invoke()
+                        return
+                    }
+                    net.prototux.aare.ui.car.CarOverlays.Step.NORMAL -> Unit
+                }
+            }
+        }
         val action = buttonTable.resolve(g.code, gesture) ?: return
         // FP-2: how long after the key's release the gesture came (the double-press wait, measured).
         // A hold fires while the key is down, so only presses (single, double, triple) have a release to count from.

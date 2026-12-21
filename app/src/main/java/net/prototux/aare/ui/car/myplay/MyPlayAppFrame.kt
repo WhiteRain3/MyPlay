@@ -164,7 +164,9 @@ internal fun MyPlayAppFrame(
     val currentNoticeDismiss by rememberUpdatedState(noticeActions[NOTICE_DISMISS])
     val currentCallActions by rememberUpdatedState(callActions)
     // Back as the system's Back too (not only as a key): it dismisses a notice holding the knob.
-    BackHandler(enabled = noticeKnob) { currentNoticeDismiss?.invoke() }
+    net.prototux.aare.ui.car.OverlayBackHandler("notice", enabled = noticeKnob) { currentNoticeDismiss?.invoke() }
+    // KA-4: a passing note (no buttons) over the app closes on Back or Menu too, before the app's own Back.
+    net.prototux.aare.ui.car.OverlayBackHandler("note", enabled = !ringing && !noticeKnob && notice != null) { notice?.let { sources.notifications.dismiss(it) } }
     fun choose(id: String) { if (ringing) callChosen = id else noticeChosen = id }
     fun modalKey(key: Key, shift: Boolean): Boolean {
         val live = (if (ringing) callBoxes else noticeBoxes).filterKeys { it in currentActions }

@@ -61,6 +61,7 @@ import net.prototux.aare.ui.car.CarUiState
 import net.prototux.aare.ui.car.PadWalkStates
 import net.prototux.aare.ui.theme.CarTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -1308,6 +1309,40 @@ class MyPlayEngineTest {
     }
 
     /** The real settings: a change is stored where the car runtime reads it. */
+    /** FC-1: Back or Menu hides the home's ring; the next turn shows it where it was, not moved. */
+    @Test @Config(qualifiers = "w1280dp-h720dp-land-mdpi")
+    fun theRingHiddenComesBackWhereItWas() {
+        net.prototux.aare.ui.car.CarFocusVisibility.keyInput = true
+        try {
+            val state = show()
+            rule.runOnIdle { state.homePad = emptyMap() }
+            val engine = rule.onNodeWithTag(ENGINE_TAG)
+            engine.performKeyInput { pressKey(Key.Tab) }
+            rule.waitForIdle()
+            val o = net.prototux.aare.ui.car.CarOverlays
+            assertTrue(o.focusShown)
+            fun ringed() = listOf(STOP_HUB, STOP_SONG, STOP_TURN).firstOrNull { t ->
+                rule.onAllNodes(hasTestTag(t).and(androidx.compose.ui.test.isSelected())).fetchSemanticsNodes().isNotEmpty() }
+            val before = ringed()
+            fun shot(name: String) {
+                val bmp = rule.onNodeWithTag(ENGINE_TAG).captureToImage().asAndroidBitmap()
+                val dir = java.io.File("build/reports/myplay-screens/ka4").apply { mkdirs() }
+                java.io.File(dir, "$name.png").outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+            }
+            shot("fc1-ring-shown")
+            rule.runOnIdle { o.clearFocus!!.invoke() }
+            rule.waitForIdle()
+            assertFalse(o.focusShown)
+            shot("fc1-after-back-or-menu")
+            engine.performKeyInput { pressKey(Key.Tab) }
+            rule.waitForIdle()
+            assertTrue(o.focusShown)
+            assertEquals("the same stop, not moved on", before, ringed())
+        } finally {
+            net.prototux.aare.ui.car.CarFocusVisibility.keyInput = false
+        }
+    }
+
     /** KA-2 (#1): Back on a message card dismisses it; the next Back is the screen's as usual. */
     @Test @Config(qualifiers = "w1280dp-h720dp-land-mdpi")
     fun backDismissesAMessageCard() {

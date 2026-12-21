@@ -115,7 +115,7 @@ internal fun BoxScope.MapMoveStop(
         if (panTurnedOn) setPan(false)
         panTurnedOn = false
     }
-    BackHandler(enabled = moving) { leave() }
+    net.prototux.aare.ui.car.OverlayBackHandler("map move", enabled = moving) { leave() }
     LaunchedEffect(moveAsked) {
         if (moveAsked > 0) { focus?.let { runCatching { it.requestFocus() } }; enter() }
     }
