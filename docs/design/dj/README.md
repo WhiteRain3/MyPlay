@@ -81,7 +81,8 @@ On the home, one, two or three pushes do what they do today; next and previous b
 - In EQ mode, up and down pick Low, Mid or High instead of the stops, and push resets that band.
 - Play, cue jumps and loops wait for the next beat (loops and cues never break the beat).
 - If Menu does not reach MyPlay, "next DJ mode" is also an action for any taught button.
-- Load opens a wheel list, best match first; pad right opens the existing letter ring to search.
+- Load opens a wheel list, best match first; pad right opens the existing letter ring to search
+  (its keys from 0.1.84: left deletes, right searches, down is a space, up changes abc/ABC/123, Back leaves).
   Loading onto a deck that is playing and audible asks for a second push.
 - Full bass is never turned on by any of this.
 
@@ -153,7 +154,7 @@ MyPlay is GPL-3.0-or-later. The build adds **no dependency**.
 | Oboe | Apache-2.0 | Not used |
 | Rubber Band, aubio | GPL | Not used |
 | SoundTouch | LGPL-2.1 | Not used |
-| Signalsmith Stretch | MIT | Not used. The best candidate if our own stretch disappoints; needs the dispatcher's OK first |
+| Signalsmith Stretch | MIT | Not used. The best candidate if our own stretch disappoints; only with the owner's OK, passed on by the dispatcher |
 
 Published methods are written afresh from their descriptions; no code is copied.
 
@@ -209,7 +210,7 @@ paused for 10 minutes, the service stops. When the phone reports heat, backgroun
 
 ## Fitting into MyPlay
 
-- **Media session:** a `DjService` (media3 `MediaLibraryService`, like the audiobooks) over a
+- **Media session:** the audiobooks' library service and session, shared (see below), with a
   `SimpleBasePlayer` that reports the mixer. The now-playing card, home song, phone notification and
   media keys then work as for any player. The "now" song changes when the next becomes the louder.
 - **Lyrics:** the session reports the song's own position and its real speed (say 1.016), which the
@@ -225,12 +226,24 @@ paused for 10 minutes, the service stops. When the phone reports heat, backgroun
 
 ### Work in other people's areas (through the dispatcher)
 
-1. **Media discovery keeps one library service per app** (`MediaDiscovery.scan`), and MyPlay's is the audiobooks, reached as
-   `media:<package>`. A second one would be dropped or take its place. The app list, dial and session tracker need to tell the
-   two apart. Needed for stage 1.
-2. `CarInputs`: next, previous and Menu offered to the DJ first (as `videoWheelJump` is today), and two new button actions.
-3. `MyPlaySkin`, ORBIT and DECK: the new screens and the mix part of the song's ring.
-4. The phone app: the Apps > DJ page.
+1. **One library service, shared with the audiobooks** (proposed, to be agreed with the Worker; needed for stage 1).
+   `MediaDiscovery.scan` keeps one library service per app, reached as `media:<package>`, so a second one would be
+   dropped or take the audiobooks' place. So no second service: `AudiobookService` keeps its name, its one session and
+   its root as they are, and gains:
+   - a second root for the DJ's playlists, given only when MyPlay asks for it with a root hint. Every other
+     caller, and the Audiobooks entry, still gets the audiobooks;
+   - ids starting `dj:` for the DJ's songs, handed to the DJ's code before `BookTree` sees them;
+   - a swap of the session's player (`MediaSession.setPlayer`): the audiobooks' ExoPlayer or the DJ's
+     `SimpleBasePlayer`. The one leaving is paused first and a book's place is saved, so they never play together.
+
+   App ids, the dial and the session tracker need no change. To check when building: that the now-playing card
+   follows a player swap cleanly.
+2. `CarInputs` (Worker): next, previous and Menu offered to the DJ first (as `videoWheelJump` is today), and two new button actions.
+3. `MyPlaySkin`, ORBIT and DECK (Worker): the new screens and the mix part of the song's ring.
+4. The phone app (phone app worker): the Apps > DJ page.
+
+Items 2 and 3 are thin adapters added **after 0.1.84**, which changes the Back, Menu and focus rules and the letter ring;
+this branch is rebased on it first and the control tables above checked against it.
 
 New code goes in its own `dj/` and `ui/car/myplay/dj/` folders. The code says "two decks", since DECK is already a look.
 
