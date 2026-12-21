@@ -884,9 +884,12 @@ private fun EngineShellThemed(
         } else if (infoHome && notice == null && homeAlert == null && call == null && (key == Key.Tab || padKeyOf(key) != null)) {
             // O11: the info-only home: no ring ever; a turn or a key set to nothing does nothing here.
             true
-        } else if (!padHome && ringCleared && (key == Key.Tab || padKeyOf(key) != null)) {
-            // FC-1: the ring hidden by Back or Menu comes back where it was; this key only shows it.
+        } else if (ringCleared && notice == null && homeAlert == null && call == null &&
+            (key == Key.Tab || padKeyOf(key) != null || key == Key.DirectionCenter || key == Key.Enter || key == Key.NumPadEnter)) {
+            // FC-1: the ring hidden by Back or Menu comes back where it was; this key (a turn, a pad key,
+            // a push: never on the hidden focus) only shows it.
             ringCleared = false
+            ringAwake = true
             true
         } else if (padHome && !ringAwake && notice == null && homeAlert == null && call == null && (key == Key.Tab || padKeyOf(key) != null)) {
             // The first turn only shows the ring, where it was. O6-1: so does a pad key set to
@@ -1066,11 +1069,15 @@ private fun EngineShellThemed(
                 }
                 val edge = Modifier.padding(tokens.edge).widthIn(max = maxWidth * 0.4f)
                 val showRing = model.place == Place.Home && CarFocusVisibility.keyInput && !panelOpen &&
-                    (!padHome || ringAwake || notice != null || homeAlert != null || call != null) && !(ringCleared && !padHome)
+                    (!padHome || ringAwake || notice != null || homeAlert != null || call != null) &&
+                    // FC-1: hidden by Back or Menu until the next key; a notice, an alert or a call shows it again (their buttons).
+                    !(ringCleared && notice == null && homeAlert == null && call == null)
                 // FC-1: the car's Back and Menu hide the home's ring first, when it shows and nothing is open over it.
                 androidx.compose.runtime.SideEffect { net.prototux.aare.ui.car.CarOverlays.focusShown = showRing }
                 androidx.compose.runtime.DisposableEffect(Unit) {
-                    net.prototux.aare.ui.car.CarOverlays.clearFocus = { ringAwake = false; if (!padHome) ringCleared = true }
+                    // The Reviewer (FC-1): nothing captured from this first composition (the home pad and the skin
+                    // change while the home is up): hidden is one flag, whatever the pad.
+                    net.prototux.aare.ui.car.CarOverlays.clearFocus = { ringAwake = false; ringCleared = true }
                     onDispose { net.prototux.aare.ui.car.CarOverlays.focusShown = false; net.prototux.aare.ui.car.CarOverlays.clearFocus = null }
                 }
                 // O4: shades only behind the parts shown (DECK, frozen, keeps both).

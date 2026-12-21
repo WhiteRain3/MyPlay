@@ -1343,6 +1343,39 @@ class MyPlayEngineTest {
         }
     }
 
+    /**
+     * The Reviewer (FC-1): the home pad changing while the home is up (the owner's shortcuts, the skin)
+     * must not leave Back and Menu stuck: hiding the ring works whatever the pad is now; a push after it
+     * only brings the ring back, never acts on the hidden focus.
+     */
+    @Test @Config(qualifiers = "w1280dp-h720dp-land-mdpi")
+    fun hidingTheRingFollowsTheHomePadLive() {
+        net.prototux.aare.ui.car.CarFocusVisibility.keyInput = true
+        try {
+            val state = show()
+            val o = net.prototux.aare.ui.car.CarOverlays
+            val engine = rule.onNodeWithTag(ENGINE_TAG)
+            for (pad in listOf(mapOf(HomePadKey.UP to HomePadAction.MUSIC), emptyMap())) {
+                rule.runOnIdle { state.homePad = pad }
+                rule.waitForIdle()
+                engine.performKeyInput { pressKey(Key.Tab) }
+                rule.waitForIdle()
+                assertTrue("shown with pad $pad", o.focusShown)
+                rule.runOnIdle { o.clearFocus!!.invoke() }
+                rule.waitForIdle()
+                assertFalse("hidden with pad $pad", o.focusShown)
+            }
+            // A push now only shows the ring: no dial, nothing opened.
+            engine.performKeyInput { pressKey(Key.DirectionCenter) }
+            rule.waitForIdle()
+            assertTrue(o.focusShown)
+            rule.onNodeWithTag(SLOT_CHOOSER).assertDoesNotExist()
+            assertTrue(asked.isEmpty())
+        } finally {
+            net.prototux.aare.ui.car.CarFocusVisibility.keyInput = false
+        }
+    }
+
     /** KA-2 (#1): Back on a message card dismisses it; the next Back is the screen's as usual. */
     @Test @Config(qualifiers = "w1280dp-h720dp-land-mdpi")
     fun backDismissesAMessageCard() {

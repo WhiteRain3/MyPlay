@@ -1,6 +1,7 @@
 package net.prototux.aare.ui.car.myplay.orbit
 
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.focusable
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.pointer.pointerInput
@@ -592,7 +593,10 @@ object OrbitSkin : MyPlaySkin {
         }
         fun stopDelete() { holdLeft?.cancel(); holdLeft = null }
         Box(
-            modifier.fillMaxSize().testTag(LETTER_RING_TAG).focusRequester(focus).focusable()
+            modifier.fillMaxSize().testTag(LETTER_RING_TAG).focusRequester(focus)
+                // The Reviewer: the held delete stops when the ring loses the focus (its key's release would never come).
+                .onFocusChanged { f -> if (!f.isFocused) stopDelete() }
+                .focusable()
                 .onPreviewKeyEvent { e ->
                     if (e.type != androidx.compose.ui.input.key.KeyEventType.KeyDown) {
                         if (e.key == Key.DirectionLeft) stopDelete()
