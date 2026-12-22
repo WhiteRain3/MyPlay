@@ -489,7 +489,7 @@ class MyPlayEngineTest {
             engine.performKeyInput { pressKey(Key.DirectionCenter) }
             rule.runOnIdle { lyrics.measures.last()(net.prototux.aare.lyrics.SyncMeasure.Result.NoMic) }
             rule.waitForIdle()
-            rule.onNodeWithText("Allow the microphone on the phone (Car \u203a More \u203a Microphone)").assertExists()
+            rule.onNodeWithText("Allow the microphone on the phone (Car \u203a Voice)").assertExists()
             lyricsShot("ls1-need-mic")
             engine.performKeyInput { pressKey(Key.DirectionCenter) }
             rule.runOnIdle { lyrics.measures.last()(net.prototux.aare.lyrics.SyncMeasure.Result.NotHeard) }

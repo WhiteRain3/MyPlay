@@ -3,7 +3,6 @@ package net.prototux.aare.lyrics
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
-import android.app.PendingIntent
 import android.content.Context
 import net.prototux.aare.R
 
@@ -15,9 +14,7 @@ object SyncMicNotice {
     fun show(context: Context) {
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
         nm.createNotificationChannel(NotificationChannel(CHANNEL, context.getString(R.string.myplay_lyrics_sync_channel), NotificationManager.IMPORTANCE_DEFAULT))
-        val open = context.packageManager.getLaunchIntentForPackage(context.packageName) ?: return
-        open.putExtra(EXTRA_OPEN, OPEN_MIC)
-        val pi = PendingIntent.getActivity(context, ID, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val pi = net.prototux.aare.ui.phone.next.NextDeepLink.pendingIntent(context, MIC_ROUTE, net.prototux.aare.ui.phone.next.NextDeepLink.CODE_LYRICS_MIC)
         nm.notify(ID, Notification.Builder(context, CHANNEL).setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(context.getString(R.string.myplay_lyrics_sync_mic_title))
             .setContentText(context.getString(R.string.myplay_lyrics_sync_mic_text))
@@ -33,7 +30,6 @@ object SyncMicNotice {
         SyncMeasure.Result.NoMic -> "needs the microphone"
     }
 
-    /** Asks the phone app to open the page with the Microphone row (the Phone worker routes it). */
-    const val EXTRA_OPEN = "net.prototux.aare.extra.OPEN_PAGE"
-    const val OPEN_MIC = "car_more_mic"
+    /** The phone's page with "Allow the microphone" (Car > Voice); Car > Lyrics once it has the card too. */
+    const val MIC_ROUTE = "car/voice"
 }
