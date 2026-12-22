@@ -94,6 +94,10 @@ class NextDjTest {
         show(FakeSongs(ok = false))
         rule.onNodeWithText("Allow music files").assertExists()
         rule.onNodeWithText("Counting the songs…").assertDoesNotExist()
+        // Not counted without the permission: no "(255)" by All music.
+        rule.waitForIdle()
+        rule.onNodeWithText("All music").assertExists()
+        rule.onNodeWithText("All music (255)").assertDoesNotExist()
     }
 
     @Test fun aPickedFolderPlaysWithoutTheMusicPermission() {

@@ -102,7 +102,9 @@ fun NextDjPage(
     fun nameOf(s: DjSource) = s.name ?: if (s.id.startsWith(DjSource.PICKED)) pickedWord else allMusic
     val known = sources.orEmpty().let { l -> if (l.any { it.id == source }) l else l + djFallbackSource(source) }
     val sourceChoices = known.map { s ->
-        Choice(s.id, if (s.songs >= 0) ctx.getString(R.string.next_dj_source_count_label, nameOf(s), s.songs) else nameOf(s))
+        // Without the music permission the phone's own songs can't be counted: no "(0)" then.
+        val counted = s.songs >= 0 && (musicOk || !djNeedsMusicPermission(s.id))
+        Choice(s.id, if (counted) ctx.getString(R.string.next_dj_source_count_label, nameOf(s), s.songs) else nameOf(s))
     }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree: Uri? ->
         if (tree == null) return@rememberLauncherForActivityResult
