@@ -180,6 +180,8 @@ object NextDeepLink {
     const val CODE_TRUST = 101
     const val CODE_CERT_NOTICE = 102
     const val CODE_CERT_EXPIRY = 103
+    /** LS-1 part 2: "Allow the microphone to sync the lyrics" (lyrics/SyncMicNotice). */
+    const val CODE_LYRICS_MIC = 104
 
     /** The route [intent] asks for, or null when it has none or did not come through [ALIAS]. */
     fun routeOf(intent: Intent?): String? {

@@ -348,6 +348,12 @@ private fun EngineShellThemed(
     // LS-1: the ring on the lyrics' Sync button; the Sync mode (a turn moves this route's correction).
     var lyricsOnSync by remember { mutableStateOf(false) }
     var lyricsSyncing by remember { mutableStateOf(false) }
+    // LS-1 part 2: the ring on Measure; a measurement running (its cancel); what it found, shown a moment.
+    var lyricsOnMeasure by remember { mutableStateOf(false) }
+    var measureCancel by remember { mutableStateOf<(() -> Unit)?>(null) }
+    var measureRun by remember { mutableStateOf(0) }
+    var measureShown by remember { mutableStateOf<net.prototux.aare.lyrics.MeasureShown?>(null) }
+    var pausedForMeasure by remember { mutableStateOf(false) }
     val lyricsState = sources.lyrics.state()
     // N7: the music app's library, while it is open inside the Music world.
     var library by remember { mutableStateOf<MediaLibrary?>(null) }
@@ -394,7 +400,44 @@ private fun EngineShellThemed(
     // LY-1: driving starts (or the song ends, or the Music world is left): the lyrics close, the music goes on.
     LaunchedEffect(musicPage.lyrics, model.place) { if (!musicPage.lyrics || model.place != Place.InWorld(World.MUSIC)) lyricsWanted = false }
     // LS-1: the lyrics closed: they open again on the lines, not syncing.
-    LaunchedEffect(lyricsOpen) { if (!lyricsOpen) { lyricsOnSync = false; lyricsSyncing = false } }
+    /** LS-1 part 2: the measurement ends (or is stopped): the mic is let go; the song plays on if it was paused for it, unless the car is gone. */
+    fun endMeasure(resume: Boolean) {
+        measureCancel?.invoke()
+        measureCancel = null
+        measureRun++
+        if (pausedForMeasure && resume && music.nowPlaying?.playing == false) music.playPause()
+        pausedForMeasure = false
+    }
+    fun startMeasure() {
+        if (measureCancel != null) return
+        val run = ++measureRun
+        measureShown = net.prototux.aare.lyrics.MeasureShown.Listening
+        // The dispatcher: the song paused meanwhile, so the beeps aren't fighting it; it plays on after.
+        if (music.nowPlaying?.playing == true) { music.playPause(); pausedForMeasure = true }
+        val cancel = sources.lyrics.measure { r ->
+            if (run != measureRun) return@measure
+            measureCancel = null
+            if (pausedForMeasure && music.nowPlaying?.playing == false) music.playPause()
+            pausedForMeasure = false
+            measureShown = when (r) {
+                is net.prototux.aare.lyrics.SyncMeasure.Result.Measured ->
+                    net.prototux.aare.lyrics.MeasureShown.Measured(net.prototux.aare.lyrics.LyricsSync.measured(r.ms, SystemClock.elapsedRealtime()))
+                net.prototux.aare.lyrics.SyncMeasure.Result.NotHeard -> net.prototux.aare.lyrics.MeasureShown.NotHeard
+                net.prototux.aare.lyrics.SyncMeasure.Result.NoMic -> net.prototux.aare.lyrics.MeasureShown.NoMic
+                net.prototux.aare.lyrics.SyncMeasure.Result.Failed -> net.prototux.aare.lyrics.MeasureShown.Failed
+                net.prototux.aare.lyrics.SyncMeasure.Result.Cancelled -> null
+            }
+        }
+        if (cancel == null) { endMeasure(resume = true); measureShown = net.prototux.aare.lyrics.MeasureShown.Failed; return }
+        measureCancel = cancel
+    }
+    // LS-1: the lyrics closed (Back, driving off, the song gone): they open again on the lines, not syncing,
+    // and a measurement stops (the mic let go), the song playing on.
+    LaunchedEffect(lyricsOpen) { if (!lyricsOpen) { lyricsOnSync = false; lyricsSyncing = false; lyricsOnMeasure = false; measureShown = null; endMeasure(resume = true) } }
+    // LS-1 part 2: the car gone (the engine leaves): the mic let go; the song isn't started again on the phone.
+    DisposableEffect(Unit) { onDispose { measureCancel?.invoke(); measureCancel = null } }
+    // A result shows for a while, then the Sync row is back.
+    LaunchedEffect(measureShown) { if (measureShown != null && measureShown != net.prototux.aare.lyrics.MeasureShown.Listening) { delay(MEASURE_SHOWN_MS); measureShown = null } }
     /** LY-1: the lyrics and the line sung now, for the knob. */
     fun lyricsNow(): Pair<net.prototux.aare.lyrics.LyricsState.Found?, Int> {
         val f = lyricsState as? net.prototux.aare.lyrics.LyricsState.Found ?: return null to -1
@@ -408,10 +451,13 @@ private fun EngineShellThemed(
     }
     fun lyricsTurn(dir: Int) {
         val (f, i) = lyricsNow()
+        // LS-1 part 2: while measuring, the knob waits (Back stops it).
+        if (measureCancel != null) return
         // LS-1: syncing, a detent moves the lyrics 25 ms later (clockwise) or earlier, on this route.
         if (lyricsSyncing) { net.prototux.aare.lyrics.LyricsSync.nudge(dir); return }
-        // LS-1: the Sync button is before the first line: a turn back from it reaches it, a turn on leaves it.
-        if (lyricsOnSync) { if (dir > 0) lyricsOnSync = false; return }
+        // LS-1: Sync, then Measure, are before the first line: turning back reaches them, turning on leaves them.
+        if (lyricsOnMeasure) { if (dir > 0) { lyricsOnMeasure = false; lyricsOnSync = true }; return }
+        if (lyricsOnSync) { if (dir > 0) lyricsOnSync = false else { lyricsOnSync = false; lyricsOnMeasure = true }; return }
         if (dir < 0 && f?.lyrics?.synced == true && (lyricsKnob.browse ?: i) <= 0 && !lyricsKnob.held) { lyricsOnSync = true; return }
         when (val a = lyricsKnob.turn(dir, SystemClock.uptimeMillis(), f?.lyrics?.lines?.size ?: 0, i)) {
             is net.prototux.aare.lyrics.LyricsKnob.Action.Nudge -> { sources.lyrics.nudge(a.deltaMs); lyricsNudgedAt = SystemClock.uptimeMillis() }
@@ -744,6 +790,8 @@ private fun EngineShellThemed(
     net.prototux.aare.ui.car.OverlayBackHandler("lyrics", enabled = lyricsOpen) { lyricsWanted = false }
     // LS-1: Back (and a short Menu) leaves the Sync mode first, the lyrics stay; composed after, so it is asked first.
     net.prototux.aare.ui.car.OverlayBackHandler("lyrics sync", enabled = lyricsOpen && lyricsSyncing) { lyricsSyncing = false }
+    // LS-1 part 2: Back (or a short Menu) stops a measurement: the mic let go at once, the song playing on.
+    net.prototux.aare.ui.car.OverlayBackHandler("lyrics measure", enabled = lyricsOpen && measureCancel != null) { endMeasure(resume = true); measureShown = null }
     // KA-2 (#1, the knob audit): Back on a message card dismisses it, as its Dismiss button does;
     // a second Back goes back as usual. Declared last, so it comes first. (Not while a call rings:
     // that card is the call's.)
@@ -971,13 +1019,20 @@ private fun EngineShellThemed(
                 Key.DirectionDown -> lyricsTurn(1)
                 // LS-1: the push on Sync enters the Sync mode; syncing, it leaves it (both on the press; the release is taken).
                 Key.Enter, Key.DirectionCenter, Key.NumPadEnter -> when {
+                    measureCancel != null -> Unit
                     lyricsSyncing -> lyricsSyncing = false
                     lyricsOnSync -> lyricsSyncing = true
+                    lyricsOnMeasure -> startMeasure()
                     else -> lyricsKnob.pushDown(SystemClock.uptimeMillis())
                 }
-                // LS-1: the pad's right reaches Sync (when the lyrics are synced), its left goes back to the lines.
-                Key.DirectionLeft -> if (!lyricsSyncing && lyricsOnSync) lyricsOnSync = false
-                Key.DirectionRight -> if (!lyricsSyncing && (lyricsState as? net.prototux.aare.lyrics.LyricsState.Found)?.lyrics?.synced == true) lyricsOnSync = true
+                // LS-1: the pad's right reaches Sync (when the lyrics are synced), then Measure; its left goes back.
+                Key.DirectionLeft -> if (measureCancel == null && !lyricsSyncing) {
+                    if (lyricsOnMeasure) { lyricsOnMeasure = false; lyricsOnSync = true } else if (lyricsOnSync) lyricsOnSync = false
+                }
+                Key.DirectionRight -> if (measureCancel == null && !lyricsSyncing) {
+                    if (lyricsOnSync) { lyricsOnSync = false; lyricsOnMeasure = true }
+                    else if (!lyricsOnMeasure && (lyricsState as? net.prototux.aare.lyrics.LyricsState.Found)?.lyrics?.synced == true) lyricsOnSync = true
+                }
                 else -> Unit
             }
             key in WORLD_KEYS
@@ -1070,7 +1125,7 @@ private fun EngineShellThemed(
                 .onPreviewKeyEvent { e ->
                     if (e.type == KeyEventType.KeyDown) inputs++
                     // LY-1: the lyrics act on the push's release (a turn while it is held nudges instead).
-                    if (e.type == KeyEventType.KeyUp && lyricsOpen && e.key in LYRICS_PUSH_KEYS) { if (!lyricsOnSync && !lyricsSyncing) lyricsPushUp(); true }
+                    if (e.type == KeyEventType.KeyUp && lyricsOpen && e.key in LYRICS_PUSH_KEYS) { if (!lyricsOnSync && !lyricsSyncing && !lyricsOnMeasure && measureCancel == null) lyricsPushUp(); true }
                     else e.type == KeyEventType.KeyDown && onKey(e.key, e.isShiftPressed)
                 }
                 // O2: a touch anywhere is input too (only looked at, never taken).
@@ -1321,6 +1376,10 @@ private fun EngineShellThemed(
                             syncButton = Modifier
                                 .pointerInput(Unit) { detectTapGestures { lyricsOnSync = true; lyricsSyncing = !lyricsSyncing } }
                                 .semantics { selected = lyricsOnSync },
+                            measureRinged = lyricsOnMeasure && measureCancel == null, measureShown = measureShown,
+                            measureButton = Modifier
+                                .pointerInput(Unit) { detectTapGestures { lyricsOnSync = false; lyricsSyncing = false; lyricsOnMeasure = true; startMeasure() } }
+                                .semantics { selected = lyricsOnMeasure },
                         )
                     } else if (p.world == World.MUSIC) {
                         skin.MusicWorld(
@@ -1716,6 +1775,8 @@ fun worldNameRes(w: World): Int = when (w) {
 }
 
 /** LY-1: the push keys whose release the lyrics view acts on. */
+/** LS-1 part 2: how long a measurement's result stays up. */
+private const val MEASURE_SHOWN_MS = 6_000L
 private val LYRICS_PUSH_KEYS = setOf(Key.Enter, Key.DirectionCenter, Key.NumPadEnter)
 
 /** SP-1: whether the speed shows where it comes from (CAR or GPS): the phone's picture, and the Developer check. */

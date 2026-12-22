@@ -58,6 +58,9 @@ fun LyricsView(
     syncRinged: Boolean = false,
     syncing: Boolean = false,
     syncButton: Modifier = Modifier,
+    measureRinged: Boolean = false,
+    measureShown: MeasureShown? = null,
+    measureButton: Modifier = Modifier,
 ) {
     // Its own tag on an inner box: the caller's modifier may carry the slot's tag.
     Box(modifier.fillMaxSize()) { Box(Modifier.fillMaxSize().testTag(LYRICS_VIEW_TAG)) {
@@ -113,36 +116,71 @@ fun LyricsView(
         if (!f.lyrics.synced) Tag(stringResource(R.string.myplay_lyrics_not_synced), text, Modifier.align(Alignment.TopEnd))
         val showNudge = nudgeShownAt > 0 && SystemClock.uptimeMillis() - nudgeShownAt < NUDGE_SHOWN_MS
         if (showNudge && !syncing) Tag("%+.2f s".format(f.offsetMs / 1000.0), accent, Modifier.align(Alignment.TopCenter))
-        if (f.lyrics.synced) SyncButton(syncRinged, syncing, accent, text, syncButton.align(Alignment.TopStart))
-        if (syncing) SyncPanel(accent, text, Modifier.align(Alignment.TopCenter))
+        if (f.lyrics.synced) androidx.compose.foundation.layout.Row(
+            Modifier.align(Alignment.TopStart).padding(24.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            LyricsButton(stringResource(R.string.myplay_lyrics_sync), syncRinged, syncing, accent, text, syncButton.testTag(LYRICS_SYNC_TAG))
+            LyricsButton(stringResource(R.string.myplay_lyrics_measure), measureRinged, measureShown == MeasureShown.Listening, accent, text,
+                measureButton.testTag(LYRICS_MEASURE_TAG))
+        }
+        if (measureShown != null) MeasurePanel(measureShown, accent, text, Modifier.align(Alignment.TopCenter))
+        else if (syncing) SyncPanel(accent, text, Modifier.align(Alignment.TopCenter))
     } }
 }
 
-/** LS-1: the Sync button, a knob stop (the ring drawn by [carFocusHighlight] when the car's focus is on it, and by [ringed] for the engine's ring). */
+/** LS-1: Sync and Measure, knob stops (the ring drawn by [carFocusHighlight] when the car's focus is on it, and by [ringed] for the engine's ring); [on]: in use. */
 @Composable
-private fun SyncButton(ringed: Boolean, syncing: Boolean, accent: Color, text: Color, modifier: Modifier) {
+private fun LyricsButton(label: String, ringed: Boolean, on: Boolean, accent: Color, text: Color, modifier: Modifier) {
     val shape = MaterialTheme.shapes.medium
     Text(
-        stringResource(R.string.myplay_lyrics_sync),
-        color = if (syncing) Color.Black else text, fontSize = 26.sp, fontWeight = FontWeight.Medium,
-        modifier = modifier.padding(24.dp)
+        label,
+        color = if (on) Color.Black else text, fontSize = 26.sp, fontWeight = FontWeight.Medium,
+        modifier = modifier
             .then(if (ringed) Modifier.border(3.dp, accent, shape) else Modifier)
             .clip(shape).carFocusHighlight(shape)
-            .background(if (syncing) accent else Color.Black.copy(alpha = 0.35f))
-            .padding(horizontal = 22.dp, vertical = 10.dp)
-            .testTag(LYRICS_SYNC_TAG),
+            .background(if (on) accent else Color.Black.copy(alpha = 0.35f))
+            .padding(horizontal = 22.dp, vertical = 10.dp),
     )
+}
+
+/** LS-1 part 2: what the measurement shows: listening, then what it found (the new correction), or why not. */
+sealed interface MeasureShown {
+    data object Listening : MeasureShown
+    data class Measured(val correctionMs: Long) : MeasureShown
+    data object NotHeard : MeasureShown
+    data object Failed : MeasureShown
+    data object NoMic : MeasureShown
+}
+
+@Composable
+private fun MeasurePanel(shown: MeasureShown, accent: Color, text: Color, modifier: Modifier) {
+    androidx.compose.foundation.layout.Column(
+        modifier.padding(24.dp).clip(MaterialTheme.shapes.medium).background(Color.Black.copy(alpha = 0.6f))
+            .padding(horizontal = 24.dp, vertical = 10.dp).testTag(LYRICS_MEASURE_PANEL_TAG),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        when (shown) {
+            MeasureShown.Listening -> {
+                Text(stringResource(R.string.myplay_lyrics_measuring), color = accent, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.myplay_lyrics_measure_cancel), color = text.copy(alpha = 0.7f), fontSize = 18.sp)
+            }
+            is MeasureShown.Measured -> {
+                Text(stringResource(R.string.myplay_lyrics_measured, syncLabel(shown.correctionMs)), color = accent, fontSize = 34.sp, fontWeight = FontWeight.Bold)
+                Text(stringResource(whereRes()), color = text, fontSize = 20.sp)
+            }
+            MeasureShown.NotHeard -> Text(stringResource(R.string.myplay_lyrics_not_heard), color = text, fontSize = 24.sp, textAlign = TextAlign.Center)
+            MeasureShown.Failed -> Text(stringResource(R.string.myplay_lyrics_measure_failed), color = text, fontSize = 24.sp, textAlign = TextAlign.Center)
+            MeasureShown.NoMic -> Text(stringResource(R.string.myplay_lyrics_need_mic), color = text, fontSize = 24.sp, textAlign = TextAlign.Center)
+        }
+    }
 }
 
 /** LS-1: while syncing: this route's correction ("+75 ms"), where (car, Bluetooth, phone), and what the knob does. */
 @Composable
 private fun SyncPanel(accent: Color, text: Color, modifier: Modifier) {
     val c = LyricsSync.correction
-    val where = when {
-        LyricsSync.route == LyricsSync.CAR -> R.string.myplay_lyrics_sync_car
-        LyricsSync.route.startsWith("bt:") -> R.string.myplay_lyrics_sync_bluetooth
-        else -> R.string.myplay_lyrics_sync_phone
-    }
+    val where = whereRes()
     androidx.compose.foundation.layout.Column(
         modifier.padding(24.dp).clip(MaterialTheme.shapes.medium).background(Color.Black.copy(alpha = 0.6f))
             .padding(horizontal = 24.dp, vertical = 10.dp).testTag(LYRICS_SYNC_PANEL_TAG),
@@ -152,6 +190,13 @@ private fun SyncPanel(accent: Color, text: Color, modifier: Modifier) {
         Text(stringResource(where), color = text, fontSize = 20.sp)
         Text(stringResource(R.string.myplay_lyrics_sync_hint), color = text.copy(alpha = 0.7f), fontSize = 18.sp)
     }
+}
+
+/** LS-1: where the music is heard now, as the owner reads it. */
+private fun whereRes(): Int = when {
+    LyricsSync.route == LyricsSync.CAR -> R.string.myplay_lyrics_sync_car
+    LyricsSync.route.startsWith("bt:") -> R.string.myplay_lyrics_sync_bluetooth
+    else -> R.string.myplay_lyrics_sync_phone
 }
 
 /** LS-1: a correction as the owner reads it: "+75 ms", "−50 ms", "0 ms". */
@@ -175,3 +220,5 @@ private const val NUDGE_SHOWN_MS = 1_500L
 const val LYRICS_VIEW_TAG = "lyrics_view"
 const val LYRICS_SYNC_TAG = "lyrics_sync"
 const val LYRICS_SYNC_PANEL_TAG = "lyrics_sync_panel"
+const val LYRICS_MEASURE_TAG = "lyrics_measure"
+const val LYRICS_MEASURE_PANEL_TAG = "lyrics_measure_panel"
