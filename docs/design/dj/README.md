@@ -1,6 +1,7 @@
-# DJ: Auto DJ and two decks (design, for the owner's approval)
+# DJ: Auto DJ and two decks (design)
 
-Nothing is built yet. The pictures are drawings, not screenshots. Figures marked *estimate* have
+Approved by the owner on 2026-12-22 ("Build both", through the dispatcher). No app code yet; the speed test is done
+([stretch/README.md](stretch/README.md)). The pictures are drawings, not screenshots. Figures marked *estimate* have
 not been measured; stage 1 measures them.
 
 ## In short
@@ -14,13 +15,11 @@ not been measured; stage 1 measures them.
 - **No new library, no new permission, no network use.** The mixing and beat finding are our own code
   on Android's own decoder.
 
-## Questions for the owner
+## Decided
 
-1. **Is this the right look and set of controls?** (pictures below)
-2. **The double push while Auto DJ plays:** it is "next song" today. Recommended: it becomes "mix
-   into the next song now", also from the home screen.
-3. **The sub following the bass kill:** recommended off, or left out. The kill already takes the bass
-   out of the sound the sub gets, and the sub's level would change at a slightly different moment.
+1. The look and the controls are as drawn below.
+2. While Auto DJ plays, a double push means "mix into the next song now", also from the home screen.
+3. The sub does not follow the bass kill.
 
 ## Pictures
 
@@ -134,10 +133,10 @@ One mixer means both songs are counted on one sample clock, so once lined up the
   Nothing is allocated while playing. EQ and filter are standard biquads; every change is ramped over
   10 to 20 ms so nothing clicks. The bass kill is a steep low cut at about 200 Hz.
 - **Speed:** up to 1.5% is done by plain resampling (the pitch shift is about a quarter of a semitone).
-  Beyond that, our own time-stretch (WSOLA, a published method) keeps the pitch, and knows exactly which song
-  sample is playing, which the beat lock needs. media3's Sonic (Apache-2.0, already in the app) was made
-  for speech and does not give that exact position; it is the fallback if ours sounds worse. **Sound
-  quality on real music is the biggest unknown**; stage 1 compares both on the PC before any screen.
+  Beyond that, our own time-stretch keeps the pitch: short pieces skipped or repeated between the beats, sized
+  from the beat grid. It knows exactly which song sample is playing, which the beat lock needs. On the PC it measured as good as or
+  better than media3's Sonic (Apache-2.0, already in the app), which stays the fallback. See [stretch/README.md](stretch/README.md);
+  **nobody has listened to it yet**.
 - **Loudness:** each song's level is measured, so quiet and loud songs mix evenly.
 - **Formats:** what the phone decodes: MP3, AAC/M4A, FLAC, Ogg, Opus, WAV. Protected files are skipped and
   counted ("3 songs can't be mixed").
@@ -260,7 +259,7 @@ New code goes in its own `dj/` and `ui/car/myplay/dj/` folders. The code says "t
 |---|---|
 | Beat grid | Made-up drum tracks from 60 to 200 BPM: tempo within 0.05 BPM, beats within 10 ms; half/double; a drifting drummer; silence and speech give low confidence |
 | Crossfade | Equal power within 0.5 dB; one bass at a time; starts and ends on a phrase; no jumps; never past 8% |
-| Engine | Two click tracks at 122 and 126 BPM, mixed offline, stay within 5 ms for the whole mix; loops exact; no clipping |
+| Engine | Two click tracks at 122 and 126 BPM, mixed offline, each keep 95% of beats within 5 ms and none over 8 ms for the whole mix; loops exact; no clipping |
 | Parked check | Unknown, moving, 0 for under 3 s and passenger mode all refuse two decks; every row of the hand-over table; no sound started by driving off |
 | Session | Focus loss and return, "now" changes once per mix, position and speed for the lyrics |
 | Screens | Knob and pad walks, 1280x720 pictures, no waveform or list while moving |
@@ -269,6 +268,5 @@ Not covered by any test: how it sounds, and anything in the car. Release notes w
 
 ## Left out
 
-Scratching, headphone cueing (the car has one output), effects beyond the filter, recording, streaming services.
-The sub following the bass kill waits for question 3; if wanted, it only lowers the level and puts it back, and
-does nothing while Full bass is on.
+Scratching, headphone cueing (the car has one output), effects beyond the filter, recording, streaming services. The sub does not
+follow the bass kill (decided).
