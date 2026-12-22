@@ -1,7 +1,7 @@
 # DJ: Auto DJ and two decks (design)
 
-Approved by the owner on 2026-12-22 ("Build both", through the dispatcher). No app code yet; the speed test is done
-([stretch/README.md](stretch/README.md)). The pictures are drawings, not screenshots. Figures marked *estimate* have
+Approved by the owner on 2026-12-22 ("Build both", through the dispatcher). The speed test is done
+([stretch/README.md](stretch/README.md)) and the parts without a screen are built (see [Built so far](#built-so-far)); nothing in the app opens them yet. The pictures are drawings, not screenshots. Figures marked *estimate* have
 not been measured; stage 1 measures them.
 
 ## In short
@@ -116,8 +116,8 @@ light); they are a stop on the Auto DJ screen.
 **Choice: our own two-deck mixer in Kotlin, on Android's own parts.**
 
 ```
-file -> MediaExtractor + MediaCodec -> deck A buffer -> speed -> EQ, filter -> gain \
-file -> MediaExtractor + MediaCodec -> deck B buffer -> speed -> EQ, filter -> gain -> sum, limiter -> one AudioTrack
+file -> MediaExtractor + MediaCodec -> deck A's sound -> speed -> EQ, filter -> gain \
+file -> MediaExtractor + MediaCodec -> deck B's sound -> speed -> EQ, filter -> gain -> sum, limiter -> one AudioTrack
 ```
 
 One mixer means both songs are counted on one sample clock, so once lined up they stay lined up.
@@ -265,6 +265,31 @@ New code goes in its own `dj/` and `ui/car/myplay/dj/` folders. The code says "t
 | Screens | Knob and pad walks, 1280x720 pictures, no waveform or list while moving |
 
 Not covered by any test: how it sounds, and anything in the car. Release notes will say "not tried in the car".
+
+## Built so far
+
+In `app/src/main/java/net/prototux/aare/dj/`, with its tests beside the app's others. Not tried on a phone or in the car.
+
+| File | What |
+|---|---|
+| `SongAnalyzer`, `BeatGrid`, `SongAnalysis` | Finding and keeping the beats, bars, phrases, key, energy, loudness and cues |
+| `Tape`, `Stretcher` | Loops and jumps on the beat; the two ways to change speed, behind one interface |
+| `Dsp`, `Mixer` | EQ with bass kill, filter, limiter; two decks on one clock |
+| `MixPlan`, `AutoDj` | Where and how two songs meet, the song order, and playing it through |
+| `DecodedSong`, `SongDecoder` | A song file decoded to the phone's storage while it plays, so any place can be read at once |
+
+Measured on the PC:
+
+- **Beats:** made-up steady songs from 60 to 200 BPM: tempo within 0.01 BPM, beats within 4 ms. Speech, free piano and noise get no confidence.
+- **Mixes:** two click tracks (five pairs of tempos, all three styles): 95% of beats within 5 ms and none over 8 ms, for the whole mix.
+- **Work:** beat finding takes 1.5 s for a five-minute song, decoding not counted; playing and mixing about 0.3% of one core. 35 KB kept a song.
+- The speed change measures the same as the prototype in the listening samples.
+
+Changed from the plan: a song is decoded to a hidden temporary file (about 58 MB for five minutes, freed when it leaves the deck),
+because cues and loops need any place at once. Songs over 20 minutes are not mixed. Sonic is not wired in as a fallback: ours
+needs none so far, and the interface leaves room for it.
+
+Still to do before a phone can play it: the output to `AudioTrack`, the session, focus, and the screens.
 
 ## Left out
 

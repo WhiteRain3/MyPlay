@@ -35,7 +35,7 @@ class SongAnalyzerTest {
             val a = MadeUpSongs.analyse(m)
             assertTrue("$bpm: unsure, ${a.confidence}", a.sure)
             assertTrue("$bpm: not steady", a.grid!!.steady)
-            assertEquals("$bpm", bpm, a.grid!!.bpm / times(a.grid!!.bpm, bpm), 0.05)
+            assertEquals("$bpm", bpm, a.grid.bpm / times(a.grid.bpm, bpm), 0.05)
             assertTrue("$bpm: beats off by ${off(a, m).last()} ms", off(a, m).last() < 10)
         }
     }
@@ -117,7 +117,7 @@ class SongAnalyzerTest {
         val b = SongAnalysis.fromBytes(bytes)
         assertNotNull(b)
         assertEquals(a.grid!!.bpm, b!!.grid!!.bpm, 1e-9)
-        assertEquals(a.grid!!.phrase, b.grid!!.phrase)
+        assertEquals(a.grid.phrase, b.grid.phrase)
         assertEquals(a.cues, b.cues)
         assertEquals(a.loudness, b.loudness)
         assertTrue(a.wave.contentEquals(b.wave))
