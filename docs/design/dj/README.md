@@ -1,7 +1,7 @@
 # DJ: Auto DJ and two decks (design)
 
 Approved by the owner on 2026-12-22 ("Build both", through the dispatcher). The speed test is done
-([stretch/README.md](stretch/README.md)) and the parts without a screen are built (see [Built so far](#built-so-far)); nothing in the app opens them yet. The pictures are drawings, not screenshots. Figures marked *estimate* have
+([stretch/README.md](stretch/README.md)) and Auto DJ is built (see [Built so far](#built-so-far)); the two decks are not. The pictures are drawings, not screenshots. Figures marked *estimate* have
 not been measured; stage 1 measures them.
 
 ## In short
@@ -136,7 +136,7 @@ One mixer means both songs are counted on one sample clock, so once lined up the
   Beyond that, our own time-stretch keeps the pitch: short pieces skipped or repeated between the beats, sized
   from the beat grid. It knows exactly which song sample is playing, which the beat lock needs. On the PC it measured as good as or
   better than media3's Sonic (Apache-2.0, already in the app), which stays the fallback. See [stretch/README.md](stretch/README.md);
-  **nobody has listened to it yet**.
+  the owner listened to samples: "Sounds good".
 - **Loudness:** each song's level is measured, so quiet and loud songs mix evenly.
 - **Formats:** what the phone decodes: MP3, AAC/M4A, FLAC, Ogg, Opus, WAV. Protected files are skipped and
   counted ("3 songs can't be mixed").
@@ -289,7 +289,27 @@ Changed from the plan: a song is decoded to a hidden temporary file (about 58 MB
 because cues and loops need any place at once. Songs over 20 minutes are not mixed. Sonic is not wired in as a fallback: ours
 needs none so far, and the interface leaves room for it.
 
-Still to do before a phone can play it: the output to `AudioTrack`, the session, focus, and the screens.
+**Auto DJ, playable** (built 2026-12-22):
+
+| File | What |
+|---|---|
+| `DjPlayback`, `DjAudio`, `DjOutput`, `DjFocus` | Choosing, fetching and mixing song after song; the audio thread; the one `AudioTrack`; one audio focus |
+| `DjPlayer`, `Dj` | What the shared media session shows; the one DJ of the app |
+| `DjSongs`, `DjQueue`, `AnalysisStore`, `DjCheck`, `DjSettings` | The phone's music and picked folders; the order; what is known of each song; checking while charging; settings |
+| `ui/car/myplay/DjUi.kt` | The driving screen, round on ORBIT and square on DECK |
+
+- **Decoded songs** lie in the app's own cache folder (`cacheDir/dj`), never on shared storage. The file is deleted the moment it
+  is opened, and leftovers of a crash are swept at the start. With under about 200 MB free after the song, it is not decoded and the
+  screen says the phone's storage is nearly full; the song playing plays on.
+- **Session:** a media id starting `dj:`, from MyPlay itself only, puts the DJ's player in the audiobooks' session. Choosing a book stops
+  Auto DJ, and the other way round; the book keeps its place. The second root of the plan was not needed.
+- **Controls:** the DJ screen has the knob, except while a call, a map alert or a card with buttons is up. Media next and
+  previous are the mix and the way back, through the session, so a double push on the home mixes too.
+- **Opening it:** a dial place or a button ("Auto DJ" in both lists). Not in the Apps world yet.
+- **Left out:** the mix's place on the home's song ring. The clock now sits on that part of the ring and would hide it.
+- **Backup:** the order and the style; not the source or the folders, which belong to the phone.
+
+Still to do: the phone's page, the two decks, and trying it on a phone and in the car (nothing here has been).
 
 ## Left out
 

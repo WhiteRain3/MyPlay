@@ -43,6 +43,7 @@ import net.prototux.aare.dj.MixStyle
 import net.prototux.aare.dj.Turn
 import net.prototux.aare.ui.car.CarCall
 import net.prototux.aare.ui.car.CarLayout
+import net.prototux.aare.ui.car.CarNotice
 import net.prototux.aare.ui.car.CarScreen
 import net.prototux.aare.ui.car.CarShell
 import net.prototux.aare.ui.car.CarUiState
@@ -163,6 +164,22 @@ class AutoDjScreenTest {
         rule.waitForIdle()
         engine.performKeyInput { pressKey(Key.Tab) }
         assertEquals(listOf("style:1"), asked)
+    }
+
+    @Test fun `a card with buttons has the knob first, a plain one does not`() {
+        val state = show(playing)
+        rule.runOnIdle { state.notices.add(0, CarNotice("n1", "Anna K.", "Running late", null)) }
+        rule.waitForIdle()
+        engine.performKeyInput { pressKey(Key.Tab) }
+        assertEquals(listOf("style:1"), asked)
+        var called = 0
+        rule.runOnIdle { state.notices.add(0, CarNotice("n2", "Call back Anna?", "Missed at 14:32", null, listOf("Call" to { called++ }), asked = true)) }
+        rule.waitForIdle()
+        assertNull(ScreenKeys.top)
+        engine.performKeyInput { pressKey(Key.DirectionCenter) }
+        assertEquals(1, called)
+        assertEquals("the push was the card's, not a mix", listOf("style:1"), asked)
+        assertTrue(state.djOpen)
     }
 
     @Test fun `touch does the same`() {

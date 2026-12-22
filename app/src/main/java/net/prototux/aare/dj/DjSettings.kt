@@ -6,7 +6,7 @@ import android.net.Uri
 import androidx.core.content.edit
 import net.prototux.aare.Settings
 
-/** The DJ's settings. All but the picked folders move in a backup. */
+/** The DJ's settings. The order and the style move in a backup; the source and the picked folders belong to this phone. */
 const val KEY_DJ_SOURCE = "myplay_dj_source"
 const val KEY_DJ_ORDER = "myplay_dj_order"
 const val KEY_DJ_STYLE = "myplay_dj_style"
