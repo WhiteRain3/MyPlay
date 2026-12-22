@@ -74,7 +74,7 @@ class AudiobookService : MediaLibraryService() {
      * DJ: puts the player that [mediaId] belongs to in the session. The one leaving is paused first, and a
      * book's place kept, so the two never sound together. Main thread.
      */
-    private fun useFor(mediaId: String) {
+    internal fun useFor(mediaId: String) {
         val s = session ?: return
         val to: Player = if (DjPlayer.isDj(mediaId)) {
             djPlayer ?: DjPlayer(Dj.open(this)).also { p -> djPlayer = p; p.default = { net.prototux.aare.Settings(this).djSource } }
@@ -86,6 +86,8 @@ class AudiobookService : MediaLibraryService() {
         s.player = to
         DiagLog.add(if (to === bookPlayer) "media: the audiobooks' player" else "media: the DJ's player")
     }
+
+    @androidx.annotation.VisibleForTesting internal fun sessionForTest(): MediaLibrarySession? = session
 
     /** Where the book is now, kept for "Continue listening". */
     private fun save(player: Player) {
