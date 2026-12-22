@@ -103,7 +103,7 @@ class HomeLyricsCardTest {
 
 
     private fun show(lyrics: Lyrics, art: Bitmap?, positionMs: Long = 95_000, deck: Boolean = false, bell: Boolean = false, night: Boolean = true,
-                     sub: Boolean = false, map: Boolean = true): CarUiState {
+                     sub: Boolean = false, map: Boolean = true, streets: Boolean = false): CarUiState {
         cardTag = if (deck) LYRICS_CARD_TAG else LYRICS_STRIP_TAG
         val state = PadWalkStates.state(CarLayout.MAP_BEHIND, CarScreen.Dashboard).apply {
             if (!map) activeNavAppId = null
@@ -128,12 +128,26 @@ class HomeLyricsCardTest {
                     EngineSources.of(state, PadWalkStates.NoActions, context).copy(lyrics = lyrics)
                 }) {
                     CarShell(state, PadWalkStates.NoActions, appContent = { _, m -> Box(m.background(Color.DarkGray)) },
-                        navMap = { _, m -> Box(m.background(if (night) Color(0xFF0B1318) else Color(0xFFDCE3E8))) })
+                        navMap = { _, m -> if (streets) Streets(night, m) else Box(m.background(if (night) Color(0xFF0B1318) else Color(0xFFDCE3E8))) })
                 }
             }
         }
         rule.waitForIdle()
         return state
+    }
+
+    /** LY-2 (the dispatcher): a busy, real-looking map behind: blocks, streets and the route, night or day. */
+    @Composable
+    private fun Streets(night: Boolean, modifier: androidx.compose.ui.Modifier) = androidx.compose.foundation.Canvas(
+        modifier.background(if (night) Color(0xFF1D2433) else Color(0xFFEDE8DC))) {
+        val street = if (night) Color(0xFF39445A) else Color(0xFFFFFFFF)
+        val block = if (night) Color(0xFF242C3D) else Color(0xFFE2DCCD)
+        val park = if (night) Color(0xFF1F3A2C) else Color(0xFFB9E3B0)
+        for (i in 0..12) drawRect(if (i % 4 == 1) park else block, androidx.compose.ui.geometry.Offset(i * 120f - 40f, (i % 3) * 230f + 40f), androidx.compose.ui.geometry.Size(90f, 160f))
+        for (i in 0..8) drawLine(street, androidx.compose.ui.geometry.Offset(0f, i * 95f), androidx.compose.ui.geometry.Offset(size.width, i * 95f + 60f), 14f)
+        for (i in 0..12) drawLine(street, androidx.compose.ui.geometry.Offset(i * 120f, 0f), androidx.compose.ui.geometry.Offset(i * 120f - 80f, size.height), 10f)
+        drawLine(Color(0xFF3D8BFF), androidx.compose.ui.geometry.Offset(size.width * 0.5f, size.height), androidx.compose.ui.geometry.Offset(size.width * 0.55f, size.height * 0.1f), 22f, androidx.compose.ui.graphics.StrokeCap.Round)
+        drawLine(Color(0xFF3D8BFF), androidx.compose.ui.geometry.Offset(size.width * 0.55f, size.height * 0.1f), androidx.compose.ui.geometry.Offset(size.width, size.height * 0.08f), 22f, androidx.compose.ui.graphics.StrokeCap.Round)
     }
 
     private fun bounds(tag: String): Rect = rule.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
@@ -280,6 +294,21 @@ class HomeLyricsCardTest {
         assertTrue("one row", kotlin.math.abs(strip.center.y - sub.center.y) < 4f)
         assertClear()
         shot("ly2-strip-bell-sub-over-map-1280x720")
+    }
+
+    /** LY-2 (the dispatcher): over a busy map, night and day, a white cover's wash (the hardest case). */
+    @Test @Config(qualifiers = "w1280dp-h720dp-land-mdpi")
+    fun theGlassOverABusyMapNight() {
+        show(Lyrics(song), brightCover(), bell = true, sub = true, streets = true)
+        assertClear()
+        shot("ly2-glass-over-streets-1280x720-night")
+    }
+
+    @Test @Config(qualifiers = "w1280dp-h720dp-land-mdpi")
+    fun theGlassOverABusyMapDay() {
+        show(Lyrics(song), darkCover(), night = false, bell = true, sub = true, streets = true)
+        assertClear()
+        shot("ly2-glass-over-streets-1280x720-day")
     }
 
     @Test @Config(qualifiers = "w1280dp-h720dp-land-mdpi")
