@@ -100,6 +100,11 @@ class SongAnalysis(
 
 /** Musical keys, 0..11 major and 12..23 minor from C. */
 object Keys {
+    private val NAMES = listOf("C", "D♭", "D", "E♭", "E", "F", "G♭", "G", "A♭", "A", "B♭", "B")
+
+    /** "Am"; null when it is not known. */
+    fun name(key: Int): String? = if (key in 0..23) NAMES[key % 12] + if (key >= 12) "m" else "" else null
+
     /** Place on the circle of fifths, 0..11: a minor key sits with the major key that shares its notes. */
     private fun fifths(key: Int): Int = Math.floorMod((if (key >= 12) key - 12 + 3 else key) * 7, 12)
 

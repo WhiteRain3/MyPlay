@@ -28,6 +28,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -58,6 +60,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import net.prototux.aare.R
 import net.prototux.aare.dj.Dj
@@ -75,6 +78,8 @@ interface DjControls {
     fun mixNow()
     /** One style longer (1) or shorter (-1). */
     fun turnStyle(step: Int)
+    /** The two decks; null where there are none. */
+    val decks: DeckControls? get() = null
 
     class Real(private val context: Context) : DjControls {
         override val state get() = Dj.state
@@ -82,6 +87,7 @@ interface DjControls {
         override fun playPause() = Dj.playPause()
         override fun mixNow() = Dj.mixNow()
         override fun turnStyle(step: Int) = Dj.turnStyle(context, step)
+        override val decks get() = DeckControls.Real
     }
 }
 
@@ -155,10 +161,11 @@ data class DjColours(
 
 /**
  * Auto DJ's screen over the home, with the car's controls while it [holds] them: a turn is the mix style, a push
- * mixes now (or plays, when paused), Back and Menu close it and the music goes on. [picture]: only drawn.
+ * mixes now (or plays, when paused), Back and Menu close it and the music goes on. While [parked], pad up opens the two
+ * decks; the moment it is not, Auto DJ has them back. [picture]: only drawn. [refocus]: gives the engine the keys again; [onDecks]: whether the two decks have the screen.
  */
 @Composable
-internal fun AutoDjLayer(skin: MyPlaySkin, holds: Boolean, picture: Boolean, onClose: () -> Unit, modifier: Modifier) {
+internal fun AutoDjLayer(skin: MyPlaySkin, holds: Boolean, picture: Boolean, parked: Boolean, onDecks: (Boolean) -> Unit, refocus: () -> Unit, onClose: () -> Unit, modifier: Modifier) {
     val dj = djControls()
     val state by dj.state.collectAsState()
     val latest by rememberUpdatedState(state)
@@ -170,12 +177,28 @@ internal fun AutoDjLayer(skin: MyPlaySkin, holds: Boolean, picture: Boolean, onC
     if (!picture) {
         LaunchedEffect(Unit) { if (!latest.on) dj.start() }
         // An app took the screen: coming back from it is the plain home.
-        DisposableEffect(Unit) { onDispose { close() } }
+        DisposableEffect(Unit) { onDispose { dj.decks?.close(); close() } }
     }
+    val decks = state.decks
+    // Two decks were on the screen until the car moved off: say where they went.
+    val shown = remember { booleanArrayOf(false) }
+    var gone by remember { mutableStateOf(false) }
+    LaunchedEffect(parked) {
+        if (parked) { gone = false; return@LaunchedEffect }
+        if (!picture) dj.decks?.close()
+        if (shown[0]) { shown[0] = false; gone = true; delay(5_000); gone = false }
+    }
+    if (decks != null && parked) {
+        DisposableEffect(Unit) { shown[0] = true; onDecks(true); onDispose { onDecks(false) } }
+        dj.decks?.let { DecksLayer(skin, decks, it, holds, picture, refocus, onBack = { shown[0] = false; it.close() }, modifier) }
+        return
+    }
+    val canOpen = parked && dj.decks != null && state.on && state.now != null
     ScreenKeyHandler("auto dj", enabled = holds && !picture, onBack = onClose) { key, shift ->
         when (key) {
             Key.Tab -> { dj.turnStyle(if (shift) -1 else 1); true }
             Key.Enter, Key.DirectionCenter, Key.NumPadEnter -> { push(); true }
+            Key.DirectionUp -> { if (canOpen) dj.decks?.open(); true }
             else -> false
         }
     }
@@ -184,11 +207,30 @@ internal fun AutoDjLayer(skin: MyPlaySkin, holds: Boolean, picture: Boolean, onC
     androidx.compose.runtime.CompositionLocalProvider(LocalDjStyleShown provides holds) {
         skin.AutoDj(view, ::push, { to -> dj.turnStyle(to.ordinal - latest.style.ordinal) }, modifier.testTag(AUTO_DJ_TAG))
     }
+    val c = skin.djColours()
+    if (canOpen || gone) skin.DjScaled {
+        Box(Modifier.fillMaxSize()) {
+            val shape = if (skin.djCards) RoundedCornerShape(14.dp) else CircleShape
+            if (gone) Column(
+                Modifier.align(Alignment.TopCenter).padding(top = 44.dp).offset(x = 100.dp).clip(shape).background(c.glass).border(3.dp, c.now, shape).testTag(DECKS_GONE_TAG).padding(horizontal = 44.dp, vertical = 12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(stringResource(R.string.myplay_decks_parked), style = TextStyle(fontSize = 30.sp, fontWeight = FontWeight.ExtraBold, color = c.text), maxLines = 1)
+                Text(stringResource(R.string.myplay_decks_carries_on), style = TextStyle(fontSize = 25.sp, color = c.dim), maxLines = 1)
+            } else Box(
+                Modifier.align(Alignment.TopCenter).padding(top = 64.dp).offset(x = 15.dp).height(64.dp).carFocusHighlight(shape).clip(shape).background(c.glass).border(2.dp, c.edge, shape)
+                    .testTag(DECKS_OPEN_TAG).pointerInput(Unit) { detectTapGestures { dj.decks?.open() } }.padding(horizontal = 30.dp),
+                contentAlignment = Alignment.Center,
+            ) { Text("▴  " + stringResource(R.string.myplay_decks_open), style = TextStyle(fontSize = 27.sp, fontWeight = FontWeight.SemiBold, color = c.text), maxLines = 1) }
+        }
+    }
 }
 
 internal val LocalDjStyleShown = staticCompositionLocalOf { true }
 
 const val AUTO_DJ_TAG = "auto_dj"
+const val DECKS_OPEN_TAG = "auto_dj_decks"
+const val DECKS_GONE_TAG = "auto_dj_decks_gone"
 const val DJ_MIDDLE_TAG = "auto_dj_middle"
 fun djStyleTag(s: MixStyle) = "auto_dj_style_${s.name.lowercase()}"
 

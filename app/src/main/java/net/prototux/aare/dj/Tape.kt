@@ -64,6 +64,8 @@ internal class Tape(private val rate: Int) {
     val frames: Long get() = pcm.frames
     val looping: Boolean get() = loop > 0
     val loopLength: Int get() = loopBeats
+    /** The song place the loop starts at. */
+    val loopStart: Long get() = if (loop > 0) seamTo else 0
     val jumpWaiting: Boolean get() = loop == 0L && seamAt != NEVER
 
     fun load(p: Pcm, g: BeatGrid?) { pcm = p; grid = g; shift = 0; beatShift = 0; clearSeam() }

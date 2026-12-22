@@ -177,6 +177,8 @@ enum class ButtonAction(val id: String) {
     SUB_TOGGLE("sub_toggle"),
     /** DJ: Auto DJ's screen on the home; it starts playing if it isn't on. On no button by default. */
     OPEN_DJ("open_dj"),
+    /** DJ: the knob's next job on the two decks, where Menu does not reach MyPlay; nothing elsewhere. On no button by default. */
+    DJ_MODE("dj_mode"),
     NOTHING("nothing"),
     ;
 

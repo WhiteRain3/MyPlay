@@ -47,6 +47,8 @@ data class DjState(
     val problem: DjProblem? = null,
     /** Songs met so far that cannot be mixed. */
     val cantMix: Int = 0,
+    /** The two decks, while they are open: then [now] is the song heard more, and there is no [next]. */
+    val decks: DecksState? = null,
 )
 
 /** Decodes one song; a stand-in for [SongDecoder] in the tests. */
@@ -62,11 +64,11 @@ class Decoded(val pcm: Pcm?, val why: SongDecoder.Problem?)
  */
 class DjPlayback(
     private val songs: DjSongs,
-    private val store: AnalysisStore,
-    private val decoder: DjDecoder,
+    internal val store: AnalysisStore,
+    internal val decoder: DjDecoder,
     private val output: DjOutput,
     private val focus: DjFocus,
-    private val main: Handler,
+    internal val main: Handler,
     private val order: () -> SongOrder.Lead,
     style: MixStyle,
     private val rate: Int = RATE,
@@ -77,7 +79,9 @@ class DjPlayback(
     /** Several may listen: the player and the screens. */
     val changed = LinkedHashSet<(DjState) -> Unit>()
 
-    private var audio: DjAudio? = null
+    internal var audio: DjAudio? = null
+        private set
+    val desk = DjDesk(this)
     private val worker: ExecutorService = Executors.newSingleThreadExecutor { r -> Thread(r, "myplay-dj-songs").apply { isDaemon = true; priority = Thread.MIN_PRIORITY + 1 } }
     /** Frees the songs' storage, away from the audio thread. */
     private val closer: ExecutorService = Executors.newSingleThreadExecutor { r -> Thread(r, "myplay-dj-close").apply { isDaemon = true } }
@@ -93,8 +97,8 @@ class DjPlayback(
     private var goOn = false
     /** The song last handed to the audio thread as the next one. */
     private var handed: DjSong? = null
-    /** Belongs to the worker. */
-    private var queue: DjQueue? = null
+    /** Set by the worker. */
+    @Volatile private var queue: DjQueue? = null
 
     private fun set(s: DjState) { state = s; changed.toList().forEach { it(s) } }
 
@@ -107,7 +111,7 @@ class DjPlayback(
         pausedForOther = false
         ranOut = false
         goOn = false
-        audio?.tell { it.stop() }
+        audio?.silence()
         set(DjState(on = true, loading = true, playing = true, style = state.style))
         main.removeCallbacks(sleep)
         worker.execute {
@@ -136,6 +140,7 @@ class DjPlayback(
 
     private fun hold() {
         if (!state.on || !state.playing) return
+        if (desk.isOpen) { audio?.tellDecks { it.hold() }; return }
         audio?.tell { it.pause() }
         set(fresh().copy(playing = false))
         main.postDelayed(sleep, SLEEP_MS)
@@ -145,6 +150,7 @@ class DjPlayback(
         if (!state.on || state.playing) return
         if (!focus.take(::lost, ::back)) return
         pausedForOther = false
+        state.decks?.let { d -> audio?.tellDecks { it.goOn(); if (!it.playing) it.play(d.picked) }; return }
         main.removeCallbacks(sleep)
         if (ranOut) { if (state.nextReady) audio?.tell { it.startNext() } else audio?.tell { it.restart() } }
         ranOut = false
@@ -156,7 +162,7 @@ class DjPlayback(
     /** Mix into the next song from the next bar, or as soon as it is ready. */
     fun mixNow() {
         val s = state
-        if (!s.on || s.now == null || s.mixing || s.asked) return
+        if (!s.on || s.now == null || s.mixing || s.asked || s.decks != null) return
         if (!s.playing) resume()
         set(state.copy(asked = true))
         if (s.nextReady) audio?.tell { it.mixNow() }
@@ -165,14 +171,14 @@ class DjPlayback(
     /** This song from its start; in its first seconds, back to the last one with a mix. */
     fun previous() {
         val s = state
-        if (!s.on || s.mixing || s.now == null) return
+        if (!s.on || s.mixing || s.now == null || s.decks != null) return
         val last = s.last
         if (last == null || heard(s) > BACK_SECONDS) return seek(0.0)
         fetch(last.song, thenMix = true)
     }
 
     fun seek(seconds: Double) {
-        if (!state.on || state.mixing) return
+        if (!state.on || state.mixing || desk.isOpen) return
         audio?.tell { it.seek(seconds) }
         set(fresh().copy(position = seconds, untilMix = Double.NaN, at = SystemClock.elapsedRealtime()))
     }
@@ -189,7 +195,7 @@ class DjPlayback(
         main.removeCallbacks(sleep)
         main.removeCallbacks(watch)
         focus.leave()
-        audio?.let { a -> a.tell { it.stop() }; a.quit() }
+        audio?.let { a -> a.silence(); a.quit() }
         audio = null
         pausedForOther = false
         ranOut = false
@@ -201,11 +207,48 @@ class DjPlayback(
     /** For good: this object cannot be used again. */
     fun release() { stop(); worker.shutdown() }
 
-    private fun drop(p: Pcm) { try { closer.execute { p.close() } } catch (_: RejectedExecutionException) { p.close() } }
+    internal fun drop(p: Pcm) { try { closer.execute { p.close() } } catch (_: RejectedExecutionException) { p.close() } }
 
     /** Where the song is now, in seconds, as heard. */
     fun heard(s: DjState = state): Double =
         if (s.playing && s.at > 0) s.position + (SystemClock.elapsedRealtime() - s.at) / 1000.0 * s.speed else s.position
+
+    // ---- for the two decks ----
+
+    internal fun put(s: DjState) = set(s)
+    internal val round: Int get() = run
+    internal fun newTurn(s: DjSong) = Turn(++turns, s)
+    internal fun queued() = queue
+    /** The next song on its way is not wanted any more. */
+    internal fun dropFetch() { fetch++ }
+    internal fun work(job: (DjQueue?) -> Unit) { worker.execute { job(queue) } }
+    /** Small jobs that must not wait for a song being decoded. */
+    internal fun aside(job: () -> Unit) { try { closer.execute(job) } catch (_: RejectedExecutionException) { } }
+    internal fun takeFocus() = focus.take(::lost, ::back)
+    internal fun artOf(s: DjSong) = songs.art(s)
+    internal fun learned(id: String, a: SongAnalysis) { desk.found(id, a); audio?.let { if (desk.isOpen) it.tellDecks { d -> d.learn(id, a) } else it.tell { dj -> dj.learn(id, a) } } }
+    internal fun watchSoon() { main.removeCallbacks(watch); main.postDelayed(watch, DECKS_MS) }
+
+    /** The decks have started, or all stopped. */
+    internal fun playingIs(on: Boolean) {
+        main.removeCallbacks(sleep)
+        if (on) { pausedForOther = false; return }
+        if (!pausedForOther) focus.leave()
+        main.postDelayed(sleep, SLEEP_MS)
+    }
+
+    /** Auto DJ has the decks back, as [g] says. */
+    internal fun taken(g: TwoDecks.Given, turns: Map<String, Turn>, art: Map<String, ByteArray?>) {
+        val now = g.now?.let(turns::get) ?: return stop()
+        val next = g.next?.let(turns::get)
+        handed = next?.song
+        set(fresh().copy(decks = null, now = now, next = next, last = g.last?.let(turns::get), art = art[now.song.id], nextArt = g.next?.let(art::get), lastArt = g.last?.let(art::get),
+            nextReady = next != null && !g.mixing, mixing = g.mixing, playing = g.playing, asked = false, duration = now.song.seconds))
+        worker.execute { queue?.started(now.song) }
+        main.removeCallbacks(sleep)
+        if (!g.playing) main.postDelayed(sleep, SLEEP_MS)
+        if (!g.mixing && next == null) fetch(null, thenMix = false)
+    }
 
     // ---- the worker's part ----
 
@@ -221,7 +264,7 @@ class DjPlayback(
         val a = try { if (known == null) learn(s, got.pcm) { mine != run } else null } finally { got.pcm.close() }
         if (a != null) {
             q.learned(s)
-            main.post { if (mine == run) audio?.tell { it.learn(s.id, a) } }
+            main.post { if (mine == run) learned(s.id, a) }
         }
         main.post { if (mine == run) fetch(null, thenMix = false) }
         return true
@@ -245,11 +288,12 @@ class DjPlayback(
         if (state.now == null) stop()
     }
 
-    private fun learn(s: DjSong, pcm: Pcm, cancelled: () -> Boolean): SongAnalysis? =
+    internal fun learn(s: DjSong, pcm: Pcm, cancelled: () -> Boolean): SongAnalysis? =
         runCatching { analyse(pcm, rate, cancelled) }.getOrNull()?.also { store.put(s.id, it) }
 
     /** Gets [wanted], or else the best song to follow, ready to be mixed in. Main thread. */
     private fun fetch(wanted: DjSong?, thenMix: Boolean) {
+        if (desk.isOpen) return
         val mine = run
         val turn = ++fetch
         val stale = { mine != run || turn != fetch }
@@ -278,15 +322,15 @@ class DjPlayback(
 
     private fun begin(s: DjSong, loaded: LoadedSong) {
         if (!focus.take(::lost, ::back)) { drop(loaded.pcm); set(state.copy(problem = DjProblem.NO_SOUND)); return stop() }
-        val a = audio ?: DjAudio(output, rate, ::drop) { main.post { set(state.copy(problem = DjProblem.NO_SOUND)); stop() } }.also { audio = it; it.start() }
+        val a = audio ?: DjAudio(output, rate, ::drop) { main.post { set(state.copy(problem = DjProblem.NO_SOUND)); stop() } }.also { a -> audio = a; a.onDecks = { main.post { desk.look() } }; a.start() }
         val mine = run
         val style = state.style
         val play = state.playing
         a.tell { dj ->
             dj.style = style
-            dj.onNow = { l -> main.post { if (mine == run) nowIs(l.id) } }
-            dj.onMixed = { main.post { if (mine == run) mixed() } }
-            dj.onEnd = { main.post { if (mine == run) ended() } }
+            dj.onNow = { l -> main.post { if (mine == run && !desk.isOpen) nowIs(l.id) } }
+            dj.onMixed = { main.post { if (mine == run && !desk.isOpen) mixed() } }
+            dj.onEnd = { main.post { if (mine == run && !desk.isOpen) ended() } }
             dj.start(loaded)
             if (!play) dj.pause()
         }
@@ -355,6 +399,7 @@ class DjPlayback(
         hold()
         // A call: go on after it. Another player: that is what is wanted now.
         pausedForOther = forAWhile && was
+        if (desk.isOpen && forAWhile) return
         if (!forAWhile) focus.leave()
     }
 
@@ -368,7 +413,7 @@ class DjPlayback(
     private val sleep = Runnable { if (state.on && !state.playing) stop() }
 
     private val watch = object : Runnable {
-        override fun run() { if (state.on) { if (state.playing) look(); main.postDelayed(this, WATCH_MS) } }
+        override fun run() { if (state.on) { if (desk.isOpen) desk.look() else if (state.playing) look(); main.postDelayed(this, if (desk.isOpen) DECKS_MS else WATCH_MS) } }
     }
 
     /** The state with the audio thread's latest figures. */
@@ -383,6 +428,7 @@ class DjPlayback(
         const val RATE = 48_000
         const val BACK_SECONDS = 5.0
         private const val WATCH_MS = 250L
+        private const val DECKS_MS = 100L
         private const val SLEEP_MS = 10 * 60_000L
     }
 }

@@ -163,13 +163,19 @@ object DeckSkin : MyPlaySkin by OrbitSkin {
 
     /** DJ: Auto DJ in DECK's square cards. */
     @Composable
-    override fun AutoDj(view: net.prototux.aare.ui.car.myplay.DjView, onPush: () -> Unit, onStyle: (net.prototux.aare.dj.MixStyle) -> Unit, modifier: Modifier) {
+    override fun djColours(): net.prototux.aare.ui.car.myplay.DjColours {
         val night = LocalSkinTokens.current.night
         val p = Deck.paper(night)
-        val c = net.prototux.aare.ui.car.myplay.DjColours(p.text, p.secondary, p.secondary.copy(alpha = 0.3f), Deck.cardColour(World.MUSIC, night), Color.Transparent, p.halo,
+        return net.prototux.aare.ui.car.myplay.DjColours(p.text, p.secondary, p.secondary.copy(alpha = 0.3f), Deck.cardColour(World.MUSIC, night), Color.Transparent, p.halo,
             Deck.hue(World.MUSIC, night), Deck.hue(World.CAR, night), if (night) Color(0xFF17102B) else Color.White)
-        Box(modifier) { DeckScaled { net.prototux.aare.ui.car.myplay.AutoDjFace(view, c, cards = true, onPush, onStyle) } }
     }
+    override val djCards get() = true
+    // Said here and not left to the one in [MyPlaySkin]: that would go through ORBIT, with its colours.
+    @Composable
+    override fun AutoDj(view: net.prototux.aare.ui.car.myplay.DjView, onPush: () -> Unit, onStyle: (net.prototux.aare.dj.MixStyle) -> Unit, modifier: Modifier) {
+        Box(modifier) { DjScaled { net.prototux.aare.ui.car.myplay.AutoDjFace(view, djColours(), djCards, onPush, onStyle) } }
+    }
+    @Composable override fun DjScaled(content: @Composable () -> Unit) = DeckScaled(content)
 
     @Composable override fun tokens(night: Boolean): SkinTokens = Deck.tokens(night)
 

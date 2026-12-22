@@ -43,9 +43,10 @@ class DjPlayer(private val dj: DjPlayback, looper: Looper = Looper.getMainLooper
             return b.setAvailableCommands(can.build()).setPlayWhenReady(s.on && s.playing, PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
                 .setPlaybackState(STATE_IDLE).build()
         }
-        if (!s.mixing) can.addAll(COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM, COMMAND_SEEK_TO_PREVIOUS)
-        if (!s.mixing && s.next != null) can.addAll(COMMAND_SEEK_TO_NEXT, COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
-        if (!s.mixing && s.last != null) can.add(COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
+        val free = !s.mixing && s.decks == null
+        if (free) can.addAll(COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM, COMMAND_SEEK_TO_PREVIOUS)
+        if (free && s.next != null) can.addAll(COMMAND_SEEK_TO_NEXT, COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
+        if (free && s.last != null) can.add(COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
         val turns = listOfNotNull(s.last, now, s.next)
         val ms = (dj.heard(s) * 1000).toLong()
         return b.setAvailableCommands(can.build())

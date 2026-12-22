@@ -517,9 +517,20 @@ interface MyPlaySkin {
 
     /** DJ: Auto DJ's driving screen over the map, between the home's turn, hub and clock. */
     @Composable fun AutoDj(view: DjView, onPush: () -> Unit, onStyle: (net.prototux.aare.dj.MixStyle) -> Unit, modifier: Modifier) {
-        val t = LocalSkinTokens.current
-        Box(modifier) { AutoDjFace(view, DjColours(t.onSurface, t.dim, t.dim.copy(alpha = 0.35f), t.surface, t.dim.copy(alpha = 0.3f), t.background, t.accent, Color(0xFFFFC24A), t.onAccent), cards = true, onPush, onStyle) }
+        Box(modifier) { DjScaled { AutoDjFace(view, djColours(), djCards, onPush, onStyle) } }
     }
+
+    /** DJ: the colours of its screens (deck A or the song now, deck B or the next one). */
+    @Composable fun djColours(): DjColours {
+        val t = LocalSkinTokens.current
+        return DjColours(t.onSurface, t.dim, t.dim.copy(alpha = 0.35f), t.surface, t.dim.copy(alpha = 0.3f), t.background, t.accent, Color(0xFFFFC24A), t.onAccent)
+    }
+
+    /** DJ: square parts in place of round ones. */
+    val djCards: Boolean get() = true
+
+    /** DJ: its screens are laid out at 1280x720 and brought to the car's size as the rest of the look is. */
+    @Composable fun DjScaled(content: @Composable () -> Unit) = content()
 
     /** LY-3: the home's lyrics card, [width] wide; the default draws [LyricsCard] in the artwork's colours, else the tokens'. */
     @Composable fun HomeLyrics(card: HomeLyricCard, width: Dp, modifier: Modifier) {

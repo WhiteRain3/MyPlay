@@ -490,6 +490,8 @@ class CarRuntime(
         val wasParked = ui.videoParked
         ui.videoParked = parked
         if (wasParked && !parked) startSoundOnly()
+        // DJ: two decks are for a parked car: Auto DJ carries on with what plays.
+        if (wasParked && !parked) net.prototux.aare.dj.Dj.checkParked()
     }
 
     // SO-2: the Preview starts parked (after carDrivingKnown, as initialisers run in order).
@@ -599,6 +601,7 @@ class CarRuntime(
 
     fun start() {
         running += this
+        net.prototux.aare.dj.Dj.checkParked()
         // Messages, directions and now playing all need the listener bound: make sure it is.
         CarNotificationListener.rebind(context)
         NavTextCheck.reset() // MyPlay (N3 check): each connection logs its texts afresh
@@ -635,6 +638,7 @@ class CarRuntime(
 
     fun stop() {
         running.remove(this)
+        net.prototux.aare.dj.Dj.checkParked()
         hostedApps.releaseAll() // VA-8
         main.removeCallbacks(recheckParked) // SO-3
         ui.soundOnly = null // SO-1
