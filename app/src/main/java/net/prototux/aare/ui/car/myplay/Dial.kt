@@ -28,6 +28,8 @@ sealed interface DialTarget {
     data object Blackout : DialTarget { override val id get() = "blackout" }
     /** SB-1: the Sub sheet (AudiSub's sub); nothing while AudiSub isn't connected. */
     data object Sub : DialTarget { override val id get() = "sub" }
+    /** SB-2: the sub on or off in one press. */
+    data object SubToggle : DialTarget { override val id get() = "sub_toggle" }
 
     companion object {
         fun byId(id: String?): DialTarget? {
@@ -41,6 +43,7 @@ sealed interface DialTarget {
                 s == "nothing" -> Nothing
                 s == "blackout" -> Blackout
                 s == "sub" -> Sub
+                s == "sub_toggle" -> SubToggle
                 else -> null
             }
         }
@@ -95,7 +98,7 @@ object Dial {
 
     /** Every target a place can be given: the worlds, Audiobooks, the lyrics, home, Blackout, nothing, then [apps] (id, label). */
     fun choices(appIds: List<String>): List<DialTarget> =
-        World.entries.map { DialTarget.Of(it) } + listOf(DialTarget.Audiobooks, DialTarget.Lyrics, DialTarget.Home, DialTarget.Blackout, DialTarget.Sub, DialTarget.Nothing) +
+        World.entries.map { DialTarget.Of(it) } + listOf(DialTarget.Audiobooks, DialTarget.Lyrics, DialTarget.Home, DialTarget.Blackout, DialTarget.Sub, DialTarget.SubToggle, DialTarget.Nothing) +
             appIds.map { DialTarget.App(it) }
 }
 

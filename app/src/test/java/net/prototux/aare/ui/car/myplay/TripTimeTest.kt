@@ -97,7 +97,10 @@ class TripTimeTest {
         HomeSlots.from(state, time, now).trip!!.let { assertNull(it.arrival); assertNull(it.timeLeft); assertEquals("9.4 km", it.distanceLeft) } // KA-3: metres from 1 km up read as km
     }
 
-    private fun show(deck: Boolean, show: TripTimeShow, speed: Boolean = true, leftS: Long = 840, arrivalMs: Long? = null): CarUiState {
+    private fun show(deck: Boolean, show: TripTimeShow, speed: Boolean = true, leftS: Long = 840, arrivalMs: Long? = null, h24: Boolean = true): CarUiState {
+        // The phone's 12 or 24 hour style, set each time (it would carry over from the test before).
+        android.provider.Settings.System.putString(androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>().contentResolver,
+            android.provider.Settings.System.TIME_12_24, if (h24) "24" else "12")
         val state = PadWalkStates.state(CarLayout.MAP_BEHIND, CarScreen.Dashboard).apply {
             enginePreview = true; night = true; tripTime = show
             if (deck) engineLanguage = "deck"
@@ -127,7 +130,8 @@ class TripTimeTest {
     @Test @Config(qualifiers = "w1280dp-h720dp-land-mdpi")
     fun orbitsSpeedHubShowsBoth() {
         show(deck = false, show = TripTimeShow.BOTH)
-        rule.onNodeWithText("14 min", substring = true).assertExists()
+        // ET-2: whole, or with its units shortened ("14m"), as it fits.
+        assertTrue(rule.onAllNodes(androidx.compose.ui.test.hasText("14 min · ", substring = true).or(androidx.compose.ui.test.hasText("14m · ", substring = true))).fetchSemanticsNodes().isNotEmpty())
         shot("trip-time-orbit-both-1280x720")
     }
 
@@ -145,40 +149,32 @@ class TripTimeTest {
         shot("trip-time-deck-both-1280x720")
     }
 
-    /** ET-1 follow-up: the speed disc never fits its time below 18 sp: one line, else two, else the time left alone. */
-    @Test fun theSpeedDiscsTimeHasAFloor() {
-        val o = net.prototux.aare.ui.car.myplay.orbit.OrbitSkin
-        assertEquals(OrbitSkin.HubTimeLayout.ONE_LINE, o.hubTimeLayout(1f, 1f))
-        assertEquals(OrbitSkin.HubTimeLayout.ONE_LINE, o.hubTimeLayout(0.7f, 1f)) // 18.2 sp
-        assertEquals(OrbitSkin.HubTimeLayout.TWO_LINES, o.hubTimeLayout(0.6f, 1f))
-        assertEquals(OrbitSkin.HubTimeLayout.TWO_LINES, o.hubTimeLayout(0.5f, 0.7f))
-        assertEquals(OrbitSkin.HubTimeLayout.LEFT_ONLY, o.hubTimeLayout(0.5f, 0.6f))
-    }
-
     /** "1 h 25 min · 10:31 AM": in the phone's 12 or 24 hour style; never below the floor. */
     private fun longRoute(h24: Boolean, name: String): String {
         android.provider.Settings.System.putString(androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>().contentResolver,
             android.provider.Settings.System.TIME_12_24, if (h24) "24" else "12")
         val arrival = java.util.Calendar.getInstance().apply { set(java.util.Calendar.HOUR_OF_DAY, 10); set(java.util.Calendar.MINUTE, 31); set(java.util.Calendar.SECOND, 0) }.timeInMillis
-        show(deck = false, show = TripTimeShow.BOTH, leftS = 85 * 60, arrivalMs = arrival)
-        rule.onNodeWithText("1 h 25 min", substring = true).assertExists()
+        show(deck = false, show = TripTimeShow.BOTH, leftS = 85 * 60, arrivalMs = arrival, h24 = h24)
         shot(name)
         val o = net.prototux.aare.ui.car.myplay.orbit.OrbitSkin
-        return OrbitSkin.HubTimeLayout.entries.first { l ->
+        return TripTimeFit.Form.entries.first { l ->
             rule.onAllNodes(androidx.compose.ui.test.hasTestTag(o.HUB_TIME_TAG + "_" + l.name.lowercase()), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
         }.name
     }
 
+    /** ET-2: one line on the speed disc (two reached into the ring); here too long at 18 sp, so the time left alone. */
     @Test @Config(qualifiers = "w1280dp-h720dp-land-mdpi")
     fun aLongRouteIn12HourStyle() {
         val layout = longRoute(h24 = false, name = "trip-time-orbit-long-12h-1280x720")
-        rule.onNodeWithText("10:31", substring = true).assertExists()
-        assertEquals("two lines rather than too small", "TWO_LINES", layout)
+        assertEquals("LEFT_ONLY", layout)
+        rule.onNodeWithText("1h 25m").assertExists()
     }
 
     @Test @Config(qualifiers = "w1280dp-h720dp-land-mdpi")
     fun aLongRouteIn24HourStyle() {
-        longRoute(h24 = true, name = "trip-time-orbit-long-24h-1280x720")
-        rule.onNodeWithText("10:31", substring = true).assertExists()
+        // ET-2: "1h 25m · 10:31" is wider than the ring's inside even at 18 sp: the time left alone.
+        val layout = longRoute(h24 = true, name = "trip-time-orbit-long-24h-1280x720")
+        assertTrue("one line, never two: $layout", layout != "TWO_LINES")
+        rule.onNodeWithText("1h 25m", substring = true).assertExists()
     }
 }

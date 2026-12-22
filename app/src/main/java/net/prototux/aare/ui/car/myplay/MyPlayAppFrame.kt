@@ -164,7 +164,9 @@ internal fun MyPlayAppFrame(
     val currentNoticeDismiss by rememberUpdatedState(noticeActions[NOTICE_DISMISS])
     val currentCallActions by rememberUpdatedState(callActions)
     // Back as the system's Back too (not only as a key): it dismisses a notice holding the knob.
-    BackHandler(enabled = noticeKnob) { currentNoticeDismiss?.invoke() }
+    net.prototux.aare.ui.car.OverlayBackHandler("notice", enabled = noticeKnob) { currentNoticeDismiss?.invoke() }
+    // KA-4: a passing note (no buttons) over the app closes on Back or Menu too, before the app's own Back.
+    net.prototux.aare.ui.car.OverlayBackHandler("note", enabled = !ringing && !noticeKnob && notice != null) { notice?.let { sources.notifications.dismiss(it) } }
     fun choose(id: String) { if (ringing) callChosen = id else noticeChosen = id }
     fun modalKey(key: Key, shift: Boolean): Boolean {
         val live = (if (ringing) callBoxes else noticeBoxes).filterKeys { it in currentActions }
@@ -188,13 +190,11 @@ internal fun MyPlayAppFrame(
     val ringHeld by rememberUpdatedState(modal)
     val letterRing: (@Composable (LetterRingInput, Modifier) -> Unit)? = remember(skin.letterRing) {
         skin.letterRing?.let { draw -> { input, m ->
-            // KA-2: while the ring is open, a knob push types at once, on its down, and Back held
-            // clears the text (CarInputs).
-            val inputNow by rememberUpdatedState(input)
+            // KA-2: while the ring is open, a knob push types at once, on its down (CarInputs).
+            // KB-3: Back leaves it (the ring's own BackHandler); pad left held clears.
             androidx.compose.runtime.DisposableEffect(Unit) {
                 state.letterRingOpen = true
-                state.letterRingClear = { if (ringHeld) false else { LetterRing.clear(inputNow); true } }
-                onDispose { state.letterRingOpen = false; state.letterRingClear = null }
+                onDispose { state.letterRingOpen = false }
             }
             draw(input.heldBy { ringHeld }, m)
         } }

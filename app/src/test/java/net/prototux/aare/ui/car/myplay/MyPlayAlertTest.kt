@@ -82,6 +82,28 @@ class MyPlayAlertTest {
         rule.onNodeWithTag(SLOT_CHOOSER).assertExists()
     }
 
+    /** The Reviewer (FC-1): while the map alert forces the ring, Back and Menu keep their usual job (twice). */
+    @Test @Config(qualifiers = "w1280dp-h720dp-land-mdpi")
+    fun anAlertLeavesBackAndMenuTheirJob() {
+        net.prototux.aare.ui.car.CarFocusVisibility.keyInput = true
+        try {
+            val o = net.prototux.aare.ui.car.CarOverlays
+            val state = show()
+            rule.runOnIdle { state.homePad = emptyMap(); appAlert = alert() }
+            rule.waitForIdle()
+            rule.onNodeWithTag(SLOT_MAP_ALERT).assertExists()
+            repeat(2) { n ->
+                val step = o.step(o.top != null, o.focusShown)
+                if (step == net.prototux.aare.ui.car.CarOverlays.Step.CLEAR_FOCUS) rule.runOnIdle { o.clearFocus!!.invoke() }
+                rule.waitForIdle()
+                assertEquals("press ${n + 1}", net.prototux.aare.ui.car.CarOverlays.Step.NORMAL, step)
+            }
+            rule.onNodeWithTag(SLOT_MAP_ALERT).assertExists()
+        } finally {
+            net.prototux.aare.ui.car.CarFocusVisibility.keyInput = false
+        }
+    }
+
     private fun aNotice() = net.prototux.aare.ui.car.CarNotice("n1", "Anna K.", "Running late", null, listOf("Reply" to { ran += "reply" }))
 
     /** NR-1: a notice, then an alert: the notice going leaves the ring on the alert; both gone, it is back where it was. */

@@ -258,15 +258,30 @@ class SubSheetTest {
     }
 
     @Test @Config(qualifiers = "w1280dp-h720dp-land-mdpi")
-    fun backClosesAndSoDoesSixSecondsIdle() {
+    fun backClosesAndSoDoesEightSecondsIdle() {
         show(sub())
         open()
         rule.runOnIdle { rule.activity.onBackPressedDispatcher.onBackPressed() }
         rule.onNodeWithTag(SUB_SHEET_TAG).assertDoesNotExist()
         open()
-        rule.mainClock.advanceTimeBy(5_000)
+        rule.mainClock.advanceTimeBy(7_000)
         rule.onNodeWithTag(SUB_SHEET_TAG).assertExists()
         rule.mainClock.advanceTimeBy(1_500)
+        rule.onNodeWithTag(SUB_SHEET_TAG).assertDoesNotExist()
+    }
+
+    /** SB-2: turning the knob keeps the sheet open: every detent starts the 8 s again. */
+    @Test @Config(qualifiers = "w1280dp-h720dp-land-mdpi")
+    fun turningKeepsItOpen() {
+        show(sub())
+        open()
+        repeat(3) {
+            rule.mainClock.advanceTimeBy(6_000)
+            engine.performKeyInput { pressKey(Key.Tab) }
+            rule.onNodeWithTag(SUB_SHEET_TAG).assertExists()
+        }
+        assertEquals(3, sent.count { it.startsWith("bass:") })
+        rule.mainClock.advanceTimeBy(9_000)
         rule.onNodeWithTag(SUB_SHEET_TAG).assertDoesNotExist()
     }
 
@@ -356,5 +371,27 @@ class SubSheetTest {
     fun picturesNoBassKnob() {
         show(sub(knob = false, bass = null))
         open(); save("orbit-sheet-no-bass-knob-night")
+    }
+
+    /** SB-2, for the review: the one-press note on the car screen, and the one without a sub. */
+    @Test @Config(qualifiers = "w1280dp-h720dp-land-mdpi")
+    fun picturesOnOffNotes() {
+        val state = show(sub(on = false))
+        rule.runOnIdle { state.notices.add(net.prototux.aare.ui.car.CarNotice("n1", "Sub", "Off", null, emptyList())) }
+        rule.waitForIdle(); save("orbit-sub-toggle-off-note-night")
+        rule.runOnIdle { state.notices.clear(); state.sub = null; state.notices.add(net.prototux.aare.ui.car.CarNotice("n2", "Sub", "Sub not connected", null, emptyList())) }
+        rule.waitForIdle(); save("orbit-sub-toggle-not-connected-night")
+    }
+
+    /** KA-4: the sheet is an overlay while open (so a short Menu closes it too). */
+    @Test @Config(qualifiers = "w1280dp-h720dp-land-mdpi")
+    fun theSheetIsAnOverlay() {
+        show(sub())
+        assertEquals(null, net.prototux.aare.ui.car.CarOverlays.top)
+        open()
+        assertEquals("sub sheet", net.prototux.aare.ui.car.CarOverlays.top)
+        rule.runOnIdle { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        rule.waitForIdle()
+        assertEquals(null, net.prototux.aare.ui.car.CarOverlays.top)
     }
 }

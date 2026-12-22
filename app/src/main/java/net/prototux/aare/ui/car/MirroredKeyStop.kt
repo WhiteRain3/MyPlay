@@ -82,7 +82,8 @@ internal fun MirroredKeyStop(
                 }
                 true
             }
-            .carFocusHighlight(MaterialTheme.shapes.small)
+            // YT-1: rings only, no veil: this stop lies over the whole app, and a veil tinted its picture.
+            .carFocusHighlight(MaterialTheme.shapes.small, veil = false)
             .focusRequester(ring)
             .focusable(),
     ) {

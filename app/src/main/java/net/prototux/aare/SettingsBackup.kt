@@ -101,7 +101,9 @@ object SettingsBackup {
         for ((key, value) in all) {
             val type = ALLOWED[key] ?: continue
             if (value == null) continue
-            encode(type, value)?.let { settings.put(key, it) }
+            // MyPlay (LS-1): some values go in a file only in part.
+            val shared = MyPlayBackupKeys.forFile(key, value) ?: continue
+            encode(type, shared)?.let { settings.put(key, it) }
         }
         return JSONObject().put(FORMAT_KEY, FORMAT_VERSION).put(SETTINGS_KEY, settings)
     }
@@ -121,7 +123,7 @@ object SettingsBackup {
         val skipped = ArrayList<String>()
         for (key in settings.keys()) {
             val type = ALLOWED[key]
-            val value = type?.let { decode(it, settings.get(key)) }
+            val value = type?.let { decode(it, settings.get(key)) }?.let { MyPlayBackupKeys.forFile(key, it) }
             // The photo behind "custom" isn't in the file, so it would leave the dashboard blank.
             if (value == null || (key == "wallpaper" && value == Settings.WALLPAPER_CUSTOM)) skipped += key
             else values[key] = value

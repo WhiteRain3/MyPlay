@@ -31,8 +31,12 @@ import androidx.compose.ui.unit.dp
  * filled with the accent colour (the play button). So there is also a light veil under the
  * content and a second ring just inside the border, in the colour that contrasts with the accent.
  * The veil and the inner ring are taken from JVKeller's fork of AARE (commit a08c2073).
+ *
+ * YT-1: [veil] false for a stop laid over another app's picture (a phone app on the car screen): the
+ * veil there covered the whole picture, a tint over the video ("a bluish overlay"); its rings are
+ * enough to show the knob is in the app.
  */
-fun Modifier.carFocusHighlight(shape: Shape): Modifier = composed {
+fun Modifier.carFocusHighlight(shape: Shape, veil: Boolean = true): Modifier = composed {
     var focused by remember { mutableStateOf(false) }
     val color = MaterialTheme.colorScheme.primary
     val inner = MaterialTheme.colorScheme.onPrimary
@@ -40,7 +44,7 @@ fun Modifier.carFocusHighlight(shape: Shape): Modifier = composed {
     keepFocusedVisible() // MyPlay: scrolled fully into view, see MyPlayFocus.kt
         .onFocusChanged { focused = it.isFocused }
         .drawWithContent {
-            if (shown) drawOutline(shape.createOutline(size, layoutDirection, this), inner.copy(alpha = FOCUS_VEIL_ALPHA))
+            if (shown && veil) drawOutline(shape.createOutline(size, layoutDirection, this), inner.copy(alpha = FOCUS_VEIL_ALPHA))
             drawContent()
             if (!shown) return@drawWithContent
             val w = FOCUS_INNER_RING.toPx()

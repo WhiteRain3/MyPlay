@@ -178,11 +178,6 @@ class CarUiState {
     /** SB-1: the Sub sheet is open: it shows the sub's changes itself, so no note is put up for them. Main thread. */
     var subSheetOpen = false
 
-    /**
-     * KA-2: while the letter ring is open, Back held clears its text (true: done; false: something
-     * over the ring holds the knob, so Back held does what the button table says). Main thread.
-     */
-    var letterRingClear: (() -> Boolean)? = null
 
     /**
      * SO-1: the car says it is parked (speed 0). Unknown counts as moving, and nothing lifts it
@@ -329,6 +324,8 @@ interface CarActions {
     fun blackout() = Unit
     /** SB-1: commands to the sub through AudiSub; null while there is none (no AudiSub, or not connected to the car). */
     fun sub(): net.prototux.aare.sub.SubControls? = null
+    /** SB-2: the sub on or off in one press (a button, the dial), with its note; "Sub not connected" without one. */
+    fun toggleSub() = Unit
     /** DE-1: a short notice on the car screen (a few seconds), e.g. "App not on the car". */
     fun say(text: String) = Unit
 }
