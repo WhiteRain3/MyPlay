@@ -30,6 +30,6 @@ object SyncMicNotice {
         SyncMeasure.Result.NoMic -> "needs the microphone"
     }
 
-    /** The phone's page with "Allow the microphone" (Car > Voice); Car > Lyrics once it has the card too. */
-    const val MIC_ROUTE = "car/voice"
+    /** The phone's page with "Allow the microphone" for the lyrics (Car > Lyrics, the Phone worker's card). */
+    const val MIC_ROUTE = "car/lyrics"
 }

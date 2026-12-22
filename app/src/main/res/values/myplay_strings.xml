@@ -238,7 +238,7 @@
     <string name="myplay_lyrics_measured" translatable="false">Measured: %1$s</string>
     <string name="myplay_lyrics_not_heard" translatable="false">Couldn\'t hear the beeps. Turn the volume up and try again</string>
     <string name="myplay_lyrics_measure_failed" translatable="false">Couldn\'t measure. Try again</string>
-    <string name="myplay_lyrics_need_mic" translatable="false">Allow the microphone on the phone (Car › Voice)</string>
+    <string name="myplay_lyrics_need_mic" translatable="false">Allow the microphone on the phone (Car › Lyrics)</string>
     <string name="myplay_lyrics_sync_channel" translatable="false">Lyrics sync</string>
     <string name="myplay_lyrics_sync_mic_title" translatable="false">Allow the microphone to sync the lyrics</string>
     <string name="myplay_lyrics_sync_mic_text" translatable="false">MyPlay listens for a few beeps only while you measure, and keeps nothing.</string>
