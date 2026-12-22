@@ -43,9 +43,12 @@ class DjPlaybackTest {
         /** Audio seconds let through; the thread waits at it. */
         @Volatile var until = 0.0
         @Volatile var dead = false
+        /** The audio thread stands at the full output. */
+        @Volatile var blocked = false
         override fun open(rate: Int) = !dead
         override fun write(x: FloatArray, frames: Int): Boolean {
-            while (!Thread.interrupted() && this.frames >= until * DjPlayback.RATE && !dead) Thread.sleep(1)
+            while (!Thread.interrupted() && this.frames >= until * DjPlayback.RATE && !dead) { blocked = true; Thread.sleep(1) }
+            blocked = false
             this.frames += frames
             if (x.any { abs(it) > 0.01f }) loud++
             return !dead
@@ -353,9 +356,14 @@ class DjPlaybackTest {
 
     @Test fun `songs no longer wanted are freed too`() {
         counting { MemoryPcm(sound.getValue(it.title).sound) }
+        // One is playing already, its audio thread at the full output, when the others come.
+        dj.start("all")
+        until("the output is full") { output.blocked }
+        trickle = true // from here it plays on, as a real one does: the thread gets to its orders
         repeat(4) { dj.start("all"); if (it % 2 == 0) shadowOf(Looper.getMainLooper()).idle() }
         until("ready") { dj.state.nextReady }
         until("only this round's") { held.size <= 2 }
+        trickle = false
         output.until = 8.0
         until("in") { dj.state.position > 6 }
         // The audio thread waits at the output now, on any machine; then the output drains, as a real one always does.
