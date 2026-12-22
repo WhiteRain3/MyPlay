@@ -1,7 +1,7 @@
 # Stage 1: changing a song's speed without changing its pitch
 
-Tested on the PC on 2026-12-22. **Result: our own method is good enough to build on.** By the
-measurements it beats Sonic, which is already in the app, so Signalsmith (MIT) is not needed.
+Tested on the PC on 2026-12-22. **Result: by the measurements, our own method is good enough to build on.** It
+equals or beats Sonic, which is already in the app, on closeness to the original sound, so Signalsmith (MIT) is not needed.
 **Nobody has listened yet.** Measurements miss things ears catch, so the samples below still decide.
 
 ## Listen
@@ -35,11 +35,12 @@ each song's three speeds, with the range over the four songs. Lower is better.
 | Bass level straying (worst 1% of moments) | 0.7 to 1.9 dB | 0.8 to 1.9 dB |
 | Sharpness of drum hits (1.00 = as the original) | 1.00 | 0.99 to 1.03 |
 | A beat out of place, worst | 3.4 to 6.0 ms | not known: Sonic does not report its place |
-| Between beats out of place, 95% of the time | under 10.3 ms | not known |
+| Between beats out of place, 95% of the time | up to 11 ms | not known |
+| Rough timing of all hits, from the sound alone (piano is unreliable here) | 4 to 8 ms, piano 23 | 5 to 9 ms, piano 16 |
 | Work, one PC core | about 0.4 to 0.8% of real time | about 0.3 to 1.0% |
 
-- The gain over Sonic is clear on rock and the real song, small on piano, and nil on house. The deciding reason is
-  that ours knows exactly where in the song it is, which keeping two decks together needs.
+- In sound, the gain over Sonic is clear on rock and the real song, smaller on piano, and nil on house. Taken over all hits, the
+  timing is about the same. The deciding reason is that ours knows exactly where in the song it is, which keeping two decks together needs.
 - We also tried classic WSOLA and joins without the beat grid. The second matched the sound slightly better, but its
   beats were up to 12 ms out.
 - Rubber Band (GPL) was run on the PC as a yardstick only, through ffmpeg with its default settings. It is steadier in time but
