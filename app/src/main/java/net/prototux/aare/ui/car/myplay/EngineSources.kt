@@ -68,6 +68,8 @@ interface LyricsSource {
     val homeOn: Boolean get() = false
     /** LY-1: the lyrics view opened or closed (only then are lyrics looked up online). */
     fun viewing(open: Boolean) = Unit
+    /** LS-1 part 2: measures the delay with the phone's mic; [done] on the main thread. The cancel, or null when it can't. */
+    fun measure(done: (net.prototux.aare.lyrics.SyncMeasure.Result) -> Unit): (() -> Unit)? = null
 
     companion object {
         val None = object : LyricsSource {
@@ -236,6 +238,7 @@ data class EngineSources(
                     actions.lyrics()?.state?.collectAsState()?.value ?: net.prototux.aare.lyrics.LyricsState.Off
                 override fun nudge(deltaMs: Long) { actions.lyrics()?.nudge(deltaMs) }
                 override fun viewing(open: Boolean) { actions.lyrics()?.viewing(open) }
+                override fun measure(done: (net.prototux.aare.lyrics.SyncMeasure.Result) -> Unit) = actions.lyrics()?.measure(done)
                 override val homeOn get() = state.homeLyrics
             },
         )
