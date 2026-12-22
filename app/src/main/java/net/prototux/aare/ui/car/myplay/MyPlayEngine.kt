@@ -419,7 +419,9 @@ private fun EngineShellThemed(
         val cancel = sources.lyrics.measure { r ->
             if (run != measureRun) return@measure
             measureCancel = null
-            if (pausedForMeasure && music.nowPlaying?.playing == false) music.playPause()
+            // Every stop (Back, driving off, the car gone) plays on or not itself (endMeasure, onDispose): a
+            // Cancelled never does.
+            if (r != net.prototux.aare.lyrics.SyncMeasure.Result.Cancelled && pausedForMeasure && music.nowPlaying?.playing == false) music.playPause()
             pausedForMeasure = false
             measureShown = when (r) {
                 is net.prototux.aare.lyrics.SyncMeasure.Result.Measured ->
@@ -437,7 +439,8 @@ private fun EngineShellThemed(
     // and a measurement stops (the mic let go), the song playing on.
     LaunchedEffect(lyricsOpen) { if (!lyricsOpen) { lyricsOnSync = false; lyricsSyncing = false; lyricsOnMeasure = false; measureShown = null; endMeasure(resume = true) } }
     // LS-1 part 2: the car gone (the engine leaves): the mic let go; the song isn't started again on the phone.
-    DisposableEffect(Unit) { onDispose { measureCancel?.invoke(); measureCancel = null } }
+    // The Reviewer: the run token moves on too, so the stopped run's late result (Cancelled) can't play the song.
+    DisposableEffect(Unit) { onDispose { measureCancel?.invoke(); measureCancel = null; measureRun++; pausedForMeasure = false } }
     // A result shows for a while, then the Sync row is back.
     LaunchedEffect(measureShown) { if (measureShown != null && measureShown != net.prototux.aare.lyrics.MeasureShown.Listening) { delay(MEASURE_SHOWN_MS); measureShown = null } }
     /** LY-1: the lyrics and the line sung now, for the knob. */
