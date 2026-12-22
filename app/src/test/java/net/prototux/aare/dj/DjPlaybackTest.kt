@@ -353,6 +353,9 @@ class DjPlaybackTest {
         until("only this round's") { held.size <= 2 }
         output.until = 8.0
         until("in") { dj.state.position > 6 }
+        // The audio thread waits at the output now, on any machine; then the output drains, as a real one always does.
+        until("the output is full") { output.frames >= output.until * DjPlayback.RATE }
+        output.until = 1e9
         focus.refuse = true
         dj.start("all") // refused: no sound at all
         until("off") { !dj.state.on }
