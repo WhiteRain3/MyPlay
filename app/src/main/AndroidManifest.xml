@@ -167,6 +167,12 @@
             </intent-filter>
         </service>
 
+        <!-- DJ: finds the beats of the phone's songs while it charges. -->
+        <service
+            android:name=".dj.DjCheckService"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
         <service
             android:name=".notify.CarNotificationListener"
             android:exported="true"

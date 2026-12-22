@@ -64,6 +64,9 @@ internal class Tape(private val rate: Int) {
 
     fun load(p: Pcm, g: BeatGrid?) { pcm = p; grid = g; shift = 0; beatShift = 0; clearSeam() }
 
+    /** The beats have been found while the song plays. Loops and jumps made so far are forgotten, but not the place. */
+    fun learn(g: BeatGrid?) { grid = g; beatShift = 0; if (loop > 0) clearSeam() }
+
     private fun clearSeam() { seamAt = NEVER; loop = 0; loopBeats = 0; seamBeats = 0 }
 
     fun song(line: Double): Double = when {

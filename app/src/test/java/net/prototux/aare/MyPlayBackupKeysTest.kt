@@ -47,6 +47,7 @@ class MyPlayBackupKeysTest {
         /** MyPlay settings left out of backups on purpose, each with its reason. */
         val NOT_BACKED_UP: Set<String> = setOf(
             "myplay_lyrics_sync_salt", // LS-1: this install's salt for the Bluetooth route keys: stays on the phone, so a key in a backup can't be matched to a device name
+            "myplay_dj_folders", // DJ: folders picked for it: the right to read them is given to this install on this phone only
             "myplay_books", // AB-1: the file of where each audiobook was left: listening history, stays on this phone
             "myplay_backup_last_saved", // when this phone last saved a backup: belongs to the phone, not to the settings
             "myplay_places", // saved places (#5): addresses are personal and stay on this phone, not in a backup file

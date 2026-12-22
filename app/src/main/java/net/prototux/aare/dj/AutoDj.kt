@@ -74,11 +74,35 @@ class AutoDj(private val mixer: Mixer) {
         if (song != null && playing && lead.ended) start(song) else replan()
     }
 
+    /** The playing song's beats have been found. During a mix this waits for the next song: nothing is done. */
+    fun learn(id: String, a: SongAnalysis) {
+        if (mixing || now?.id != id) return
+        lead.learn(a)
+        now = lead.song
+        replan()
+    }
+
+    /** Goes to [at] seconds of the playing song. Does nothing while a mix runs. */
+    fun seek(at: Double) {
+        if (mixing) return
+        lead.seek(at, onBeat = false)
+        replan(from = at)
+    }
+
     /** Mix into the next song from the next bar. Does nothing while a mix runs or with nothing queued. */
     fun mixNow() {
         if (mixing || next == null) return
         asked = true
         replan()
+    }
+
+    /** Silence at once, and both decks empty. */
+    fun stop() {
+        mixer.unlock()
+        mixer.a.load(null)
+        mixer.b.load(null)
+        now = null; next = null; plan = null
+        mixing = false; playing = false; asked = false; progress = 0.0
     }
 
     /** Both decks stop and go on in step. */

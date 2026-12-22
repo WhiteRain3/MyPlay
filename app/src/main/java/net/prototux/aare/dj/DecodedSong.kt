@@ -9,7 +9,7 @@ import java.nio.channels.FileChannel
 import kotlin.math.min
 
 /**
- * A decoded song on the phone's storage, mapped into memory: any place can be read at once, for cues
+ * A decoded song in the app's own cache folder (never on shared storage), mapped into memory: any place can be read at once, for cues
  * and loops, while the memory stays the system's to manage (a five-minute song is about 58 MB).
  *
  * The file is deleted the moment it is opened, so the system frees its space when it is [close]d or
@@ -71,6 +71,14 @@ class DecodedSong(dir: File, estimate: Long) : Pcm, Closeable {
     override fun close() { store.close() }
 
     companion object {
+        /**
+         * Removes what a crash may have left. A song's file is deleted as soon as it is opened, so this
+         * finds one only if the app was killed in that very moment.
+         */
+        fun sweep(dir: File) {
+            dir.listFiles { f -> f.name.startsWith("deck") && f.name.endsWith(".pcm") }?.forEach { it.delete() }
+        }
+
         /** About 22 seconds. */
         const val PIECE = 1 shl 20
     }

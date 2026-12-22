@@ -38,8 +38,10 @@ class Deck internal constructor(private val rate: Int, block: Int) {
     var high = 1f
     var filter = 0f
 
-    /** Evens out loud and quiet songs. */
+    /** Evens out loud and quiet songs. Moves to [trimTo] over a few seconds when that is learned late. */
     private var trim = 1f
+    private var trimTo = 1f
+    private val trimStep = 1f / (rate * 8)
 
     /** 0..1: fades in and out on play and pause, so neither clicks. */
     private var open = 0f
@@ -64,13 +66,24 @@ class Deck internal constructor(private val rate: Int, block: Int) {
         open = 0f
         val a = s?.analysis
         tape.load(s?.pcm ?: Tape.NOTHING, if (a != null && a.sure) a.grid else null)
-        trim = if (a == null) 1f else dbToGain((LEVEL - a.loudness).coerceIn(-12.0, 6.0)).toFloat()
+        trimTo = trimOf(a)
+        trim = trimTo
         ideal = Math.round(at * rate).toDouble()
         speed = 1.0; speedTo = 1.0
         low = 1f; mid = 1f; high = 1f; filter = 0f
         bands.reset(); sweep.reset()
         stretch = plain
         stretch.start(ideal)
+    }
+
+    private fun trimOf(a: SongAnalysis?) = if (a == null) 1f else dbToGain((LEVEL - a.loudness).coerceIn(-12.0, 6.0)).toFloat()
+
+    /** The song's beats have been found while it plays. */
+    internal fun learn(a: SongAnalysis) {
+        val s = song ?: return
+        song = LoadedSong(s.id, s.pcm, a)
+        tape.learn(if (a.sure) a.grid else null)
+        trimTo = trimOf(a)
     }
 
     /** Sets the tone controls at once, for a deck that is not sounding yet. */
@@ -138,6 +151,7 @@ class Deck internal constructor(private val rate: Int, block: Int) {
         val want = if (playing) 1f else 0f
         for (i in 0 until n) {
             if (open != want) open = if (want > open) min(1f, open + openStep) else max(0f, open - openStep)
+            if (trim != trimTo) trim = if (trimTo > trim) min(trimTo, trim + trimStep) else max(trimTo, trim - trimStep)
             val g = open * trim
             out[2 * i] *= g
             out[2 * i + 1] *= g
