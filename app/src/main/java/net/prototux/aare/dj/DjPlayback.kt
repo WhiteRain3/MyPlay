@@ -30,6 +30,8 @@ data class DjState(
     val mixing: Boolean = false,
     /** 0..1 through the mix. */
     val progress: Double = 0.0,
+    /** Seconds the mix still takes, about. */
+    val mixLeft: Double = 0.0,
     /** Seconds until the next mix, as of [at]; NaN when none is planned. */
     val untilMix: Double = Double.NaN,
     /** Seconds into the song, as heard at [at] (elapsed realtime), moving on by [speed] while [playing]. */
@@ -37,7 +39,10 @@ data class DjState(
     val speed: Double = 1.0,
     val duration: Double = 0.0,
     val at: Long = 0,
+    /** Artwork of [now], [next] and [last], as JPEG. */
     val art: ByteArray? = null,
+    val nextArt: ByteArray? = null,
+    val lastArt: ByteArray? = null,
     val problem: DjProblem? = null,
     /** Songs met so far that cannot be mixed. */
     val cantMix: Int = 0,
@@ -235,18 +240,18 @@ class DjPlayback(
         val mine = run
         val turn = ++fetch
         val stale = { mine != run || turn != fetch }
-        if (thenMix) { set(state.copy(next = null, nextReady = false, asked = true)); audio?.tell { it.queue(null) } }
+        if (thenMix) { set(state.copy(next = null, nextReady = false, nextArt = null, asked = true)); audio?.tell { it.queue(null) } }
         worker.execute {
             val q = queue ?: return@execute
             q.lead = order()
             var s = wanted ?: q.next()
             while (s != null && !stale()) {
                 val song: DjSong = s
-                main.post { if (!stale()) set(state.copy(next = Turn(++turns, song), nextReady = false)) }
+                main.post { if (!stale()) set(state.copy(next = Turn(++turns, song), nextReady = false, nextArt = null)) }
                 val got = decoder.decode(song, {}, stale)
                 if (got.pcm != null) {
                     val a = store.get(song.id) ?: learn(song, got.pcm, stale)?.also { q.learned(song) }
-                    main.post { if (!stale()) ready(song, LoadedSong(song.id, got.pcm, a)) }
+                    main.post { if (!stale()) { ready(song, LoadedSong(song.id, got.pcm, a)); art(song) } }
                     return@execute
                 }
                 if (failed(mine, song, q, got.why)) return@execute
@@ -300,9 +305,9 @@ class DjPlayback(
     private fun nowIs(id: String) {
         val n = state.next?.takeIf { it.song.id == id } ?: Turn(++turns, handed?.takeIf { it.id == id } ?: return)
         val old = state.now
-        set(state.copy(last = old, now = n, next = null, nextReady = false, art = null, duration = n.song.seconds, position = 0.0, at = 0))
+        set(state.copy(last = old, now = n, next = null, nextReady = false, lastArt = state.art, art = state.nextArt, nextArt = null, duration = n.song.seconds, position = 0.0, at = 0))
         worker.execute { queue?.started(n.song) }
-        art(n.song)
+        if (state.art == null) art(n.song)
         look()
     }
 
@@ -322,7 +327,10 @@ class DjPlayback(
         val mine = run
         worker.execute {
             val a = songs.art(s) ?: return@execute
-            main.post { if (mine == run && state.now?.song == s) set(state.copy(art = a)) }
+            main.post {
+                if (mine != run) return@post
+                if (state.now?.song == s) set(state.copy(art = a)) else if (state.next?.song == s) set(state.copy(nextArt = a))
+            }
         }
     }
 
@@ -346,7 +354,7 @@ class DjPlayback(
     /** The state with the audio thread's latest figures. */
     private fun fresh(): DjState {
         val n = audio?.now?.takeIf { it.at > 0 } ?: return state
-        return state.copy(position = n.position, speed = n.speed, untilMix = n.untilMix, mixing = n.mixing, progress = n.progress, at = n.at)
+        return state.copy(position = n.position, speed = n.speed, untilMix = n.untilMix, mixing = n.mixing, progress = n.progress, mixLeft = n.mixLeft, at = n.at)
     }
 
     private fun look() { val f = fresh(); if (f != state) set(f) }

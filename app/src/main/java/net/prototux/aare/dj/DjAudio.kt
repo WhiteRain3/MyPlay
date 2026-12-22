@@ -7,13 +7,13 @@ import java.util.concurrent.ConcurrentLinkedQueue
 /** The audio thread: turns [AutoDj] into sound, block by block, and takes orders between blocks. */
 internal class DjAudio(private val output: DjOutput, private val rate: Int, private val died: () -> Unit) : Thread("myplay-dj") {
     /** How things stood a moment ago. */
-    class Now(val position: Double, val speed: Double, val untilMix: Double, val mixing: Boolean, val progress: Double, val at: Long)
+    class Now(val position: Double, val speed: Double, val untilMix: Double, val mixing: Boolean, val progress: Double, val mixLeft: Double, val at: Long)
 
     private val dj = AutoDj(Mixer(rate))
     private val orders = ConcurrentLinkedQueue<(AutoDj) -> Unit>()
     private val lock = Object()
     @Volatile private var over = false
-    @Volatile var now = Now(0.0, 1.0, Double.NaN, false, 0.0, 0)
+    @Volatile var now = Now(0.0, 1.0, Double.NaN, false, 0.0, 0.0, 0)
         private set
 
     /** Runs [order] on the audio thread before the next block. */
@@ -54,7 +54,7 @@ internal class DjAudio(private val output: DjOutput, private val rate: Int, priv
 
     private fun look() {
         val late = output.waiting.toDouble() / rate
-        now = Now((dj.position - late * dj.speed).coerceAtLeast(0.0), dj.speed, dj.untilMix, dj.mixing, dj.progress, SystemClock.elapsedRealtime())
+        now = Now((dj.position - late * dj.speed).coerceAtLeast(0.0), dj.speed, dj.untilMix, dj.mixing, dj.progress, dj.mixLeft, SystemClock.elapsedRealtime())
     }
 
     private companion object { const val TAIL = 4 }

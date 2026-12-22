@@ -80,6 +80,7 @@ import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Speaker
@@ -1407,7 +1408,8 @@ object OrbitSkin : MyPlaySkin {
     private fun dialAccent(e: net.prototux.aare.ui.car.myplay.DialEntry, night: Boolean): Color = Orbit.accent(
         e.world ?: when (e.target) {
             net.prototux.aare.ui.car.myplay.DialTarget.Audiobooks, net.prototux.aare.ui.car.myplay.DialTarget.Lyrics,
-            net.prototux.aare.ui.car.myplay.DialTarget.Sub, net.prototux.aare.ui.car.myplay.DialTarget.SubToggle -> World.MUSIC
+            net.prototux.aare.ui.car.myplay.DialTarget.Sub, net.prototux.aare.ui.car.myplay.DialTarget.SubToggle,
+            net.prototux.aare.ui.car.myplay.DialTarget.Dj -> World.MUSIC
             else -> World.APPS
         }, night,
     )
@@ -1429,6 +1431,7 @@ object OrbitSkin : MyPlaySkin {
                     net.prototux.aare.ui.car.myplay.DialTarget.Nothing -> Icons.Rounded.Block
                     net.prototux.aare.ui.car.myplay.DialTarget.Blackout -> Icons.Rounded.DarkMode
                     net.prototux.aare.ui.car.myplay.DialTarget.Sub, net.prototux.aare.ui.car.myplay.DialTarget.SubToggle -> Icons.Rounded.Speaker
+                    net.prototux.aare.ui.car.myplay.DialTarget.Dj -> Icons.Rounded.Album
                     else -> Icons.Rounded.Apps
                 }, null, Modifier.size(size), tint = tint,
             )
@@ -1957,6 +1960,19 @@ object OrbitSkin : MyPlaySkin {
         val g = Orbit.glass(night)
         return net.prototux.aare.ui.car.myplay.SubColours(g.text, g.secondary, g.track, Orbit.accent(World.MUSIC, night), Orbit.warning(night),
             g.background.copy(alpha = 0.96f), Orbit.onAccent(night))
+    }
+
+    /** DJ: Auto DJ in ORBIT's round parts; the song playing in Music's violet, the next in Car's amber. */
+    @Composable
+    override fun AutoDj(view: net.prototux.aare.ui.car.myplay.DjView, onPush: () -> Unit, onStyle: (net.prototux.aare.dj.MixStyle) -> Unit, modifier: Modifier) {
+        val night = LocalSkinTokens.current.night
+        val g = Orbit.glass(night)
+        Box(modifier) {
+            Scaled {
+                net.prototux.aare.ui.car.myplay.AutoDjFace(view, net.prototux.aare.ui.car.myplay.DjColours(g.text, g.secondary, g.track, g.glass, g.edge, g.halo,
+                    Orbit.accent(World.MUSIC, night), Orbit.accent(World.CAR, night), Orbit.onAccent(night)), cards = false, onPush, onStyle)
+            }
+        }
     }
 
     /** SB-1: the sub's glyph as a small disc under the bell, as the bell is drawn. */

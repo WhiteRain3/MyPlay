@@ -53,6 +53,9 @@ class AutoDj(private val mixer: Mixer) {
     /** Seconds heard until the next mix starts; NaN when none is planned. */
     val untilMix: Double get() = plan?.let { if (mixing) 0.0 else max(0.0, (it.start - lead.position) / lead.speed) } ?: Double.NaN
 
+    /** Seconds the mix now running still takes, about; 0 when none runs. */
+    val mixLeft: Double get() = if (mixing) (plan?.seconds ?: 0.0) * (1 - progress) else 0.0
+
     /** Plays [song] from [at] seconds, in place of whatever was on. */
     fun start(song: LoadedSong, at: Double = song.analysis?.start ?: 0.0) {
         mixer.unlock()
