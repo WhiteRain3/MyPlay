@@ -156,6 +156,17 @@ class CarRuntime(
         ui.subSheetAsked = true
     }
 
+    /** DJ: Auto DJ's screen over the home; it starts playing if it isn't on. An older layout has no such screen: it only plays. Main thread. */
+    fun openDj() {
+        if (!ui.enginePreview) {
+            net.prototux.aare.dj.Dj.run { if (state.value.on) playPause() else start(context) }
+            notice(context.getString(R.string.myplay_dj), context.getString(R.string.myplay_dj_no_screen), durationMs = 2_500)
+            return
+        }
+        if (ui.screen != net.prototux.aare.ui.car.CarScreen.Dashboard) actions.goHome()
+        ui.djOpen = true
+    }
+
     /**
      * SB-2 (the owner: on and off was too fiddly): the sub on or off in one press, from a button or the
      * dial, with the 1.5 s note. Never Full bass (that keeps its two pushes). Without AudiSub, or with the

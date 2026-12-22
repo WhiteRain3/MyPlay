@@ -31,6 +31,9 @@ sealed interface DialTarget {
     /** SB-2: the sub on or off in one press. */
     data object SubToggle : DialTarget { override val id get() = "sub_toggle" }
 
+    /** DJ: Auto DJ's screen. */
+    data object Dj : DialTarget { override val id get() = "dj" }
+
     companion object {
         fun byId(id: String?): DialTarget? {
             val s = id?.trim() ?: return null
@@ -44,6 +47,7 @@ sealed interface DialTarget {
                 s == "blackout" -> Blackout
                 s == "sub" -> Sub
                 s == "sub_toggle" -> SubToggle
+                s == "dj" -> Dj
                 else -> null
             }
         }
@@ -98,7 +102,7 @@ object Dial {
 
     /** Every target a place can be given: the worlds, Audiobooks, the lyrics, home, Blackout, nothing, then [apps] (id, label). */
     fun choices(appIds: List<String>): List<DialTarget> =
-        World.entries.map { DialTarget.Of(it) } + listOf(DialTarget.Audiobooks, DialTarget.Lyrics, DialTarget.Home, DialTarget.Blackout, DialTarget.Sub, DialTarget.SubToggle, DialTarget.Nothing) +
+        World.entries.map { DialTarget.Of(it) } + listOf(DialTarget.Audiobooks, DialTarget.Lyrics, DialTarget.Home, DialTarget.Blackout, DialTarget.Sub, DialTarget.SubToggle, DialTarget.Dj, DialTarget.Nothing) +
             appIds.map { DialTarget.App(it) }
 }
 

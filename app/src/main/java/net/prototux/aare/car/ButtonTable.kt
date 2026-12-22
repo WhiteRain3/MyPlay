@@ -175,6 +175,8 @@ enum class ButtonAction(val id: String) {
     OPEN_SUB("open_sub"),
     /** SB-2: the sub on or off in one press (never Full bass); "Sub not connected" without AudiSub. On no button by default. */
     SUB_TOGGLE("sub_toggle"),
+    /** DJ: Auto DJ's screen on the home; it starts playing if it isn't on. On no button by default. */
+    OPEN_DJ("open_dj"),
     NOTHING("nothing"),
     ;
 

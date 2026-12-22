@@ -1,0 +1,85 @@
+package net.prototux.aare.dj
+
+import android.content.ComponentName
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import androidx.media3.common.MediaItem
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
+import com.google.common.util.concurrent.MoreExecutors
+import java.io.File
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import net.prototux.aare.DiagLog
+import net.prototux.aare.Settings
+import net.prototux.aare.books.AudiobookService
+
+/**
+ * The one DJ of the app. The media service it shares with the audiobooks keeps it alive while it
+ * plays; screens read [state] and call the rest. Main thread.
+ */
+object Dj {
+    private val _state = MutableStateFlow(DjState())
+    val state: StateFlow<DjState> get() = _state
+    private var playback: DjPlayback? = null
+
+    private fun rooms(context: Context) = File(context.cacheDir, "dj")
+    fun store(context: Context) = AnalysisStore(File(context.noBackupFilesDir, "dj"))
+
+    internal fun decoder(context: Context): DjDecoder = DjDecoder { song, started, cancelled ->
+        when (val r = SongDecoder(context, rooms(context), DjPlayback.RATE).decode(song.uri, { started(it) }, cancelled)) {
+            is SongDecoder.Result.Done -> Decoded(r.song, null)
+            is SongDecoder.Result.Failed -> Decoded(null, r.why)
+        }
+    }
+
+    /** Made by the service, once. */
+    fun open(context: Context): DjPlayback = playback ?: run {
+        val app = context.applicationContext
+        val settings = Settings(app)
+        DecodedSong.sweep(rooms(app))
+        DjPlayback(PhoneSongs(app), store(app), decoder(app), PhoneOutput(), PhoneFocus(app), Handler(Looper.getMainLooper()), { settings.djOrder }, settings.djStyle)
+            .also { p -> playback = p; p.changed += ::follow }
+    }
+
+    private fun follow(s: DjState) {
+        val was = _state.value
+        _state.value = s
+        // Counts and kinds only: never a title, a file or a folder.
+        if (s.problem != null && s.problem != was.problem) DiagLog.add("dj: ${s.problem.name.lowercase()}")
+        if (s.mixing != was.mixing) DiagLog.add(if (s.mixing) "dj: mix starts (${s.style.name.lowercase()})" else "dj: mix over")
+        if (s.cantMix > was.cantMix) DiagLog.add("dj: ${s.cantMix} songs can't be mixed")
+    }
+
+    /** The service is going away. */
+    fun close() { playback?.release(); playback = null; _state.value = DjState() }
+
+    /** Starts Auto DJ through the service (so that it may play on by itself), from the set source unless [source] says. */
+    fun start(context: Context, source: String? = null) {
+        val app = context.applicationContext
+        val f = MediaController.Builder(app, SessionToken(app, ComponentName(app, AudiobookService::class.java))).buildAsync()
+        f.addListener({
+            runCatching {
+                val c = f.get()
+                c.setMediaItem(MediaItem.Builder().setMediaId(if (source == null) DjPlayer.PLAY else "${DjPlayer.PLAY}:$source").build())
+                c.prepare()
+                c.play()
+                // The service stays while it plays; this connection was only for starting it.
+                Handler(Looper.getMainLooper()).postDelayed({ MediaController.releaseFuture(f) }, 15_000)
+            }.onFailure { DiagLog.add("dj: could not start (${it.javaClass.simpleName})") }
+        }, MoreExecutors.directExecutor())
+    }
+
+    fun playPause() { playback?.let { if (it.state.playing) it.pause() else it.resume() } }
+    fun mixNow() { playback?.mixNow() }
+    fun previous() { playback?.previous() }
+
+    /** The next longer ([step] 1) or shorter (-1) style; stops at the ends. Kept for next time. */
+    fun turnStyle(context: Context, step: Int) {
+        val at = playback?.state?.style ?: return
+        val to = MixStyle.entries.getOrNull(at.ordinal + step) ?: return
+        playback?.style(to)
+        Settings(context.applicationContext).djStyle = to
+    }
+}

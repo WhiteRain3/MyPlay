@@ -178,6 +178,9 @@ class CarUiState {
     /** SB-1: the Sub sheet is open: it shows the sub's changes itself, so no note is put up for them. Main thread. */
     var subSheetOpen = false
 
+    /** DJ: Auto DJ's screen is up over the home (a button, the dial); Back, a world or an app closes it. */
+    var djOpen by mutableStateOf(false)
+
 
     /**
      * SO-1: the car says it is parked (speed 0). Unknown counts as moving, and nothing lifts it

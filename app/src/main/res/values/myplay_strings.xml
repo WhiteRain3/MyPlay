@@ -273,4 +273,27 @@
     <string name="myplay_setting_trip_time_arrival" translatable="false">Arrival time</string>
     <!-- KA-3 (minor, #27): DECK's music page hint, as its other pages have. -->
     <string name="myplay_deck_hint_music" translatable="false">turn: choose · push: play · Back: home</string>
+    <!-- DJ: Auto DJ on the car screen. Few words: it is read while driving. -->
+    <string name="myplay_dj" translatable="false">Auto DJ</string>
+    <string name="myplay_dj_no_screen" translatable="false">Playing. Its screen needs the ORBIT or DECK look.</string>
+    <string name="myplay_dj_now" translatable="false">NOW</string>
+    <string name="myplay_dj_next" translatable="false">NEXT</string>
+    <string name="myplay_dj_to_mix" translatable="false">to the mix</string>
+    <string name="myplay_dj_to_end" translatable="false">to the end</string>
+    <string name="myplay_dj_mixing" translatable="false">Mixing</string>
+    <string name="myplay_dj_left" translatable="false">%1$s left</string>
+    <string name="myplay_dj_soon" translatable="false">Mix soon</string>
+    <string name="myplay_dj_loading" translatable="false">Loading</string>
+    <string name="myplay_dj_paused" translatable="false">Paused</string>
+    <string name="myplay_dj_push_play" translatable="false">push to play</string>
+    <string name="myplay_dj_push_again" translatable="false">Push to try again</string>
+    <string name="myplay_dj_quick" translatable="false">Quick cut</string>
+    <string name="myplay_dj_smooth" translatable="false">Smooth</string>
+    <string name="myplay_dj_long" translatable="false">Long blend</string>
+    <string name="myplay_dj_no_permission" translatable="false">Allow music access on the phone</string>
+    <string name="myplay_dj_no_songs" translatable="false">No music files found on the phone</string>
+    <string name="myplay_dj_nothing_plays" translatable="false">None of these songs can be mixed</string>
+    <string name="myplay_dj_no_space" translatable="false">The phone\'s storage is nearly full</string>
+    <string name="myplay_dj_storage_full" translatable="false">storage full</string>
+    <string name="myplay_dj_no_sound" translatable="false">No sound output right now</string>
 </resources>

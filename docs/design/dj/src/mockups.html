@@ -1,0 +1,97 @@
+<!doctype html><meta charset="utf-8"><title>DJ mockups</title>
+<style>
+@font-face{font-family:RF;src:url(../../../../app/src/main/res/font/roboto_flex.ttf);font-weight:100 1000}
+html,body{margin:0}svg{display:block;font-family:RF,Roboto,sans-serif}
+</style><body><script>
+// Drawings only: ORBIT's colours are copied from orbit/OrbitTokens.kt, sizes are dp at 1280x720.
+const T={
+ night:{bg:'#0B1318',map:'#16242B',map2:'#1D3038',glass:'#080C14',ga:.86,edge:'#FFFFFF24',track:'#24323A',text:'#EEF1F7',sec:'#AAB3C8',nav:'#6EE7A8',onNav:'#06251A',a:'#A78BFA',b:'#FFC24A',on:'#06080D',halo:'#06080D',warn:'#FF6B6B'},
+ day:{bg:'#E9EEF2',map:'#D5DDE4',map2:'#FFFFFF',glass:'#F4F6FA',ga:.94,edge:'#0E121B33',track:'#D3DAE3',text:'#0E121B',sec:'#4A5468',nav:'#0E7A4C',onNav:'#FFFFFF',a:'#6A3FD1',b:'#8A5A00',on:'#FFFFFF',halo:'#FFFFFF',warn:'#C62828'}};
+let c;
+const t=(x,y,s,size,{w=400,f=c.text,a='start',o=1}={})=>`<text x="${x}" y="${y}" font-size="${size}" font-weight="${w}" fill="${f}" text-anchor="${a}" opacity="${o}">${s}</text>`;
+const disc=(x,y,r,f=c.glass,o=c.ga)=>`<circle cx="${x}" cy="${y}" r="${r}" fill="${f}" fill-opacity="${o}" stroke="${c.edge}" stroke-width="2"/>`;
+const pt=(x,y,r,d)=>[x+r*Math.cos((d-90)*Math.PI/180),y+r*Math.sin((d-90)*Math.PI/180)];
+const arc=(x,y,r,d0,d1,col,w,cap='round')=>{if(Math.abs(d1-d0)>=360)return`<circle cx="${x}" cy="${y}" r="${r}" fill="none" stroke="${col}" stroke-width="${w}"/>`;if(d1<d0)[d0,d1]=[d1,d0];const p=pt(x,y,r,d0),q=pt(x,y,r,d1);return`<path d="M${p} A${r} ${r} 0 ${d1-d0>180?1:0} 1 ${q}" fill="none" stroke="${col}" stroke-width="${w}" stroke-linecap="${cap}"/>`};
+const pill=(x,y,w,h,f,o=1,st='none',sw=0)=>`<rect x="${x-w/2}" y="${y-h/2}" width="${w}" height="${h}" rx="${h/2}" fill="${f}" fill-opacity="${o}" stroke="${st}" stroke-width="${sw}"/>`;
+let uid=0;
+const art=(x,y,r,p,q)=>{const i='g'+uid++;return`<defs><linearGradient id="${i}" x1="0" y1="0" x2="1" y2="1"><stop offset=".5" stop-color="${p}"/><stop offset=".5" stop-color="${q}"/></linearGradient></defs><circle cx="${x}" cy="${y}" r="${r}" fill="url(#${i})"/>`};
+const map=()=>`<rect width="1280" height="720" fill="${c.bg}"/><g stroke="${c.map2}" fill="none" stroke-linecap="round"><path d="M-20 560 C300 470 420 640 700 500 S1100 300 1310 340" stroke-width="22"/><path d="M560 740 C600 500 720 380 690 -20" stroke-width="30"/><path d="M-20 250 L420 330 L690 250 L1300 120" stroke-width="12"/><path d="M900 740 L980 420 L860 -20" stroke-width="12"/></g>`;
+const plain=()=>`<rect width="1280" height="720" fill="${c.bg}"/>`;
+const turn=()=>`<circle cx="110" cy="110" r="66" fill="${c.nav}"/><path d="M96 136V104h36M120 92l13 12-13 12" fill="none" stroke="${c.onNav}" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/>`+t(198,118,'350 m',62,{w:800})+t(198,157,'Hauptstraße',26,{f:c.sec});
+const speed=()=>disc(140,580,95)+arc(140,580,88,0,360,c.track,9)+arc(140,580,88,0,130,c.nav,9)+t(140,592,'52',62,{w:800,a:'middle'})+t(140,622,'km/h',20,{f:c.sec,a:'middle'})+t(140,648,'18 min',24,{w:700,a:'middle'});
+const clock=()=>t(1236,90,'11:43',46,{w:800,a:'end'});
+const A1=['#3D7BFF','#FF8A3D'],A2=['#17B890','#7A3DF0'];
+
+/* ---- Auto DJ, driving ---- */
+function styles(sel,y=625){const n=['Quick cut','Smooth','Long blend'],w=[190,170,210],xs=[455,650,855];let s=pill(655,y,640,76,c.glass,c.ga,c.edge,2);
+ n.forEach((l,i)=>{const on=i===sel;if(on)s+=pill(xs[i],y,w[i]+22,78,'none',1,c.halo,16)+pill(xs[i],y,w[i]+16,72,c.glass,1,c.a,7)+pill(xs[i],y,w[i],56,c.a);s+=t(xs[i],y+10,l,29,{w:on?800:500,a:'middle',f:on?c.on:c.sec})});return s}
+function autodj({blend=0,left='0:42',sel=1,note=null}){
+ let s=map()+turn()+speed()+clock();
+ const y=335;
+ s+=disc(405,y,118)+art(405,y,104,...A1)+disc(905,y,118)+art(905,y,104,...A2);
+ // the ring between them: what is left of this song, then the blend itself
+ s+=disc(655,y,128);
+ s+=arc(655,y,112,0,360,c.track,16);
+ if(blend){s+=arc(655,y,112,0,360*blend,c.b,16)+t(655,y+2,'Mixing',42,{w:800,a:'middle'})+t(655,y+38,left+' left',26,{f:c.sec,a:'middle'})}
+ else s+=arc(655,y,112,60,318,c.a,16,'butt')+arc(655,y,112,322,356,c.b,16,'butt')+t(655,y+12,left,62,{w:800,a:'middle'})+t(655,y+46,'to the mix',26,{f:c.sec,a:'middle'});
+ const nowO=blend?.65:1;
+ s+=t(405,y+162,'Night Drive',36,{w:800,a:'middle',o:nowO})+t(905,y+162,'Glass Harbour',36,{w:800,a:'middle',o:blend?1:.8});
+ s+=t(405,y-136,'NOW',22,{w:700,a:'middle',f:c.a})+t(905,y-136,'NEXT',22,{w:700,a:'middle',f:c.b});
+ s+=styles(sel);
+ if(note)s+=pill(742,96,680,96,c.glass,1,c.a,3)+t(742,90,note[0],30,{w:800,a:'middle'})+t(742,123,note[1],25,{f:c.sec,a:'middle'});
+ return s}
+function homeCorner(){let s=map()+turn()+speed();
+ s+=t(1062,598,'Night Drive',30,{w:800,a:'end'})+t(1062,632,'Mix in 0:42',26,{f:c.b,a:'end',w:600});
+ s+=disc(1160,600,76)+art(1160,600,62,...A1)+arc(1160,600,71,0,360,c.track,8)+arc(1160,600,71,60,318,c.a,8,'butt')+arc(1160,600,71,322,356,c.b,8,'butt');
+ return s+pill(1160,524,116,50,c.glass,1,c.edge,2)+t(1160,536,'11:43',34,{w:800,a:'middle'})}
+
+/* ---- Two decks, parked ---- */
+const rnd=n=>{const v=Math.sin(n*127.1)*43758.5453;return v-Math.floor(v)};
+function wave(y,col,name,seed,{loop=null,cue=[],quietAfter=99,phase=0}={}){
+ const h=48,px=62,x0=44,x1=1236,mid=640;let s=`<rect x="${x0}" y="${y-h-4}" width="${x1-x0}" height="${2*h+8}" rx="20" fill="${c.glass}" fill-opacity="${c.ga}" stroke="${c.edge}" stroke-width="2"/>`;
+ if(loop)s+=`<rect x="${mid+loop[0]*px}" y="${y-h-3}" width="${(loop[1]-loop[0])*px}" height="${2*h+6}" fill="${col}" opacity=".22"/>`;
+ for(let x=x0+66;x<x1-10;x+=5){const b=(x-mid)/px+phase,f=((b%1)+1)%1,i=Math.floor(b);let k=Math.exp(-f*5),m=.32+.25*rnd(x+seed);if(b>quietAfter){k*=.12;m*=.6}
+  const lo=h*(.12+.85*k),hi=h*m*(((i%2)+2)%2&&f<.3?1.35:.8);
+  s+=`<rect x="${x-1.8}" y="${y-lo}" width="3.6" height="${2*lo}" rx="1.8" fill="${col}" opacity="${x<mid?.45:.95}"/><rect x="${x-1.8}" y="${y-hi/2}" width="3.6" height="${hi}" rx="1.8" fill="${c.text}" opacity="${x<mid?.3:.6}"/>`}
+ for(let b=-9;b<11;b++){const x=mid+(b-phase)*px;if(x>x0+66&&x<x1-8)s+=`<rect x="${x-1}" y="${y+h-(b%4?9:16)}" width="${b%4?2:4}" height="${b%4?9:16}" fill="${c.text}" opacity=".75"/>`}
+ for(const[b,n]of cue){const x=mid+(b-phase)*px;s+=`<rect x="${x-1.5}" y="${y-h}" width="3" height="${2*h}" fill="${c.text}"/><circle cx="${x}" cy="${y-h+14}" r="13" fill="${c.text}"/>`+t(x,y-h+21,n,19,{w:800,a:'middle',f:c.glass})}
+ return s+`<circle cx="${x0+34}" cy="${y}" r="22" fill="${col}"/>`+t(x0+34,y+10,name,28,{w:800,a:'middle',f:c.on})}
+const MODES=['Crossfader','Tempo A','Tempo B','Filter','EQ'];
+function deck(x,col,{bpm,pct,key,title,prog,active,playing,tx}){let s='';const y=420;
+ if(active)s+=arc(x,y,117,0,360,c.halo,16)+arc(x,y,117,0,360,col,7);
+ s+=disc(x,y,106)+arc(x,y,96,0,360,c.track,11)+arc(x,y,96,0,360*prog,col,11);
+ s+=t(x,y+10,bpm,52,{w:800,a:'middle'})+t(x,y+44,`${pct} · ${key}`,23,{f:c.sec,a:'middle'});
+ return s+t(x,y+158,title,30,{w:800,a:'middle',o:active?1:.75})}
+function stops(x,col,list,on){let s='';const y=420;const ys=[-82,0,82];
+ list.forEach((l,i)=>{const mid=i===1;const w=mid?132:112,h=mid?64:50;
+  if(mid&&on)s+=pill(x,y,w+20,h+20,'none',1,c.halo,14)+pill(x,y,w+16,h+16,'none',1,col,6);
+  s+=pill(x,y+ys[i],w,h,mid&&on?col:c.track,mid?1:.7)+t(x,y+ys[i]+(mid?9:8),l,mid?26:22,{w:mid?800:600,a:'middle',f:mid&&on?c.on:c.text,o:mid?1:.6})});return s}
+function knob(m){const x=640,y=420,r=132;let s=disc(x,y,r),k=112;const base=arc(x,y,k,-135,135,c.track,16);
+ const dot=(d,col)=>{const[p,q]=pt(x,y,k,d);return`<circle cx="${p}" cy="${q}" r="17" fill="${c.text}" stroke="${c.halo}" stroke-width="5"/>`};
+ const big=(v,l)=>t(x,y+10,v,52,{w:800,a:'middle'})+t(x,y+46,l,24,{f:c.sec,a:'middle'});
+ if(m===0)s+=base+arc(x,y,k,-135,-38,c.a,16)+arc(x,y,k,-38,135,c.b,16)+dot(-38)+t(x-46,y+18,'A',58,{w:800,a:'middle',f:c.a})+t(x+46,y+18,'B',58,{w:800,a:'middle',f:c.b,o:.55})+t(x,y+58,'Crossfader',24,{f:c.sec,a:'middle'});
+ if(m===1)s+=base+arc(x,y,k,0,27,c.a,16)+dot(27)+big('+1.6%','Tempo A');
+ if(m===2)s+=base+arc(x,y,k,-51,0,c.b,16)+dot(-51)+big('−3.0%','Tempo B');
+ if(m===3)s+=base+arc(x,y,k,0,58,c.a,16)+dot(58)+big('Thin','Filter A')+t(x-72,y+98,'dull',20,{f:c.sec,a:'middle'})+t(x+72,y+98,'thin',20,{f:c.sec,a:'middle'});
+ if(m===4){const v=[0,.66,.58],n=['Low','Mid','High'];n.forEach((l,i)=>{const bx=x-62+i*62,H=112,by=y+44;s+=`<rect x="${bx-11}" y="${by-H}" width="22" height="${H}" rx="11" fill="${c.track}"/>`+(v[i]?`<rect x="${bx-11}" y="${by-H*v[i]}" width="22" height="${H*v[i]}" rx="11" fill="${c.a}"/>`:'')+(i===0?`<rect x="${bx-20}" y="${by-H-9}" width="40" height="${H+18}" rx="20" fill="none" stroke="${c.a}" stroke-width="5"/>`:'')+t(bx,by+36,l,22,{a:'middle',w:i?500:800,f:i?c.sec:c.text})});s+=t(x,y+104,'EQ A · bass kill',20,{f:c.sec,a:'middle'})}
+ return s}
+function modeRow(m){const w=[170,140,140,120,100];let s='',x=640-(670+4*12)/2;MODES.forEach((l,i)=>{const on=i===m;s+=pill(x+w[i]/2,632,w[i],50,on?c.text:c.track,on?1:.6)+t(x+w[i]/2,641,l,24,{w:on?800:500,a:'middle',f:on?c.glass:c.sec});x+=w[i]+12});return s}
+const HINT=['turn: fade A to B','turn: speed of A','turn: speed of B · Sync is off: push to line the beats up again','turn: filter on A','turn: Low on A, all the way down is bass kill · up/down: Low, Mid, High'];
+function decks(m){let s=plain();const act=m===2?1:0;
+ s+=wave(82,c.a,'A',3,{loop:m===3?[-1,3]:null,cue:[[4,'2']]})+wave(198,c.b,'B',71,{cue:[[-4,'1']],quietAfter:7,phase:m===2?.4:0});
+ s+=`<rect x="637" y="26" width="6" height="230" rx="3" fill="${c.text}" stroke="${c.halo}" stroke-width="3"/>`;
+ const a=['124.0','+0.0%'],b=['124.0','+1.6%'];if(m===1){a[0]=b[0]='126.0';a[1]='+1.6%';b[1]='+3.3%'}if(m===2){b[0]='118.3';b[1]='−3.0%'}
+ s+=deck(170,c.a,{bpm:a[0],pct:a[1],key:'Am',title:'Night Drive',prog:.72,active:act===0,playing:1})+deck(1110,c.b,{bpm:b[0],pct:b[1],key:'Em',title:'Glass Harbour',prog:.08,active:act===1,playing:1});
+ s+=stops(382,c.a,m===3?['Loop 2','Loop 4','Loop 8']:['Cue 1','Pause','Loop 1'],act===0&&m!==4)+stops(898,c.b,m===2?['Load','Sync','Cue 4']:['Cue 1','Pause','Loop 1'],act===1);
+ s+=knob(m)+modeRow(m);
+ return s+t(640,692,HINT[m]+' · Menu: next mode',22,{f:c.sec,a:'middle'})}
+function load(){let s=plain()+t(60,72,'Load deck B',34,{w:800})+t(60,102,'turn: choose · push: load · right: search',24,{f:c.sec});
+ s+=`<path d="M160 140 Q360 380 160 620" fill="none" stroke="${c.track}" stroke-width="4"/><circle cx="238" cy="270" r="9" fill="${c.b}"/>`;
+ const row=(y,ti,su,v,on)=>{const w=on?820:700,h=on?116:86,x=300+w/2;return(on?pill(x,y,w+24,h+24,'none',1,c.b,7):'')+pill(x,y,w,h,c.glass,c.ga,on?c.b:c.edge,on?3:2)+art(300+h/2,y,h/2-10,...(on?A2:A1))+t(300+h+12,y-4,ti,on?36:30,{w:800,o:on?1:.55})+t(300+h+12,y+30,su,24,{f:c.sec,o:on?1:.55})+t(300+w-34,y+10,v,on?30:24,{w:800,a:'end',f:on?c.b:c.sec,o:on?1:.6})};
+ return s+row(235,'Paper Boats','122 BPM · Am','Good match')+row(380,'Glass Harbour','122 BPM · Em','Best match',1)+row(525,'Slow Tide','96 BPM · Dm','No beat match')+t(345,618,'212 more, best match first',22,{f:c.sec})}
+const S={'01-auto-dj-driving':()=>autodj({}),'02-auto-dj-mixing':()=>autodj({blend:.4,left:'0:09'}),'03-auto-dj-on-home':homeCorner,
+ '04-two-decks-crossfader':()=>decks(0),'05-two-decks-tempo-a':()=>decks(1),'06-two-decks-tempo-b':()=>decks(2),'07-two-decks-filter':()=>decks(3),'08-two-decks-eq':()=>decks(4),
+ '09-load-a-track':load,'10-parked-to-driving':()=>autodj({blend:.55,left:'0:07',note:['Two decks are for when you’re parked','Auto DJ carries on with your mix']})};
+const draw=(n,th)=>{c=T[th];document.body.innerHTML=`<svg width="1280" height="720" viewBox="0 0 1280 720">${S[n]()}</svg>`};
+const q=new URLSearchParams(location.search);if(q.get('n'))draw(q.get('n'),q.get('t')||'night');
+</script>

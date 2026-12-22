@@ -135,6 +135,7 @@ internal fun actionName(a: ButtonAction): Int = when (a) {
     ButtonAction.REPORT_PROBLEM -> R.string.myplay_problem_action
     ButtonAction.OPEN_SUB -> R.string.myplay_sub
     ButtonAction.SUB_TOGGLE -> R.string.myplay_sub_toggle
+    ButtonAction.OPEN_DJ -> R.string.myplay_dj
     ButtonAction.NOTHING -> R.string.phone_action_nothing
 }
 

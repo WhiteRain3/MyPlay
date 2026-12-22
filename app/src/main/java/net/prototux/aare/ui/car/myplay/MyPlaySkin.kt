@@ -515,6 +515,12 @@ interface MyPlaySkin {
         Box(modifier, contentAlignment = Alignment.Center) { SubSheetFace(sub, view, nowElapsedMs, subColours(), onTapArc, onTapChip, onHold) }
     }
 
+    /** DJ: Auto DJ's driving screen over the map, between the home's turn, hub and clock. */
+    @Composable fun AutoDj(view: DjView, onPush: () -> Unit, onStyle: (net.prototux.aare.dj.MixStyle) -> Unit, modifier: Modifier) {
+        val t = LocalSkinTokens.current
+        Box(modifier) { AutoDjFace(view, DjColours(t.onSurface, t.dim, t.dim.copy(alpha = 0.35f), t.surface, t.dim.copy(alpha = 0.3f), t.background, t.accent, Color(0xFFFFC24A), t.onAccent), cards = true, onPush, onStyle) }
+    }
+
     /** LY-3: the home's lyrics card, [width] wide; the default draws [LyricsCard] in the artwork's colours, else the tokens'. */
     @Composable fun HomeLyrics(card: HomeLyricCard, width: Dp, modifier: Modifier) {
         val t = LocalSkinTokens.current
