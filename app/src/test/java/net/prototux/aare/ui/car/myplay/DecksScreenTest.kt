@@ -212,7 +212,10 @@ class DecksScreenTest {
         rule.waitForIdle()
         rule.onNodeWithTag(deckStopTag(Side.B, DeckStop.PLAY)).assertExists()
         repeat(6) { press(Key.DirectionUp) }; press(Key.DirectionCenter)
+        // Menu is not the knob's next mode here: it is left to close what is on top (KA-4), as Back does.
+        rule.runOnIdle { assertFalse(ScreenKeys.menu()); assertEquals("dj songs", net.prototux.aare.ui.car.CarOverlays.top) }
         back()
+        rule.onNodeWithTag(DECKS_LIST_TAG).assertDoesNotExist()
         rule.onNodeWithTag(DECKS_TAG).assertExists()
         repeat(6) { press(Key.DirectionUp) }; press(Key.DirectionCenter); press(Key.DirectionCenter)
         said("load:B:Glass Harbour")

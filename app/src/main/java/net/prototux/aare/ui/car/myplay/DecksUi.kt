@@ -614,7 +614,7 @@ private fun LoadLayer(skin: MyPlaySkin, side: Side, d: DecksState, controls: Dec
         skin.letterRing?.invoke(LetterRingInput(query, stringResource(R.string.myplay_decks_search), list?.size, { query += it }, { query = query.dropLast(1) }, ::done, ::done, { !active }), Modifier.fillMaxSize())
         return
     }
-    ScreenKeyHandler("dj songs", enabled = active, onBack = onDone, onMenu = { true }) { key, shift ->
+    ScreenKeyHandler("dj songs", enabled = active, onBack = onDone) { key, shift ->
         when (key) {
             Key.Tab -> move(if (shift) -1 else 1)
             Key.DirectionUp -> move(-1)
