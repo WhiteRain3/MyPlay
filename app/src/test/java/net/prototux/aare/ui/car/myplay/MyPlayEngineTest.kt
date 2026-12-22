@@ -543,6 +543,10 @@ class MyPlayEngineTest {
             rule.waitForIdle()
             assertEquals(3, lyrics.cancels)
             assertTrue("not played again: $asked", asked.none { it == "playPause" })
+            // The Reviewer: the stopped run's result arrives after (as LyricsEngine posts it): still not played.
+            rule.runOnIdle { state.nowPlaying = np(false); lyrics.measures.last()(net.prototux.aare.lyrics.SyncMeasure.Result.Cancelled) }
+            rule.waitForIdle()
+            assertTrue("not played by the late result: $asked", asked.none { it == "playPause" })
         } finally {
             engineUp.value = true
             net.prototux.aare.lyrics.LyricsSync.resetForTest()
