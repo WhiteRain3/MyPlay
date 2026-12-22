@@ -416,7 +416,9 @@ class MyPlayEngineTest {
             engine.performKeyInput { pressKey(Key.DirectionLeft) }
             rule.onNodeWithTag(net.prototux.aare.lyrics.LYRICS_SYNC_TAG).assertIsNotSelected()
             engine.performKeyInput { pressKey(Key.DirectionCenter) }
-            assertTrue(asked.last().startsWith("seek:"))
+            // The Reviewer: the route's correction (now \u221250 ms) is not in the seek: the line's own time ("two", 1:30).
+            assertEquals(-50L, net.prototux.aare.lyrics.LyricsSync.correction)
+            assertEquals("seek:90000", asked.last())
         } finally {
             net.prototux.aare.lyrics.LyricsSync.resetForTest()
         }

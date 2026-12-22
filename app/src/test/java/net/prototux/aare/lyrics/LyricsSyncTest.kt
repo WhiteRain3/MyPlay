@@ -100,6 +100,9 @@ class LyricsSyncTest {
         assertTrue(k.matches(Regex("bt:[0-9a-f]{8}")))
         assertFalse(k.contains("Jo", ignoreCase = true))
         assertEquals(k, LyricsSync.bluetoothRoute("Jo's Headphones"))
+        // Another install (another salt): another key for the same name.
+        LyricsSync.resetForTest(salt = "another install")
+        assertFalse(k == LyricsSync.bluetoothRoute("Jo's Headphones"))
     }
 
     @Test fun correctionsRoundTripAndAreBounded() {

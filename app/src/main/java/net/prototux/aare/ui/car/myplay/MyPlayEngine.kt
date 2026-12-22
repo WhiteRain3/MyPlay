@@ -420,8 +420,9 @@ private fun EngineShellThemed(
     }
     fun lyricsPushUp() {
         val (f, i) = lyricsNow()
-        // LS-1: the seek lands where the line is heard: the route's delay after its time.
-        val a = lyricsKnob.pushUp(f?.lyrics, i, (f?.offsetMs ?: 0) + net.prototux.aare.lyrics.LyricsSync.offsetMs(SystemClock.elapsedRealtime()))
+        // LS-1 (the Reviewer): only the song's own offset (the file against the recording); the route's delay is
+        // after the player, so seeking by it would cut the line's start. The lines wait for it as they show.
+        val a = lyricsKnob.pushUp(f?.lyrics, i, f?.offsetMs ?: 0)
         if (a is net.prototux.aare.lyrics.LyricsKnob.Action.Seek && music.transport.canSeek) music.seekTo(a.ms)
     }
     var pendingSeek by remember { mutableStateOf<Long?>(null) }

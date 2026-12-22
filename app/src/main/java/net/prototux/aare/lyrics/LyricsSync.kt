@@ -46,9 +46,13 @@ object LyricsSync {
     const val NUDGE_STEP_MS = 25L
     const val MAX_CORRECTION_MS = 2_000L
 
-    /** A Bluetooth route's key: a short hash of the device's name, never the name itself. */
+    /**
+     * A Bluetooth route's key: a short hash of the device's name with this install's own salt ([load]), never the
+     * name itself; the salt stays on the phone (not in the settings export), so the key can't be matched to a name.
+     */
     fun bluetoothRoute(deviceName: String): String =
-        "bt:" + MessageDigest.getInstance("SHA-256").digest(deviceName.toByteArray()).take(4).joinToString("") { "%02x".format(it) }
+        "bt:" + MessageDigest.getInstance("SHA-256").digest((salt + "\u0000" + deviceName).toByteArray()).take(4).joinToString("") { "%02x".format(it) }
+    private var salt = ""
 
     /** The music is heard somewhere else now: the estimate starts again there. */
     fun routeIs(key: String) {
@@ -92,6 +96,7 @@ object LyricsSync {
     }
 
     fun load(settings: Settings) {
+        salt = settings.myplayLyricsSyncSalt
         corrections = settings.myplayLyricsSync
         store = { settings.myplayLyricsSync = it }
     }
@@ -100,7 +105,7 @@ object LyricsSync {
     val correction: Long get() = corrections[route] ?: 0L
 
     /** For tests: no corrections, nothing stored. */
-    internal fun resetForTest() { corrections = emptyMap(); store = null; routeIs(PHONE) }
+    internal fun resetForTest(salt: String = "") { corrections = emptyMap(); store = null; this.salt = salt; routeIs(PHONE) }
 
     /** "car=75;bt:1a2b3c4d=-50" (ms); anything unreadable skipped. */
     fun encode(m: Map<String, Long>): String = m.entries.sortedBy { it.key }.joinToString(";") { "${it.key}=${it.value}" }
@@ -154,6 +159,12 @@ class LatencyFilter(
 
 /** LS-1: the corrections per route (backed up: route keys are "car", "phone" or a hash, nothing personal). */
 const val KEY_LYRICS_SYNC = "myplay_lyrics_sync"
+/** LS-1 (the Reviewer): this install's salt for the Bluetooth keys; made once, never in a backup or export. */
+const val KEY_LYRICS_SYNC_SALT = "myplay_lyrics_sync_salt"
+val Settings.myplayLyricsSyncSalt: String
+    get() = prefs.getString(KEY_LYRICS_SYNC_SALT, null) ?: java.util.UUID.randomUUID().toString().also { s ->
+        prefs.edit { putString(KEY_LYRICS_SYNC_SALT, s) }
+    }
 var Settings.myplayLyricsSync: Map<String, Long>
     get() = LyricsSync.decode(prefs.getString(KEY_LYRICS_SYNC, null))
     set(v) = prefs.edit { if (v.isEmpty()) remove(KEY_LYRICS_SYNC) else putString(KEY_LYRICS_SYNC, LyricsSync.encode(v)) }
