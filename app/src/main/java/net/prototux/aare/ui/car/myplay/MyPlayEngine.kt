@@ -7,6 +7,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
@@ -1222,6 +1224,32 @@ private fun EngineShellThemed(
                         skin.HomeLyrics(drawnCard, cardWidth, Modifier)
                     }
                 }
+                // LY-2: ORBIT's home (the status in the song's corner): a top row, [strip][bell][sub], its right
+                // edge fixed at the glyphs' height; glyphs coming and going only move the strip's left edge.
+                // Its room: what the turn (top left) leaves, at most LYRICS_STRIP_MAX.
+                val topRow = skin.lyricsInTopRow && statusInSong
+                if (topRow) {
+                    val turnRoom = if (home && slots.turn != null) maxWidth * 0.4f + 24.dp else 0.dp
+                    val overMap = state.homeNavAppId != null && state.app(state.homeNavAppId) != null
+                    Row(Modifier.align(Alignment.TopEnd).zIndex(1f).padding(tokens.edge).widthIn(max = (maxWidth - turnRoom - tokens.edge * 2).coerceAtLeast(0.dp)),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (lyricsAllowed && drawnCard != null) BoxWithConstraints(Modifier.weight(1f, fill = false)) {
+                            val room = minOf(maxWidth, LYRICS_STRIP_MAX)
+                            androidx.compose.animation.AnimatedVisibility(cardShown && room >= LYRICS_STRIP_MIN,
+                                enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(300)),
+                                exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(250))) {
+                                skin.HomeLyricsStrip(drawnCard, room, LYRICS_STRIP_HEIGHT, overMap, Modifier)
+                            }
+                        }
+                        if (STOP_BELL in actionsOf) {
+                            ringed(STOP_BELL) { skin.Bell(notes.unseen, LocalStopRinged.current, Modifier.slot(Slot.STATUS).stop(STOP_BELL)) }
+                        }
+                        if (sub != null && state.subIndicator) {
+                            if (STOP_SUB in actionsOf) ringed(STOP_SUB) { skin.SubGlyph(sub, subNow, LocalStopRinged.current, Modifier.slot(Slot.STATUS).stop(STOP_SUB)) }
+                            else skin.SubGlyph(sub, subNow, false, Modifier.slot(Slot.STATUS))
+                        }
+                    }
+                }
                 // DECK: beside the clock and speed (outside the corner's width cap: the card and the column),
                 // once the clock's place is known (not over it on the first frame).
                 if (skin.lyricsBesideStatus) statusBox?.let { b ->
@@ -1234,11 +1262,11 @@ private fun EngineShellThemed(
                     if (!statusInSong) CompositionLocalProvider(LocalRoadIce provides roadIce, LocalOutsideTemp provides outside) {
                         skin.Status(Modifier.slot(Slot.STATUS).testTag(SLOT_STATUS))
                     }
-                    if (STOP_BELL in actionsOf) {
+                    if (STOP_BELL in actionsOf && !topRow) {
                         ringed(STOP_BELL) { skin.Bell(notes.unseen, LocalStopRinged.current, Modifier.slot(Slot.STATUS).stop(STOP_BELL)) }
                     }
                     // SB-1: the sub's glyph, a stop on the home (it opens the sheet), shown on the other pages too.
-                    if (sub != null && state.subIndicator) {
+                    if (sub != null && state.subIndicator && !topRow) {
                         if (STOP_SUB in actionsOf) ringed(STOP_SUB) { skin.SubGlyph(sub, subNow, LocalStopRinged.current, Modifier.slot(Slot.STATUS).stop(STOP_SUB)) }
                         else skin.SubGlyph(sub, subNow, false, Modifier.slot(Slot.STATUS))
                     }
@@ -1246,7 +1274,7 @@ private fun EngineShellThemed(
                         EngineSpeed(state, sources.speed) { skin.Speed(it, Modifier.slot(Slot.SPEED).testTag(SLOT_SPEED)) }
                     }
                     // ORBIT: under the bell (or at the top when there is none).
-                    if (!skin.lyricsBesideStatus) LyricsSlot(Modifier.padding(top = if (STOP_BELL in actionsOf) 12.dp else 0.dp))
+                    if (!skin.lyricsBesideStatus && !topRow) LyricsSlot(Modifier.padding(top = if (STOP_BELL in actionsOf) 12.dp else 0.dp))
                 }
                 // SB-1: the Sub sheet over everything on the home, the map dimmed under it.
                 if (subOpen) state.sub?.let { s ->
@@ -1775,6 +1803,11 @@ fun worldNameRes(w: World): Int = when (w) {
 }
 
 /** LY-1: the push keys whose release the lyrics view acts on. */
+/** LY-2: the top row's lyrics strip: at most this wide (the owner's choice), not drawn narrower than the min; the glyphs' height. */
+private val LYRICS_STRIP_MAX = 560.dp
+private val LYRICS_STRIP_MIN = 240.dp
+private val LYRICS_STRIP_HEIGHT = 72.dp
+
 /** LS-1 part 2: how long a measurement's result stays up. */
 private const val MEASURE_SHOWN_MS = 6_000L
 private val LYRICS_PUSH_KEYS = setOf(Key.Enter, Key.DirectionCenter, Key.NumPadEnter)

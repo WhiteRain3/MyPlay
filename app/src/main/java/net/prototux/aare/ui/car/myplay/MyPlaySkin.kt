@@ -525,6 +525,18 @@ interface MyPlaySkin {
     val lyricsBesideStatus: Boolean get() = false
 
     /**
+     * LY-2: on the home, with the status in the song's corner ([statusInSong]), the lyrics are a strip in the
+     * top row, [strip][bell][sub], at the glyphs' height, its right edge fixed (ORBIT).
+     */
+    val lyricsInTopRow: Boolean get() = false
+
+    /** LY-2: the strip, [width] wide, [height] high; [glass]: over a maps app's picture. */
+    @Composable fun HomeLyricsStrip(card: HomeLyricCard, width: Dp, height: Dp, glass: Boolean, modifier: Modifier) {
+        val t = LocalSkinTokens.current
+        LyricsStrip(card, LyricsTheme(t.surface, t.onSurface, t.accent), width, height, glass, t.night, modifier)
+    }
+
+    /**
      * N8: the notifications list over the home: one row per notification and, last, Clear all.
      * Each row takes `row(i)`; the ring is on [ringed]; the skin keeps it in view.
      */
