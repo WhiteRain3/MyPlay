@@ -334,4 +334,25 @@ class CarInputsTest {
         tap(KeyEvent.KEYCODE_MEDIA_NEXT); settle()
         assertEquals("gone: as before", 2, media.nexts)
     }
+
+    /** DJ-1: two and three pushes of the knob are the decks' next and previous cue; one still reaches the screen as a push. */
+    @Test fun doubleAndTriplePushesReachTheScreenOnTop() {
+        val keys = net.prototux.aare.ui.car.ScreenKeys
+        val got = ArrayList<String>()
+        val screen = net.prototux.aare.ui.car.ScreenKeys.Screen("decks", pushesWait = true, onMedia = { got += it.id; true }) { _, _ -> true }
+        keys.add(screen)
+        try {
+            repeat(2) { tap(KeyEvent.KEYCODE_DPAD_CENTER); idle(60) }
+            settle()
+            assertEquals(listOf("next"), got)
+            repeat(3) { tap(KeyEvent.KEYCODE_DPAD_CENTER); idle(60) }
+            settle()
+            assertEquals(listOf("next", "previous"), got)
+            assertTrue("no push on the way: ${codes()}", host.events.isEmpty())
+            tap(KeyEvent.KEYCODE_DPAD_CENTER); settle()
+            assertEquals(2, got.size)
+            assertEquals(listOf(KeyEvent.KEYCODE_DPAD_CENTER), host.events.map { it.keyCode }.distinct())
+            assertEquals(0, media.nexts + media.previouses)
+        } finally { keys.remove(screen) }
+    }
 }
