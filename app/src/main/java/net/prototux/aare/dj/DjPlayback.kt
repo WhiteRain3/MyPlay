@@ -4,6 +4,7 @@ import android.os.Handler
 import android.os.SystemClock
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
 import kotlin.random.Random
 
 /** Why nothing is playing, or less than asked. */
@@ -78,6 +79,8 @@ class DjPlayback(
 
     private var audio: DjAudio? = null
     private val worker: ExecutorService = Executors.newSingleThreadExecutor { r -> Thread(r, "myplay-dj-songs").apply { isDaemon = true; priority = Thread.MIN_PRIORITY + 1 } }
+    /** Frees the songs' storage, away from the audio thread. */
+    private val closer: ExecutorService = Executors.newSingleThreadExecutor { r -> Thread(r, "myplay-dj-close").apply { isDaemon = true } }
     /** Goes up with every start and stop; work begun under an older number is dropped. */
     @Volatile private var run = 0
     /** Goes up when another next song is wanted than the one being fetched. */
@@ -86,6 +89,8 @@ class DjPlayback(
     private var pausedForOther = false
     /** The song ran out before another was ready. */
     private var ranOut = false
+    /** ...and the next one is to start as soon as it is: not once the driver, a call or another player has said pause. */
+    private var goOn = false
     /** The song last handed to the audio thread as the next one. */
     private var handed: DjSong? = null
     /** Belongs to the worker. */
@@ -101,6 +106,7 @@ class DjPlayback(
         fetch++
         pausedForOther = false
         ranOut = false
+        goOn = false
         audio?.tell { it.stop() }
         set(DjState(on = true, loading = true, playing = true, style = state.style))
         main.removeCallbacks(sleep)
@@ -123,6 +129,7 @@ class DjPlayback(
 
     fun pause() {
         pausedForOther = false
+        goOn = false
         hold()
         focus.leave()
     }
@@ -139,8 +146,9 @@ class DjPlayback(
         if (!focus.take(::lost, ::back)) return
         pausedForOther = false
         main.removeCallbacks(sleep)
-        if (ranOut) audio?.tell { it.restart() }
+        if (ranOut) { if (state.nextReady) audio?.tell { it.startNext() } else audio?.tell { it.restart() } }
         ranOut = false
+        goOn = false
         audio?.tell { it.resume() }
         set(fresh().copy(playing = true, problem = null))
     }
@@ -184,12 +192,16 @@ class DjPlayback(
         audio?.let { a -> a.tell { it.stop() }; a.quit() }
         audio = null
         pausedForOther = false
+        ranOut = false
+        goOn = false
         set(DjState(style = state.style, problem = state.problem))
         worker.execute { queue = null }
     }
 
     /** For good: this object cannot be used again. */
     fun release() { stop(); worker.shutdown() }
+
+    private fun drop(p: Pcm) { try { closer.execute { p.close() } } catch (_: RejectedExecutionException) { p.close() } }
 
     /** Where the song is now, in seconds, as heard. */
     fun heard(s: DjState = state): Double =
@@ -202,13 +214,14 @@ class DjPlayback(
     /** Decodes and starts the first song; false when it does not play. */
     private fun open(mine: Int, s: DjSong, q: DjQueue): Boolean {
         val known = store.get(s.id)
-        val got = decoder.decode(s, { pcm -> main.post { if (mine == run) begin(s, LoadedSong(s.id, pcm, known)) } }, { mine != run })
+        val got = decoder.decode(s, { pcm -> pcm.keep(); main.post { if (mine == run) begin(s, LoadedSong(s.id, pcm, known)) else drop(pcm) } }, { mine != run })
         if (got.pcm == null) return failed(mine, s, q, got.why)
         q.started(s)
         main.post { if (mine == run) state.now?.takeIf { it.song == s }?.let { set(fresh().copy(duration = got.pcm.frames.toDouble() / rate)) } }
-        if (known == null) learn(s, got.pcm) { mine != run }?.let { a ->
+        val a = try { if (known == null) learn(s, got.pcm) { mine != run } else null } finally { got.pcm.close() }
+        if (a != null) {
             q.learned(s)
-            audio?.tell { it.learn(s.id, a) }
+            main.post { if (mine == run) audio?.tell { it.learn(s.id, a) } }
         }
         main.post { if (mine == run) fetch(null, thenMix = false) }
         return true
@@ -251,7 +264,8 @@ class DjPlayback(
                 val got = decoder.decode(song, {}, stale)
                 if (got.pcm != null) {
                     val a = store.get(song.id) ?: learn(song, got.pcm, stale)?.also { q.learned(song) }
-                    main.post { if (!stale()) { ready(song, LoadedSong(song.id, got.pcm, a)); art(song) } }
+                    // Our one use of it goes on to the deck, or ends here.
+                    main.post { if (!stale()) { ready(song, LoadedSong(song.id, got.pcm, a)); art(song) } else drop(got.pcm) }
                     return@execute
                 }
                 if (failed(mine, song, q, got.why)) return@execute
@@ -263,8 +277,8 @@ class DjPlayback(
     // ---- back on the main thread ----
 
     private fun begin(s: DjSong, loaded: LoadedSong) {
-        if (!focus.take(::lost, ::back)) { set(state.copy(problem = DjProblem.NO_SOUND)); return stop() }
-        val a = audio ?: DjAudio(output, rate) { main.post { set(state.copy(problem = DjProblem.NO_SOUND)); stop() } }.also { audio = it; it.start() }
+        if (!focus.take(::lost, ::back)) { drop(loaded.pcm); set(state.copy(problem = DjProblem.NO_SOUND)); return stop() }
+        val a = audio ?: DjAudio(output, rate, ::drop) { main.post { set(state.copy(problem = DjProblem.NO_SOUND)); stop() } }.also { audio = it; it.start() }
         val mine = run
         val style = state.style
         val play = state.playing
@@ -285,10 +299,10 @@ class DjPlayback(
 
     private fun ready(s: DjSong, l: LoadedSong) {
         handed = s
-        if (ranOut && state.on) {
+        if (ranOut && goOn && focus.take(::lost, ::back)) {
             // Too late to be mixed in: it simply starts.
             ranOut = false
-            if (!focus.take(::lost, ::back)) return
+            goOn = false
             main.removeCallbacks(sleep)
             audio?.tell { it.start(l) }
             set(state.copy(playing = true))
@@ -319,6 +333,7 @@ class DjPlayback(
     /** The last song ran out with nothing after it. */
     private fun ended() {
         ranOut = true
+        goOn = true
         set(fresh().copy(playing = false))
         main.postDelayed(sleep, SLEEP_MS)
     }
@@ -335,14 +350,19 @@ class DjPlayback(
     }
 
     private fun lost(forAWhile: Boolean) {
-        val was = state.playing
+        val was = state.playing || goOn
+        goOn = false
         hold()
         // A call: go on after it. Another player: that is what is wanted now.
         pausedForOther = forAWhile && was
         if (!forAWhile) focus.leave()
     }
 
-    private fun back() { if (pausedForOther) resume() }
+    private fun back() {
+        if (!pausedForOther) return
+        // It had run out, and the next one is still not here: it starts when it is.
+        if (ranOut && !state.nextReady) { pausedForOther = false; goOn = true } else resume()
+    }
 
     /** Paused this long, the DJ gives up its memory and storage. */
     private val sleep = Runnable { if (state.on && !state.playing) stop() }

@@ -40,6 +40,11 @@ class AutoDj(private val mixer: Mixer) {
     /** The last song is over and nothing was queued. */
     var onEnd: () -> Unit = {}
 
+    /** Gets each song's sound that is needed no more, to close it (which may take a moment: not here). */
+    var onDrop: (Pcm) -> Unit = { it.close() }
+    /** All that was handed in and not yet dropped. */
+    private val mine = ArrayList<Pcm>(4)
+
     private var asked = false
     private var mixBeat = 0.0
     private var mixFrames = 0L
@@ -56,8 +61,20 @@ class AutoDj(private val mixer: Mixer) {
     /** Seconds the mix now running still takes, about; 0 when none runs. */
     val mixLeft: Double get() = if (mixing) (plan?.seconds ?: 0.0) * (1 - progress) else 0.0
 
-    /** Plays [song] from [at] seconds, in place of whatever was on. */
+    private fun own(song: LoadedSong) { if (mine.none { it === song.pcm }) mine += song.pcm }
+
+    /** Drops what no deck and no plan uses any more. */
+    private fun tidy() {
+        var i = mine.size
+        while (--i >= 0) {
+            val p = mine[i]
+            if (mixer.a.song?.pcm !== p && mixer.b.song?.pcm !== p && next?.pcm !== p && now?.pcm !== p) { mine.removeAt(i); onDrop(p) }
+        }
+    }
+
+    /** Plays [song] from [at] seconds, in place of whatever was on. Like [queue], it takes over one use of its sound. */
     fun start(song: LoadedSong, at: Double = song.analysis?.start ?: 0.0) {
+        own(song)
         mixer.unlock()
         spare.load(null)
         lead.load(song, at)
@@ -68,13 +85,19 @@ class AutoDj(private val mixer: Mixer) {
         playing = true
         asked = false
         replan()
+        tidy()
     }
+
+    /** Goes straight to the song queued, after the one before it ran out. */
+    fun startNext() { if (!mixing) next?.let { start(it); onNow(it); onMixed() } }
 
     /** Sets the song to mix into, or none. Ignored while a mix runs. */
     fun queue(song: LoadedSong?) {
-        if (mixing) return
+        song?.let(::own)
+        if (mixing) return tidy()
         next = song
         if (song != null && playing && lead.ended) start(song) else replan()
+        tidy()
     }
 
     /** The playing song's beats have been found. During a mix this waits for the next song: nothing is done. */
@@ -106,6 +129,7 @@ class AutoDj(private val mixer: Mixer) {
         mixer.b.load(null)
         now = null; next = null; plan = null
         mixing = false; playing = false; asked = false; progress = 0.0
+        tidy()
     }
 
     /** Both decks stop and go on in step. */
@@ -215,6 +239,7 @@ class AutoDj(private val mixer: Mixer) {
         mixing = false
         asked = false
         progress = 0.0
+        tidy()
         onMixed()
     }
 

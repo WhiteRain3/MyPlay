@@ -300,7 +300,8 @@ needs none so far, and the interface leaves room for it.
 
 - **Decoded songs** lie in the app's own cache folder (`cacheDir/dj`), never on shared storage. The file is deleted the moment it
   is opened, and leftovers of a crash are swept at the start. With under about 200 MB free after the song, it is not decoded and the
-  screen says the phone's storage is nearly full; the song playing plays on.
+  screen says the phone's storage is nearly full; the song playing plays on. The space is checked again for every
+  22 seconds of sound, as a file need not say how long it is. A song's space is freed as soon as nothing uses it, so three are held at most.
 - **Session:** a media id starting `dj:`, from MyPlay itself only, puts the DJ's player in the audiobooks' session. Choosing a book stops
   Auto DJ, and the other way round; the book keeps its place. The second root of the plan was not needed.
 - **Controls:** the DJ screen has the knob, except while a call, a map alert or a card with buttons is up. Media next and

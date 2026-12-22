@@ -64,7 +64,7 @@ object DjCheck {
             val got = decoder.decode(s, {}, stop)
             val pcm = got.pcm
             if (pcm != null) {
-                val a = try { runCatching { analyse(pcm, DjPlayback.RATE, stop) }.getOrNull() } finally { (pcm as? DecodedSong)?.close() }
+                val a = try { runCatching { analyse(pcm, DjPlayback.RATE, stop) }.getOrNull() } finally { pcm.close() }
                 if (a != null) store.put(s.id, a) else if (stop()) return false
             } else when (got.why) {
                 SongDecoder.Problem.NO_SPACE, SongDecoder.Problem.CANCELLED -> return false

@@ -65,6 +65,7 @@ import net.prototux.aare.dj.DjProblem
 import net.prototux.aare.dj.DjState
 import net.prototux.aare.dj.MixStyle
 import net.prototux.aare.ui.car.ScreenKeyHandler
+import net.prototux.aare.ui.car.carFocusHighlight
 
 /** What the car's screens ask of the DJ; the real one is [Dj], tests bring their own. */
 interface DjControls {
@@ -250,7 +251,7 @@ private fun Middle(view: DjView, c: DjColours, cards: Boolean, onPush: () -> Uni
     }
     val numbers = view.middle == DjView.Middle.TO_MIX || view.middle == DjView.Middle.TO_END
     Box(
-        Modifier.padding(top = 32.dp).size(256.dp).clip(CircleShape).background(c.glass).border(2.dp, c.edge, CircleShape)
+        Modifier.padding(top = 32.dp).size(256.dp).carFocusHighlight(CircleShape).clip(CircleShape).background(c.glass).border(2.dp, c.edge, CircleShape)
             .pointerInput(Unit) { detectTapGestures { onPush() } }.testTag(DJ_MIDDLE_TAG),
         contentAlignment = Alignment.Center,
     ) {
@@ -284,7 +285,7 @@ private fun Styles(on: MixStyle, c: DjColours, cards: Boolean, onStyle: (MixStyl
         MixStyle.entries.forEach { s ->
             val chosen = s == on
             Box(
-                Modifier.width(204.dp).height(60.dp).clip(inner).let { if (chosen) it.background(c.now) else it }
+                Modifier.width(204.dp).height(60.dp).carFocusHighlight(inner).clip(inner).let { if (chosen) it.background(c.now) else it }
                     .semantics { selected = chosen }.testTag(djStyleTag(s)).pointerInput(s) { detectTapGestures { onStyle(s) } },
                 contentAlignment = Alignment.Center,
             ) {
@@ -298,7 +299,7 @@ private fun Styles(on: MixStyle, c: DjColours, cards: Boolean, onStyle: (MixStyl
 @Composable
 private fun Problem(why: DjProblem?, c: DjColours, cards: Boolean, onPush: () -> Unit, modifier: Modifier) {
     val shape = RoundedCornerShape(if (cards) 14.dp else 40.dp)
-    Column(modifier.widthIn(max = 720.dp).clip(shape).background(c.glass).border(2.dp, c.edge, shape).pointerInput(Unit) { detectTapGestures { onPush() } }
+    Column(modifier.widthIn(max = 720.dp).carFocusHighlight(shape).clip(shape).background(c.glass).border(2.dp, c.edge, shape).pointerInput(Unit) { detectTapGestures { onPush() } }
         .testTag(DJ_MIDDLE_TAG).padding(horizontal = 44.dp, vertical = 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Text(stringResource(when (why) {
             DjProblem.NO_PERMISSION -> R.string.myplay_dj_no_permission

@@ -16,6 +16,10 @@ interface Pcm {
 
     /** Copies [n] frames from [at] as interleaved stereo. All of them lie inside [ready]. */
     fun read(at: Long, dst: FloatArray, dstFrame: Int, n: Int)
+
+    /** One more user of the sound: each must [close] it once when done, and the last one's close frees its storage. */
+    fun keep() = Unit
+    fun close() = Unit
 }
 
 /** A song decoded into memory, for the tests and for short sounds. */

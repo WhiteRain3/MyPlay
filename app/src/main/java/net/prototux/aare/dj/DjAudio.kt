@@ -5,11 +5,11 @@ import android.os.SystemClock
 import java.util.concurrent.ConcurrentLinkedQueue
 
 /** The audio thread: turns [AutoDj] into sound, block by block, and takes orders between blocks. */
-internal class DjAudio(private val output: DjOutput, private val rate: Int, private val died: () -> Unit) : Thread("myplay-dj") {
+internal class DjAudio(private val output: DjOutput, private val rate: Int, drop: (Pcm) -> Unit = { it.close() }, private val died: () -> Unit) : Thread("myplay-dj") {
     /** How things stood a moment ago. */
     class Now(val position: Double, val speed: Double, val untilMix: Double, val mixing: Boolean, val progress: Double, val mixLeft: Double, val at: Long)
 
-    private val dj = AutoDj(Mixer(rate))
+    private val dj = AutoDj(Mixer(rate)).apply { onDrop = drop }
     private val orders = ConcurrentLinkedQueue<(AutoDj) -> Unit>()
     private val lock = Object()
     @Volatile private var over = false
@@ -50,6 +50,9 @@ internal class DjAudio(private val output: DjOutput, private val rate: Int, priv
             if (count++ % 5 == 0) look()
         }
         output.close()
+        // Songs handed over in the last moment are dropped too.
+        while (true) (orders.poll() ?: break)(dj)
+        dj.stop()
     }
 
     private fun look() {
