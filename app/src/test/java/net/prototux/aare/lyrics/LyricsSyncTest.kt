@@ -114,3 +114,24 @@ class LyricsSyncTest {
         assertEquals(emptyMap<String, Long>(), LyricsSync.decode(""))
     }
 }
+
+/** LS-1: settings files (org.json, so on Robolectric). */
+@org.junit.runner.RunWith(org.robolectric.RobolectricTestRunner::class)
+@org.robolectric.annotation.Config(sdk = [35])
+class LyricsSyncFileTest {
+    /** LS-1 (the dispatcher): a settings file carries the car's and the phone's corrections, never a Bluetooth device's. */
+    @Test fun bluetoothCorrectionsStayOutOfSettingsFiles() {
+        val stored = "bt:1a2b3c4d=-50;car=75;phone=25"
+        val file = net.prototux.aare.SettingsBackup.export(mapOf(KEY_LYRICS_SYNC to stored))
+        val text = file.toString()
+        assertFalse(text, text.contains("bt:"))
+        assertTrue(text, text.contains("car=75;phone=25"))
+        // Only Bluetooth: the key is left out.
+        assertFalse(net.prototux.aare.SettingsBackup.export(mapOf(KEY_LYRICS_SYNC to "bt:1a2b3c4d=-50")).toString().contains(KEY_LYRICS_SYNC))
+        // A file that has one anyway (older, or edited): it isn't taken in.
+        val back = net.prototux.aare.SettingsBackup.import(net.prototux.aare.SettingsBackup.export(mapOf(KEY_LYRICS_SYNC to "car=75")).apply {
+            getJSONObject("settings").getJSONObject(KEY_LYRICS_SYNC).put("v", stored)
+        })
+        assertEquals("car=75;phone=25", back.values[KEY_LYRICS_SYNC])
+    }
+}
