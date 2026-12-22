@@ -2,6 +2,7 @@ package net.prototux.aare.dj
 
 import android.content.ComponentName
 import android.content.Context
+import android.content.SharedPreferences
 import android.os.Handler
 import android.os.Looper
 import androidx.media3.common.MediaItem
@@ -40,7 +41,18 @@ object Dj {
         val settings = Settings(app)
         DecodedSong.sweep(rooms(app))
         DjPlayback(PhoneSongs(app), store(app), decoder(app), PhoneOutput(), PhoneFocus(app), Handler(Looper.getMainLooper()), { settings.djOrder }, settings.djStyle)
-            .also { p -> playback = p; p.changed += ::follow; p.desk.parked = { parked() } }
+            .also { p -> playback = p; p.changed += ::follow; p.desk.parked = { parked() }; followStyle(settings, p) }
+    }
+
+    private var unfollow: () -> Unit = {}
+
+    /** The style set on the phone (or by a restored backup) counts from the next mix on, not from the next start. */
+    internal fun followStyle(settings: Settings, p: DjPlayback) {
+        unfollow()
+        // Android keeps the listener weakly: [unfollow] holds it. A null key: everything was cleared.
+        val l = SharedPreferences.OnSharedPreferenceChangeListener { _, key -> if (key == null || key == KEY_DJ_STYLE) p.style(settings.djStyle) }
+        settings.registerListener(l)
+        unfollow = { settings.unregisterListener(l) }
     }
 
     private fun follow(s: DjState) {
@@ -63,7 +75,7 @@ object Dj {
     fun checkParked() { if (!parked()) desk?.close() }
 
     /** The service is going away. */
-    fun close() { playback?.release(); playback = null; _state.value = DjState() }
+    fun close() { unfollow(); unfollow = {}; playback?.release(); playback = null; _state.value = DjState() }
 
     /** Starts Auto DJ through the service (so that it may play on by itself), from the set source unless [source] says. */
     fun start(context: Context, source: String? = null) {

@@ -600,4 +600,29 @@ class DjPlaybackTest {
             Dj.playback = null
         }
     }
+
+    /** Set on the phone while it plays: the next mix has it, without a new start. */
+    @Test fun `a style set on the phone counts from the next mix`() {
+        val settings = net.prototux.aare.Settings(androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>())
+        settings.djStyle = MixStyle.QUICK
+        Dj.followStyle(settings, dj)
+        try {
+            begun()
+            output.until = 2.0
+            until("planned") { dj.state.position > 1 && dj.state.untilMix > 0 }
+            val round = dj.state.now!!.number
+            val quick = dj.state.position + dj.state.untilMix
+            settings.djStyle = MixStyle.LONG
+            System.gc()
+            until("told") { dj.state.style == MixStyle.LONG }
+            output.until = 3.0
+            until("planned anew: a long mix starts earlier") { dj.state.position + dj.state.untilMix < quick - 1 }
+            assertEquals("the same song plays on", round, dj.state.now!!.number)
+        } finally {
+            Dj.close()
+        }
+        settings.djStyle = MixStyle.SMOOTH
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("let go of", MixStyle.LONG, dj.state.style)
+    }
 }
