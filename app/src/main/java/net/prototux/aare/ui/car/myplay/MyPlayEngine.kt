@@ -1073,7 +1073,10 @@ private fun EngineShellThemed(
                     // FC-1: hidden by Back or Menu until the next key; a notice, an alert or a call shows it again (their buttons).
                     !(ringCleared && notice == null && homeAlert == null && call == null)
                 // FC-1: the car's Back and Menu hide the home's ring first, when it shows and nothing is open over it.
-                androidx.compose.runtime.SideEffect { net.prototux.aare.ui.car.CarOverlays.focusShown = showRing }
+                // The Reviewer (FC-1): only a ring that Back/Menu can hide; while a notice, a map alert or a call
+                // forces it, they keep their usual job (Menu still reaches Home or Apps during a call).
+                androidx.compose.runtime.SideEffect { net.prototux.aare.ui.car.CarOverlays.focusShown =
+                    showRing && notice == null && homeAlert == null && call == null }
                 androidx.compose.runtime.DisposableEffect(Unit) {
                     // The Reviewer (FC-1): nothing captured from this first composition (the home pad and the skin
                     // change while the home is up): hidden is one flag, whatever the pad.

@@ -1376,6 +1376,40 @@ class MyPlayEngineTest {
         }
     }
 
+    /**
+     * The Reviewer (FC-1): while a call (ringing or in progress) forces the ring, Back and Menu are not
+     * used up hiding it: each does its usual job (Menu reaches Home or Apps for the whole call).
+     */
+    @Test @Config(qualifiers = "w1280dp-h720dp-land-mdpi")
+    fun aCallLeavesBackAndMenuTheirJob() {
+        net.prototux.aare.ui.car.CarFocusVisibility.keyInput = true
+        try {
+            val o = net.prototux.aare.ui.car.CarOverlays
+            for (ringing in listOf(true, false)) {
+                val state = if (ringing) show() else state0!!
+                state0 = state
+                rule.runOnIdle { state.homePad = emptyMap(); state.call = CarCall(ringing = ringing, name = "Anna K.", sinceMs = System.currentTimeMillis()) }
+                rule.waitForIdle()
+                // Two presses, as the car's input does: neither hides anything first.
+                repeat(2) { n ->
+                    val step = o.step(o.top != null, o.focusShown)
+                    if (step == net.prototux.aare.ui.car.CarOverlays.Step.CLEAR_FOCUS) rule.runOnIdle { o.clearFocus!!.invoke() }
+                    rule.waitForIdle()
+                    assertEquals("press ${n + 1}, ringing=$ringing", net.prototux.aare.ui.car.CarOverlays.Step.NORMAL, step)
+                }
+            }
+            // The call over, the ring hides first again.
+            rule.runOnIdle { state0!!.call = null }
+            rule.waitForIdle()
+            rule.onNodeWithTag(ENGINE_TAG).performKeyInput { pressKey(Key.Tab) }
+            rule.waitForIdle()
+            assertEquals(net.prototux.aare.ui.car.CarOverlays.Step.CLEAR_FOCUS, o.step(o.top != null, o.focusShown))
+        } finally {
+            net.prototux.aare.ui.car.CarFocusVisibility.keyInput = false
+        }
+    }
+    private var state0: net.prototux.aare.ui.car.CarUiState? = null
+
     /** KA-2 (#1): Back on a message card dismisses it; the next Back is the screen's as usual. */
     @Test @Config(qualifiers = "w1280dp-h720dp-land-mdpi")
     fun backDismissesAMessageCard() {
