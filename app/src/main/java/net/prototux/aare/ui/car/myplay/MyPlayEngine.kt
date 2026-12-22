@@ -930,8 +930,8 @@ private fun EngineShellThemed(
         key in WORLD_KEYS
     } else if (net.prototux.aare.ui.car.ScreenKeys.top != null) {
         // DJ-1: a screen of its own (the DJ screens) has the knob and the pad first; what it leaves, nothing else takes.
-        net.prototux.aare.ui.car.ScreenKeys.key(key, shift)
-        key in WORLD_KEYS
+        if (net.prototux.aare.ui.car.ScreenKeys.top?.toFocused == true) false
+        else { net.prototux.aare.ui.car.ScreenKeys.key(key, shift); key in WORLD_KEYS }
     } else if (subOpen) {
         subKey(key, shift)
         key in WORLD_KEYS
@@ -1301,7 +1301,7 @@ private fun EngineShellThemed(
                         onHold = { stop, down -> subInputs++; if (down) { subChosen = stop; subArmed = null; subHold = stop } else if (subHold == stop) subHold = null },
                         Modifier.fillMaxSize().zIndex(5f).background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.45f)))
                 }
-                if (djOpen && home) AutoDjLayer(skin, holds = djHolds, picture = sources.picture, onClose = { state.djOpen = false }, Modifier.fillMaxSize())
+                if (djOpen && home) AutoDjLayer(skin, holds = djHolds, picture = sources.picture, parked = state.videoParked, refocus = { runCatching { focus.requestFocus() } }, onClose = { state.djOpen = false }, Modifier.fillMaxSize())
                 if (home && hand != null && !djOpen) {
                     // N13: the hand, bottom right; it is the hub's stop (a push opens the front card).
                     ringed(STOP_HUB) {

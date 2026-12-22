@@ -296,4 +296,49 @@
     <string name="myplay_dj_no_space" translatable="false">The phone\'s storage is nearly full</string>
     <string name="myplay_dj_storage_full" translatable="false">storage full</string>
     <string name="myplay_dj_no_sound" translatable="false">No sound output right now</string>
+    <string name="myplay_decks_open" translatable="false">Two decks</string>
+    <string name="myplay_decks_next_mode" translatable="false">Two decks: next knob mode</string>
+    <string name="myplay_decks_parked" translatable="false">Two decks are for when you\'re parked</string>
+    <string name="myplay_decks_carries_on" translatable="false">Auto DJ carries on with your mix</string>
+    <string name="myplay_decks_fade" translatable="false">Crossfader</string>
+    <string name="myplay_decks_tempo_a" translatable="false">Tempo A</string>
+    <string name="myplay_decks_tempo_b" translatable="false">Tempo B</string>
+    <string name="myplay_decks_filter" translatable="false">Filter</string>
+    <string name="myplay_decks_eq" translatable="false">EQ</string>
+    <string name="myplay_decks_load" translatable="false">Load</string>
+    <string name="myplay_decks_sync" translatable="false">Sync</string>
+    <string name="myplay_decks_cue" translatable="false">Cue %1$d</string>
+    <string name="myplay_decks_loop" translatable="false">Loop %1$d</string>
+    <string name="myplay_decks_play" translatable="false">Play</string>
+    <string name="myplay_decks_pause" translatable="false">Pause</string>
+    <string name="myplay_decks_waiting" translatable="false">Wait</string>
+    <string name="myplay_decks_empty" translatable="false">Empty</string>
+    <string name="myplay_decks_loading" translatable="false">Loading</string>
+    <string name="myplay_decks_finding" translatable="false">Finding the beat</string>
+    <string name="myplay_decks_no_beat" translatable="false">No clear beat</string>
+    <string name="myplay_decks_off" translatable="false">Off</string>
+    <string name="myplay_decks_dull" translatable="false">Dull</string>
+    <string name="myplay_decks_thin" translatable="false">Thin</string>
+    <string name="myplay_decks_filter_of" translatable="false">Filter %1$s</string>
+    <string name="myplay_decks_eq_of" translatable="false">EQ %1$s</string>
+    <string name="myplay_decks_bass_off" translatable="false">EQ %1$s, bass off</string>
+    <string name="myplay_decks_low" translatable="false">Low</string>
+    <string name="myplay_decks_mid" translatable="false">Mid</string>
+    <string name="myplay_decks_high" translatable="false">High</string>
+    <string name="myplay_decks_hint_fade" translatable="false">turn: fade A to B</string>
+    <string name="myplay_decks_hint_tempo" translatable="false">turn: speed of %1$s</string>
+    <string name="myplay_decks_hint_resync" translatable="false">turn: speed of %1$s · push: line the beats up again</string>
+    <string name="myplay_decks_hint_filter" translatable="false">turn: filter on %1$s</string>
+    <string name="myplay_decks_hint_eq" translatable="false">turn: %1$s on %2$s · push: back to normal</string>
+    <string name="myplay_decks_hint_menu" translatable="false">Menu: next mode</string>
+    <string name="myplay_decks_load_title" translatable="false">Load deck %1$s</string>
+    <string name="myplay_decks_load_hint" translatable="false">turn: choose · push: load · right: search</string>
+    <string name="myplay_decks_best" translatable="false">Best match</string>
+    <string name="myplay_decks_good" translatable="false">Good match</string>
+    <string name="myplay_decks_none" translatable="false">No beat match</string>
+    <string name="myplay_decks_again" translatable="false">Playing: push again</string>
+    <string name="myplay_decks_more" translatable="false">%1$d songs, best match first</string>
+    <string name="myplay_decks_nothing_found" translatable="false">No songs found</string>
+    <string name="myplay_decks_search" translatable="false">Song or artist</string>
+    <string name="myplay_decks_cant_play" translatable="false">That song can\'t be played</string>
 </resources>

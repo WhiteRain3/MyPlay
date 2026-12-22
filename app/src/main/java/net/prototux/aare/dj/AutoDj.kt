@@ -60,8 +60,14 @@ class AutoDj(private val mixer: Mixer) {
     /** Seconds the mix now running still takes, about; 0 when none runs. */
     val mixLeft: Double get() = if (mixing) (plan?.seconds ?: 0.0) * (1 - progress) else 0.0
 
-    /** Plays [song] from [at] seconds, in place of whatever was on. */
+    private fun own(song: LoadedSong) = mixer.own(song.pcm)
+
+    /** Drops what no deck and no plan uses any more. */
+    private fun tidy() = mixer.tidy(next?.pcm, now?.pcm)
+
+    /** Plays [song] from [at] seconds, in place of whatever was on. Like [queue], it takes over one use of its sound. */
     fun start(song: LoadedSong, at: Double = song.analysis?.start ?: 0.0) {
+        own(song)
         mixer.unlock()
         spare.load(null)
         lead.load(song, at)
@@ -73,13 +79,19 @@ class AutoDj(private val mixer: Mixer) {
         asked = false
         easing = 0.0
         replan()
+        tidy()
     }
+
+    /** Goes straight to the song queued, after the one before it ran out. */
+    fun startNext() { if (!mixing) next?.let { start(it); onNow(it); onMixed() } }
 
     /** Sets the song to mix into, or none. Ignored while a mix runs. */
     fun queue(song: LoadedSong?) {
-        if (mixing) return
+        song?.let(::own)
+        if (mixing) return tidy()
         next = song
         if (song != null && playing && lead.ended) start(song) else replan()
+        tidy()
     }
 
     /** The playing song's beats have been found. During a mix this waits for the next song: nothing is done. */
@@ -112,6 +124,7 @@ class AutoDj(private val mixer: Mixer) {
         now = null; next = null; plan = null
         mixing = false; playing = false; asked = false; progress = 0.0
         hands = null; easing = 0.0
+        tidy()
     }
 
     /** How the two decks stood when someone else took them. */
@@ -282,6 +295,7 @@ class AutoDj(private val mixer: Mixer) {
         mixing = false
         asked = false
         progress = 0.0
+        tidy()
         onMixed()
     }
 

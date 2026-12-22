@@ -82,6 +82,37 @@ class SongDecoderTest {
         assertEquals(0, dir.listFiles().orEmpty().size)
     }
 
+    @Test fun `the space is free once the last user is done, whoever that is`() {
+        val s = DecodedSong(dir, 0)
+        repeat(DecodedSong.PIECE + 10) { s.add(0.1f, 0.1f) }
+        s.finish()
+        // Another handle on the same (already deleted) file, as the mappings are to the system.
+        val fd = File("/proc/self/fd").listFiles()!!.first { runCatching { java.nio.file.Files.readSymbolicLink(it.toPath()).toString() }.getOrDefault("").startsWith(dir.path) }
+        java.io.RandomAccessFile(fd, "r").use { same ->
+            assertEquals(DecodedSong.PIECE * 8L, same.length())
+            s.keep()
+            s.close()
+            assertEquals("a deck still has it", DecodedSong.PIECE * 8L, same.length())
+            s.read(0, FloatArray(20), 0, 10)
+            s.close()
+            assertEquals(0L, same.length())
+            s.close() // once too often does no harm
+        }
+    }
+
+    @Test fun `a file that does not say how long it is stops before the storage is full`() {
+        var free = 700L shl 20
+        val tight = SongDecoder(context, dir, 48_000) { free.also { free -= 100L shl 20 } }
+        var got: DecodedSong? = null
+        val r = tight.decode(song("unsaid", 130.0, 48_000, 2, claim = 0.0), { it.keep(); got = it })
+        assertEquals(SongDecoder.Problem.NO_SPACE, (r as SongDecoder.Result.Failed).why)
+        assertTrue("what is playing already ends there", got!!.finished && got!!.frames > 0)
+        got!!.close()
+        val none = SongDecoder(context, dir, 48_000) { 210L shl 20 }.decode(song("none", 1.0, 48_000, 2))
+        assertEquals(SongDecoder.Problem.NO_SPACE, (none as SongDecoder.Result.Failed).why)
+        assertEquals(0, dir.listFiles().orEmpty().size)
+    }
+
     @Test fun `from a file to its beats`() {
         val m = MadeUpSongs.band(MadeUpSongs.steady(122.0, 40), 22_050)
         val s = DecodedSong(dir, 0)

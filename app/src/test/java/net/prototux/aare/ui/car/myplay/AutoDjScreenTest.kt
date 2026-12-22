@@ -14,6 +14,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -180,6 +181,24 @@ class AutoDjScreenTest {
         assertEquals(1, called)
         assertEquals("the push was the card's, not a mix", listOf("style:1"), asked)
         assertTrue(state.djOpen)
+    }
+
+    @Test fun `closed again, the home's ring is on something that is there`() {
+        val state = show(playing)
+        rule.runOnIdle { state.notices.add(0, CarNotice("n", "Call back Anna?", "Missed at 14:32", null, listOf("Call" to {}), asked = true)) }
+        rule.waitForIdle()
+        rule.runOnIdle { state.notices.clear() }
+        rule.waitForIdle()
+        rule.runOnIdle { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        rule.waitForIdle()
+        assertFalse(state.djOpen)
+        // The first push may only bring the ring back; the next opens the dial.
+        engine.performKeyInput { pressKey(Key.DirectionCenter) }
+        rule.waitForIdle()
+        if (rule.onAllNodesWithTag(SLOT_CHOOSER).fetchSemanticsNodes().isEmpty()) engine.performKeyInput { pressKey(Key.DirectionCenter) }
+        rule.waitForIdle()
+        rule.onNodeWithTag(SLOT_CHOOSER).assertExists()
+        assertTrue("no push reached the DJ", asked.isEmpty())
     }
 
     @Test fun `touch does the same`() {

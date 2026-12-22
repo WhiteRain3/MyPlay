@@ -194,6 +194,7 @@ class CarInputs(
         ButtonAction.OPEN_SUB -> R.string.myplay_sub
         ButtonAction.SUB_TOGGLE -> R.string.myplay_sub_toggle
         ButtonAction.OPEN_DJ -> R.string.myplay_dj
+        ButtonAction.DJ_MODE -> R.string.myplay_decks_next_mode
         ButtonAction.NOTHING -> R.string.phone_action_nothing
     }
 
@@ -251,6 +252,8 @@ class CarInputs(
         // home's focus ring; only then does it do its usual job. A held Menu (the assistant) is not touched.
         if (g is GestureEngine.Gesture.Press) {
             val control = buttonTable.control(g.code)
+            // DJ-1: the screen on top may have a use for Menu itself (the two decks: the knob's next job).
+            if (control == ButtonTable.Control.MENU && runtime.ui.call?.ringing != true && net.prototux.aare.ui.car.ScreenKeys.menu()) return
             if (control == ButtonTable.Control.BACK || control == ButtonTable.Control.MENU) {
                 val overlays = net.prototux.aare.ui.car.CarOverlays
                 when (overlays.step(overlays.top != null, overlays.focusShown)) {
@@ -299,7 +302,7 @@ class CarInputs(
             ButtonAction.HOME -> runtime.assistantClosedThenHome()
             ButtonAction.HOME_OR_APPS -> if (runtime.ui.screen == net.prototux.aare.ui.car.CarScreen.Dashboard) runtime.actions.openLauncher() else runtime.assistantClosedThenHome()
             ButtonAction.ASSISTANT -> runtime.assistant()
-            ButtonAction.PLAY_PAUSE -> media.playPause()
+            ButtonAction.PLAY_PAUSE -> playPause()
             ButtonAction.NEXT -> next()
             ButtonAction.PREVIOUS -> previous()
             ButtonAction.SKIP_SONGS -> {
@@ -319,6 +322,7 @@ class CarInputs(
             ButtonAction.OPEN_SUB -> runtime.openSubSheet()
             ButtonAction.SUB_TOGGLE -> runtime.toggleSub()
             ButtonAction.OPEN_DJ -> runtime.openDj()
+            ButtonAction.DJ_MODE -> { net.prototux.aare.ui.car.ScreenKeys.menu() }
             ButtonAction.NOTHING -> Unit
         }
     }
@@ -395,7 +399,7 @@ class CarInputs(
         when (code) {
             KeyEvent.KEYCODE_HOME -> homeKey.onKey(down, key.longPress)
             KeyEvent.KEYCODE_SEARCH, KeyEvent.KEYCODE_VOICE_ASSIST, KeyEvent.KEYCODE_ASSIST -> if (!down) runtime.assistant()
-            KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_HEADSETHOOK -> if (!down) media.playPause()
+            KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_HEADSETHOOK -> if (!down) playPause()
             KeyEvent.KEYCODE_MEDIA_PLAY -> if (!down && runtime.ui.nowPlaying?.playing != true) media.playPause()
             KeyEvent.KEYCODE_MEDIA_PAUSE, KeyEvent.KEYCODE_MEDIA_STOP -> if (!down) media.pause()
             KeyEvent.KEYCODE_MEDIA_NEXT -> if (!down) next()
@@ -440,7 +444,7 @@ class CarInputs(
             CarKeyAction.HOME -> runtime.actions.goHome()
             CarKeyAction.BACK -> back()
             CarKeyAction.ASSISTANT -> runtime.assistant()
-            CarKeyAction.PLAY_PAUSE -> media.playPause()
+            CarKeyAction.PLAY_PAUSE -> playPause()
             CarKeyAction.NEXT -> next()
             CarKeyAction.PREVIOUS -> previous()
             CarKeyAction.OPEN_NAVIGATION -> runtime.ui.app(runtime.ui.activeNavAppId)?.let(runtime.actions::openApp)
@@ -456,10 +460,15 @@ class CarInputs(
      * The assistant overlay closes before anything under it handles Back.
      */
     /** LB-4: next, or a jump on in a video app's video when the owner chose that. */
-    private fun next() { if (!runtime.videoWheelJump(forward = true)) media.next() }
+    private fun next() { if (!screenTakes(ButtonAction.NEXT) && !runtime.videoWheelJump(forward = true)) media.next() }
 
     /** LB-4: previous, or a jump back in a video app's video when the owner chose that. */
-    private fun previous() { if (!runtime.videoWheelJump(forward = false)) media.previous() }
+    private fun previous() { if (!screenTakes(ButtonAction.PREVIOUS) && !runtime.videoWheelJump(forward = false)) media.previous() }
+
+    private fun playPause() { if (!screenTakes(ButtonAction.PLAY_PAUSE)) media.playPause() }
+
+    /** DJ-1: the screen on top has the media keys first (the two decks); a ringing call goes before it. */
+    private fun screenTakes(action: ButtonAction) = runtime.ui.call?.ringing != true && net.prototux.aare.ui.car.ScreenKeys.media(action)
 
     private fun back() {
         // MyPlay (R5): a ringing call is declined by Back.

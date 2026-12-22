@@ -11,7 +11,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
 /** Decodes a music file with the phone's own decoders. Blocks; call it from a worker thread. */
-class SongDecoder(private val context: Context, private val dir: File, private val rate: Int) {
+class SongDecoder(private val context: Context, private val dir: File, private val rate: Int, private val free: () -> Long = { dir.usableSpace }) {
     enum class Problem {
         /** No sound in it, a kind the phone cannot decode, a protected or a damaged file. */
         UNREADABLE,
@@ -28,7 +28,8 @@ class SongDecoder(private val context: Context, private val dir: File, private v
 
     /**
      * [started] gets the song as soon as it can be played from, while the rest is still coming in.
-     * If it fails after that, the song handed over simply ends early.
+     * If it fails after that, the song handed over simply ends early. To use it after this returns, [started] must
+     * [Pcm.keep] it; the one in [Result.Done] is the caller's to close.
      */
     fun decode(uri: Uri, started: (DecodedSong) -> Unit = {}, cancelled: () -> Boolean = { false }): Result {
         val from = MediaExtractor()
@@ -37,7 +38,8 @@ class SongDecoder(private val context: Context, private val dir: File, private v
         var handed = false
         fun failed(why: Problem): Result {
             // One already playing ends where the decoding did, rather than wait for ever.
-            if (handed) song?.finish() else song?.close()
+            if (handed) song?.finish()
+            song?.close()
             return Result.Failed(why)
         }
         try {
@@ -49,9 +51,9 @@ class SongDecoder(private val context: Context, private val dir: File, private v
             val seconds = if (format.containsKey(MediaFormat.KEY_DURATION)) format.getLong(MediaFormat.KEY_DURATION) / 1e6 else 0.0
             if (seconds > MAX_SECONDS) return failed(Problem.TOO_LONG)
             dir.mkdirs()
-            if (dir.usableSpace < (seconds.coerceAtLeast(300.0) * rate * 4).toLong() + SPARE_BYTES) return failed(Problem.NO_SPACE)
+            if (free() < (seconds.coerceAtLeast(300.0) * rate * 4).toLong() + DecodedSong.SPARE_BYTES) return failed(Problem.NO_SPACE)
             from.selectTrack(track)
-            val made = DecodedSong(dir, (seconds * rate).toLong()).also { song = it }
+            val made = DecodedSong(dir, (seconds * rate).toLong(), free).also { song = it }
             val c = MediaCodec.createDecoderByType(format.getString(MediaFormat.KEY_MIME)!!).also { codec = it }
             c.configure(format, null, null, 0)
             c.start()
@@ -94,6 +96,8 @@ class SongDecoder(private val context: Context, private val dir: File, private v
             if (made.frames == 0L) return failed(Problem.UNREADABLE)
             if (!handed) { handed = true; started(made) }
             return Result.Done(made)
+        } catch (_: DecodedSong.NoSpace) {
+            return failed(Problem.NO_SPACE)
         } catch (_: Exception) {
             // Whatever the phone's decoder makes of a bad file. The message could hold its name: not logged.
             return failed(Problem.UNREADABLE)
@@ -143,7 +147,6 @@ class SongDecoder(private val context: Context, private val dir: File, private v
     companion object {
         const val MAX_SECONDS = 20 * 60
         private const val START_SECONDS = 5
-        private const val SPARE_BYTES = 200L shl 20
         private const val WAIT_US = 5_000L
         private const val MAX_IDLE = 400
     }

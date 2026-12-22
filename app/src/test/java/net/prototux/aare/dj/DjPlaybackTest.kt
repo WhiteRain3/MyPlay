@@ -91,12 +91,17 @@ class DjPlaybackTest {
         dj = DjPlayback(songs, store, decoder, output, focus, Handler(Looper.getMainLooper()), { SongOrder.Lead.LISTED }, MixStyle.QUICK, random = Random(1))
     }
 
-    @After fun tearDown() = dj.release()
+    /** The output drains at last: an audio thread waiting at it would never end, and keep its songs. */
+    @After fun tearDown() { dj.release(); output.until = 1e9 }
+
+    /** The output plays on slowly while a test waits, as a real one does. */
+    private var trickle = false
 
     private fun until(what: String, seconds: Int = 15, ok: () -> Boolean) {
         val end = System.nanoTime() + seconds * 1_000_000_000L
         while (!ok()) {
             assertTrue("never: $what (${dj.state})", System.nanoTime() < end)
+            if (trickle) output.until = maxOf(output.until, output.frames.toDouble() / DjPlayback.RATE + 0.05)
             shadowOf(Looper.getMainLooper()).idleFor(50, TimeUnit.MILLISECONDS)
             Thread.sleep(2)
         }
@@ -284,5 +289,266 @@ class DjPlaybackTest {
         DecodedSong.sweep(d)
         assertEquals(listOf("other"), d.list()!!.toList())
         DecodedSong.sweep(File(d, "none"))
+    }
+
+    // ---- storage ----
+
+    /** Songs handed out, and which of them are still held. */
+    private inner class Counted(val inner: Pcm) : Pcm by inner {
+        private var users = 1
+        @Synchronized override fun keep() { assertTrue("kept after it was freed", users > 0); users++ }
+        @Synchronized override fun close() { assertTrue("closed twice", users > 0); if (--users == 0) held.remove(this) }
+        override fun read(at: Long, dst: FloatArray, dstFrame: Int, n: Int) { if (this !in held) late = true; inner.read(at, dst, dstFrame, n) }
+    }
+    private val held = ConcurrentHashMap.newKeySet<Counted>()
+    @Volatile private var made = 0
+    @Volatile private var most = 0
+    @Volatile private var late = false
+
+    private fun counting(pcm: (DjSong) -> Pcm) {
+        dj.release()
+        val counted = DjDecoder { s, started, _ ->
+            val c = Counted(pcm(s)).also { held += it }
+            made++
+            most = maxOf(most, held.size)
+            started(c)
+            Decoded(c, null)
+        }
+        dj = DjPlayback(songs, store, counted, output, focus, Handler(Looper.getMainLooper()), { SongOrder.Lead.LISTED }, MixStyle.QUICK, random = Random(1))
+    }
+
+    @Test fun `a long drive holds three songs at most, and none at the end`() {
+        counting { MemoryPcm(sound.getValue(it.title).sound) }
+        output.until = 1e9
+        dj.start("all")
+        until("twelve songs", 60) { made >= 12 }
+        assertTrue("held $most at once", most <= 3)
+        dj.stop()
+        until("all freed") { held.isEmpty() }
+        assertFalse("nothing is read once it is freed", late)
+    }
+
+    @Test fun `the files of a long drive stay few and small`() {
+        val dir = temp.newFolder("songs")
+        fun open() = File("/proc/self/fd").listFiles().orEmpty().count { runCatching { java.nio.file.Files.readSymbolicLink(it.toPath()).toString() }.getOrDefault("").startsWith(dir.path) }
+        dj.release()
+        var n = 0
+        val real = DjDecoder { s, started, _ ->
+            val x = sound.getValue(s.title).sound
+            val d = DecodedSong(dir, x.size / 2L).apply { for (i in 0 until x.size / 2) add(x[2 * i], x[2 * i + 1]); finish() }
+            n++
+            started(d)
+            Decoded(d, null)
+        }
+        dj = DjPlayback(songs, store, real, output, focus, Handler(Looper.getMainLooper()), { SongOrder.Lead.LISTED }, MixStyle.QUICK, random = Random(1))
+        output.until = 1e9
+        dj.start("all")
+        var worst = 0
+        until("ten songs", 60) { worst = maxOf(worst, open()); n >= 10 }
+        assertTrue("$worst files at once", worst in 1..3)
+        assertEquals(0, dir.list()!!.size)
+        dj.stop()
+        until("no file left") { open() == 0 }
+    }
+
+    @Test fun `songs no longer wanted are freed too`() {
+        counting { MemoryPcm(sound.getValue(it.title).sound) }
+        repeat(4) { dj.start("all"); if (it % 2 == 0) shadowOf(Looper.getMainLooper()).idle() }
+        until("ready") { dj.state.nextReady }
+        until("only this round's") { held.size <= 2 }
+        output.until = 8.0
+        until("in") { dj.state.position > 6 }
+        // The audio thread waits at the output now, on any machine; then the output drains, as a real one always does.
+        until("the output is full") { output.frames >= output.until * DjPlayback.RATE }
+        output.until = 1e9
+        focus.refuse = true
+        dj.start("all") // refused: no sound at all
+        until("off") { !dj.state.on }
+        until("all freed") { held.isEmpty() }
+        assertFalse(late)
+    }
+
+    // ---- a song that ran out ----
+
+    private var gate = java.util.concurrent.Semaphore(0)
+
+    /** The first song has ended and the second is still being fetched. */
+    private fun ranOut() {
+        dj.release()
+        val mine = java.util.concurrent.Semaphore(0).also { gate = it }
+        val slow = DjDecoder { s, started, c -> if (s.title != "a") mine.acquire(); decoder.decode(s, started, c) }
+        dj = DjPlayback(songs, store, slow, output, focus, Handler(Looper.getMainLooper()), { SongOrder.Lead.LISTED }, MixStyle.QUICK, random = Random(1))
+        output.until = 1e9
+        dj.start("all", library[0].id)
+        until("ran out", 25) { dj.state.now != null && !dj.state.playing }
+    }
+
+    @Test fun `it ran out, and the next song starts when it comes`() {
+        ranOut()
+        gate.release(9)
+        until("b") { dj.state.playing && dj.state.now?.song?.title == "b" }
+    }
+
+    @Test fun `it ran out and was paused - the next song only waits`() {
+        for (stop in listOf<() -> Unit>({ dj.pause() }, { focus.lost(false) })) {
+            ranOut()
+            stop()
+            val loud = output.loud
+            gate.release(1)
+            until("ready") { dj.state.nextReady }
+            shadowOf(Looper.getMainLooper()).idleFor(5, TimeUnit.SECONDS)
+            Thread.sleep(100)
+            assertFalse(dj.state.playing)
+            assertEquals("not a sound", loud, output.loud)
+            dj.resume()
+            until("b, on play") { dj.state.playing && dj.state.now?.song?.title == "b" }
+        }
+    }
+
+    @Test fun `it ran out during a call - on after it`() {
+        ranOut()
+        focus.lost(true)
+        gate.release(9)
+        until("ready") { dj.state.nextReady }
+        assertFalse(dj.state.playing)
+        focus.back()
+        until("b") { dj.state.playing && dj.state.now?.song?.title == "b" }
+    }
+
+    // ---- the two decks ----
+
+    private var parked = true
+    private val decks get() = dj.state.decks!!
+    private fun byName(t: String) = library.first { it.title == t }
+
+    private fun opened() {
+        trickle = true
+        begun()
+        dj.desk.parked = { parked }
+        assertTrue(dj.desk.open())
+        until("open") { dj.state.decks?.a?.song != null }
+    }
+
+    @Test fun `two decks take over what plays, and only while parked`() {
+        begun()
+        dj.desk.parked = { false }
+        assertFalse(dj.desk.open())
+        assertNull(dj.state.decks)
+        opened()
+        assertEquals("a", decks.a.song!!.title)
+        assertEquals("the next song is on the other deck", "b", decks.b.song!!.title)
+        assertTrue(decks.a.playing && !decks.b.playing && dj.state.playing)
+        assertEquals("a", dj.state.now!!.song.title)
+        until("beats known") { decks.a.sure && decks.b.sure }
+        // Moving: every control is refused, whatever the screen says.
+        parked = false
+        dj.desk.fade(4); dj.desk.playPause(Side.B); dj.desk.load(Side.B, byName("c")); dj.desk.pick(Side.B); dj.desk.tempo(Side.A, 3); dj.desk.eq(Side.A, Band.LOW, -5)
+        dj.desk.browse(Side.B, "") { throw AssertionError("a list while moving") }
+        shadowOf(Looper.getMainLooper()).idleFor(500, TimeUnit.MILLISECONDS)
+        Thread.sleep(50)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(0.0, decks.fader, 0.0)
+        assertFalse(decks.b.playing || decks.b.waiting)
+        assertNull(decks.b.loading)
+        assertEquals(Side.A, decks.picked)
+        assertEquals(1f, decks.a.low, 0f)
+    }
+
+    @Test fun `mixing by hand, then driving off in the middle of it`() {
+        opened()
+        until("beats known") { decks.a.sure && decks.b.sure }
+        dj.desk.pick(Side.B)
+        dj.desk.playPause(Side.B)
+        until("waits for the beat") { decks.b.waiting || decks.b.playing }
+        until("both") { decks.a.playing && decks.b.playing && decks.locked }
+        dj.desk.fade(8)
+        until("faded") { decks.fader == 0.4 }
+        assertEquals("a", dj.state.now!!.song.title)
+        assertEquals(decks.a.bpm!!, decks.b.bpm!!, 0.4)
+        parked = false
+        dj.desk.close()
+        until("Auto DJ mixes on") { dj.state.decks == null && dj.state.mixing && dj.state.next?.song?.title == "b" }
+        assertTrue(dj.state.playing)
+        until("b alone, and another song fetched") { dj.state.now!!.song.title == "b" && !dj.state.mixing && dj.state.nextReady }
+        assertTrue(dj.state.playing)
+        assertEquals("a", dj.state.last!!.song.title)
+    }
+
+    @Test fun `a song put on by hand`() {
+        opened()
+        dj.desk.load(Side.B, byName("d"))
+        assertEquals("d", decks.b.loading?.title)
+        until("d") { decks.b.song?.title == "d" && decks.b.loading == null && decks.b.sure }
+        assertFalse("it waits for play", decks.b.playing)
+        broken += "c"
+        dj.desk.load(Side.B, byName("c"))
+        until("said") { decks.problem == DjProblem.NOTHING_PLAYS }
+        assertEquals("what was there stays", "d", decks.b.song!!.title)
+        full = true
+        dj.desk.load(Side.B, byName("b"))
+        until("said") { decks.problem == DjProblem.NO_SPACE }
+        // One deck plays: driving off, it plays on, and the other song comes next.
+        dj.desk.close()
+        until("next is d") { dj.state.nextReady && dj.state.next?.song?.title == "d" }
+        assertTrue(dj.state.playing && dj.state.now!!.song.title == "a")
+    }
+
+    @Test fun `everything paused by hand stays paused when driving off`() {
+        opened()
+        dj.desk.playPause(Side.A)
+        until("paused") { !dj.state.playing }
+        assertFalse("the sound is free for others", focus.held)
+        dj.desk.close()
+        until("back") { dj.state.decks == null && dj.state.next != null }
+        output.until = 1e9
+        val loud = output.loud
+        shadowOf(Looper.getMainLooper()).idleFor(2, TimeUnit.SECONDS)
+        Thread.sleep(100)
+        assertFalse(dj.state.playing)
+        assertEquals("not a sound", loud, output.loud)
+    }
+
+    @Test fun `a call holds both decks, and they go on`() {
+        opened()
+        focus.lost(true)
+        until("held") { !dj.state.playing }
+        focus.back()
+        until("on") { dj.state.playing && decks.a.playing }
+        focus.lost(false)
+        until("stopped") { !dj.state.playing }
+        focus.back()
+        shadowOf(Looper.getMainLooper()).idleFor(1, TimeUnit.SECONDS)
+        assertFalse(dj.state.playing)
+        // Play from the phone's notification: the picked deck.
+        dj.resume()
+        until("plays") { decks.a.playing }
+    }
+
+    @Test fun `the list - best match first, and found by name`() {
+        opened()
+        until("beats known") { decks.a.sure }
+        var list: List<DjPick>? = null
+        dj.desk.browse(Side.B, "") { list = it }
+        until("list") { list != null }
+        assertEquals(setOf("b", "c", "d"), list!!.map { it.song.title }.toSet())
+        assertTrue(list!!.all { it.match == DjPick.Match.BEST || it.match == DjPick.Match.GOOD })
+        list = null
+        dj.desk.browse(Side.B, "ARTIST  d") { list = it }
+        until("found") { list != null }
+        assertEquals(listOf("d"), list!!.map { it.song.title })
+        assertEquals("beyonce senor", plain("Beyoncé SEÑOR"))
+    }
+
+    @Test fun `songs worked by hand are freed as well`() {
+        counting { MemoryPcm(sound.getValue(it.title).sound) }
+        opened()
+        for (t in listOf("c", "d", "b")) { dj.desk.load(Side.B, byName(t)); until(t) { decks.b.song?.title == t && decks.b.loading == null } }
+        until("two decks, two songs") { held.size == 2 }
+        dj.desk.load(Side.B, byName("c"))
+        dj.desk.close() // on its way: not wanted any more
+        until("a and its next") { held.size == 2 && dj.state.nextReady }
+        dj.stop()
+        until("all freed") { held.isEmpty() }
+        assertFalse(late)
     }
 }

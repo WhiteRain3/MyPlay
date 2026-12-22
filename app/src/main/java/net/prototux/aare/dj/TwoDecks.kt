@@ -79,14 +79,16 @@ class TwoDecks(private val mixer: Mixer) {
 
     // ---- what one can ask of it ----
 
-    /** Puts [song] on a deck, stopped at its first cue, with its controls back at normal. */
+    /** Puts [song] on a deck, stopped at its first cue, with its controls back at normal. Takes over one use of its sound. */
     fun load(side: Side, song: LoadedSong?) {
         val h = hand(side)
+        song?.let { mixer.own(it.pcm) }
         unlock()
         h.neutral()
         h.deck.load(song, song?.let { cues(it).first() } ?: 0.0)
         apply(h, 1f)
         h.deck.presetBands()
+        mixer.tidy()
         val o = other(h)
         if (sync && o.deck.playing) match(o, h)?.let { h.goal = it.second; h.deck.speed(it.second) }
     }
@@ -335,6 +337,7 @@ class TwoDecks(private val mixer: Mixer) {
         unlock()
         a.neutral(); b.neutral()
         a.deck.load(null); b.deck.load(null)
+        mixer.tidy()
         fader = 0.0
         fadingTo = null
     }

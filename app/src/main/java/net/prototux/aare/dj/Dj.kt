@@ -40,7 +40,7 @@ object Dj {
         val settings = Settings(app)
         DecodedSong.sweep(rooms(app))
         DjPlayback(PhoneSongs(app), store(app), decoder(app), PhoneOutput(), PhoneFocus(app), Handler(Looper.getMainLooper()), { settings.djOrder }, settings.djStyle)
-            .also { p -> playback = p; p.changed += ::follow }
+            .also { p -> playback = p; p.changed += ::follow; p.desk.parked = { parked() } }
     }
 
     private fun follow(s: DjState) {
@@ -49,8 +49,15 @@ object Dj {
         // Counts and kinds only: never a title, a file or a folder.
         if (s.problem != null && s.problem != was.problem) DiagLog.add("dj: ${s.problem.name.lowercase()}")
         if (s.mixing != was.mixing) DiagLog.add(if (s.mixing) "dj: mix starts (${s.style.name.lowercase()})" else "dj: mix over")
+        if ((s.decks == null) != (was.decks == null)) DiagLog.add(if (s.decks != null) "dj: two decks" else "dj: Auto DJ has the decks")
         if (s.cantMix > was.cantMix) DiagLog.add("dj: ${s.cantMix} songs can't be mixed")
     }
+
+    /** The car's own word that it stands, as for videos; passenger mode does not lift it, and unknown counts as moving. */
+    internal var parked: () -> Boolean = { net.prototux.aare.host.CarRuntime.active?.ui?.videoParked == true }
+
+    /** The two decks, or null when the DJ is not on. They refuse everything unless [parked]. */
+    val desk: DjDesk? get() = playback?.desk
 
     /** The service is going away. */
     fun close() { playback?.release(); playback = null; _state.value = DjState() }

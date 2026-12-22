@@ -490,6 +490,8 @@ class CarRuntime(
         val wasParked = ui.videoParked
         ui.videoParked = parked
         if (wasParked && !parked) startSoundOnly()
+        // DJ: two decks are for a parked car: Auto DJ carries on with what plays.
+        if (wasParked && !parked && active === this) net.prototux.aare.dj.Dj.desk?.close()
     }
 
     // SO-2: the Preview starts parked (after carDrivingKnown, as initialisers run in order).
