@@ -22,6 +22,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.Album
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.LightMode
@@ -168,6 +169,10 @@ fun NextAppsRoot() {
                 // AB-1: the car's audiobooks, browsed and played from the phone too.
                 NextValueRow(stringResource(R.string.next_books_label), icon = Icons.Outlined.Headphones,
                     note = RowNote.Help(stringResource(R.string.next_books_help))) { nav.open("apps/audiobooks") }
+                NextDivider()
+                // Auto DJ: what it plays, the order and the mix style.
+                NextValueRow(stringResource(R.string.next_dj_label), icon = Icons.Outlined.Album,
+                    note = RowNote.Help(stringResource(R.string.next_dj_help))) { nav.open("apps/dj") }
             }
         }
         if (l == null) item { NextNote(stringResource(R.string.next_apps_loading_help)) }

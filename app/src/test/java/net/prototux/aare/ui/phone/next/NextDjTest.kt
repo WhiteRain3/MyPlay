@@ -1,0 +1,127 @@
+package net.prototux.aare.ui.phone.next
+
+import android.net.Uri
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.flow.MutableStateFlow
+import net.prototux.aare.Settings
+import net.prototux.aare.dj.DjCheckState
+import net.prototux.aare.dj.DjSong
+import net.prototux.aare.dj.DjSongs
+import net.prototux.aare.dj.DjSource
+import net.prototux.aare.dj.KEY_DJ_FOLDERS
+import net.prototux.aare.dj.MixStyle
+import net.prototux.aare.dj.SongOrder
+import net.prototux.aare.dj.djOrder
+import net.prototux.aare.dj.djSource
+import net.prototux.aare.dj.djStyle
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/** Apps › DJ: the source, order and style write the DJ's settings; the status line; music asked for only when needed. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], qualifiers = "w412dp-h2400dp-xxhdpi")
+class NextDjTest {
+    @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
+    private val settings get() = Settings(ApplicationProvider.getApplicationContext())
+
+    private class FakeSongs(var ok: Boolean = true) : DjSongs {
+        override fun allowed() = ok
+        override fun sources(picked: List<Uri>) = listOf(
+            DjSource(DjSource.ALL, null, 255), DjSource(DjSource.FOLDER + "/storage/Music/Party", "Party", 40),
+        ) + picked.map { DjSource(DjSource.PICKED + it, "Road trip", 12) }
+        override fun songs(source: String) = emptyList<DjSong>()
+        override fun art(song: DjSong): ByteArray? = null
+    }
+
+    private fun show(songs: DjSongs = FakeSongs(), state: DjCheckState = DjCheckState(), refreshed: MutableList<String>? = null) {
+        rule.setContent { NextDjPage(songs, MutableStateFlow(state)) { refreshed?.add(settings.djSource) } }
+    }
+
+    @Test fun theStatusLineCountsWhatIsReady() {
+        show(state = DjCheckState(known = true, ready = 212, toCheck = 40, cantMix = 3))
+        rule.waitUntil(5_000) { rule.onAllNodesWithTextCount("212 songs ready") > 0 }
+        rule.onNodeWithText("40 still to check, 3 can't be mixed, checked while charging").assertExists()
+    }
+
+    @Test fun allCheckedAndCounting() {
+        show(state = DjCheckState(known = true, ready = 1))
+        rule.onNodeWithText("1 song ready").assertExists()
+        rule.onNodeWithText("All checked and ready to mix").assertExists()
+    }
+
+    @Test fun notCountedYet() {
+        show()
+        rule.onNodeWithText("Counting the songs…").assertExists()
+    }
+
+    @Test fun theOrderAndStyleWriteTheirSettings() {
+        show()
+        rule.onNode(hasText("Song order") and hasClickAction()).performClick()
+        rule.onNodeWithText("Energy first").performClick()
+        rule.waitForIdle()
+        assertEquals(SongOrder.Lead.ENERGY, settings.djOrder)
+        rule.onNode(hasText("Mix style") and hasClickAction()).performClick()
+        rule.onNodeWithText("Long blend").performClick()
+        rule.waitForIdle()
+        assertEquals(MixStyle.LONG, settings.djStyle)
+    }
+
+    @Test fun theSourceListsTheFoldersWithTheirSongs() {
+        val refreshed = mutableListOf<String>()
+        show(refreshed = refreshed)
+        rule.onNode(hasText("Music to play") and hasClickAction()).performClick()
+        rule.waitUntil(5_000) { rule.onAllNodesWithTextCount("Party (40)") > 0 }
+        rule.onNodeWithText("Party (40)").performClick()
+        rule.waitForIdle()
+        assertEquals(DjSource.FOLDER + "/storage/Music/Party", settings.djSource)
+        // Counted again for the new source.
+        rule.waitUntil(5_000) { refreshed.lastOrNull() == DjSource.FOLDER + "/storage/Music/Party" }
+    }
+
+    @Test fun musicIsAskedForOnlyWhenTheSourceNeedsIt() {
+        show(FakeSongs(ok = false))
+        rule.onNodeWithText("Allow music files").assertExists()
+        rule.onNodeWithText("Counting the songs…").assertDoesNotExist()
+    }
+
+    @Test fun aPickedFolderPlaysWithoutTheMusicPermission() {
+        val tree = "content://com.android.externalstorage.documents/tree/primary%3ARoad"
+        settings.prefs.edit().putStringSet(KEY_DJ_FOLDERS, setOf(tree)).apply()
+        settings.djSource = DjSource.PICKED + tree
+        show(FakeSongs(ok = false))
+        rule.onNodeWithText("Allow music files").assertDoesNotExist()
+        rule.waitUntil(5_000) { rule.onAllNodesWithTextCount("Road trip") > 0 }
+        rule.onNodeWithText("Remove").performClick()
+        rule.waitForIdle()
+        assertTrue(settings.prefs.getStringSet(KEY_DJ_FOLDERS, null).orEmpty().isEmpty())
+        assertEquals(DjSource.ALL, settings.djSource)
+    }
+
+    @Test fun pureRules() {
+        assertTrue(djNeedsMusicPermission(DjSource.ALL))
+        assertTrue(djNeedsMusicPermission(DjSource.FOLDER + "/x"))
+        assertFalse(djNeedsMusicPermission(DjSource.PICKED + "content://t"))
+        assertEquals("Party", djFallbackSource(DjSource.FOLDER + "/storage/Music/Party").name)
+        assertEquals(null, djFallbackSource(DjSource.ALL).name)
+    }
+
+    @Test fun theDjKeysHaveTheirOwnBackupArea() {
+        assertEquals(BackupArea.DJ, backupAreaOf("myplay_dj_order"))
+        assertEquals(BackupArea.DJ, backupAreaOf("myplay_dj_style"))
+    }
+
+    private fun androidx.compose.ui.test.junit4.ComposeTestRule.onAllNodesWithTextCount(t: String) =
+        onAllNodes(hasText(t)).fetchSemanticsNodes().size
+}
