@@ -120,6 +120,9 @@ class MyPlayEngineTest {
         return MapAreas.compute(screen, boxes(c.shown), boxes(c.reserved))
     }
 
+    /** DJ-1: more car content beside the engine (a screen of its own). */
+    private val extraContent = androidx.compose.runtime.mutableStateOf<(@Composable () -> Unit)?>(null)
+
     /** The engine on screen; false: gone, as when the car disconnects. */
     private val engineUp = androidx.compose.runtime.mutableStateOf(true)
 
@@ -134,6 +137,7 @@ class MyPlayEngineTest {
         this.state = state
         rule.setContent {
             CarTheme(night = state.night, theme = state.theme) {
+                extraContent.value?.invoke()
                 if (engineUp.value) MyPlayEngineShell(state, actions, appContent = { _, m -> Box(m.background(Color.DarkGray)) },
                     navMap = { _, m -> covers = LocalMapCovers.current; ownTurn = net.prototux.aare.host.templates.LocalOwnTurnShown.current; Box(m.background(Color(0xFF2E4A3A))) },
                     overlay = { m -> if (otherStop) Box(m.size(40.dp).focusable().testTag("other_stop")) }, skin = TestSkin,
@@ -1631,6 +1635,58 @@ class MyPlayEngineTest {
         }
     }
     private var state0: net.prototux.aare.ui.car.CarUiState? = null
+
+    /**
+     * DJ-1: a screen of its own gets the knob and the pad first (modal: the home's ring stays put), Back and a
+     * short Menu (as an overlay), plain pushes unless it waits; a ringing call still comes first; gone, all as before.
+     */
+    @Test @Config(qualifiers = "w1280dp-h720dp-land-mdpi")
+    fun aScreenOfItsOwnTakesTheControlsFirst() {
+        val got = mutableListOf<String>()
+        var backs = 0
+        val up = androidx.compose.runtime.mutableStateOf(true)
+        val waits = androidx.compose.runtime.mutableStateOf(false)
+        extraContent.value = {
+            net.prototux.aare.ui.car.ScreenKeyHandler("dj", up.value, pushesWait = waits.value, onBack = { backs++ }) { k, shift ->
+                got += "${k.keyCode}${if (shift) "-" else ""}"; k != Key.DirectionDown }
+        }
+        try {
+            val state = show()
+            val engine = rule.onNodeWithTag(ENGINE_TAG)
+            rule.onNodeWithTag(STOP_HUB).assertIsSelected()
+            engine.performKeyInput { pressKey(Key.Tab) }
+            engine.performKeyInput { pressKey(Key.DirectionCenter) }
+            engine.performKeyInput { pressKey(Key.DirectionDown) } // left by the screen: nothing under it takes it
+            assertEquals(listOf("${Key.Tab.keyCode}", "${Key.DirectionCenter.keyCode}", "${Key.DirectionDown.keyCode}"), got)
+            rule.onNodeWithTag(STOP_HUB).assertIsSelected()
+            rule.onNodeWithTag(SLOT_CHOOSER).assertDoesNotExist()
+            // Back and a short Menu: the screen's (KA-4 sees it as the top overlay).
+            assertEquals("dj", net.prototux.aare.ui.car.CarOverlays.top)
+            rule.runOnIdle { rule.activity.onBackPressedDispatcher.onBackPressed() }
+            assertEquals(1, backs)
+            // Pushes act at once, unless the screen waits for double and triple pushes.
+            assertTrue(net.prototux.aare.ui.car.ScreenKeys.plainPushes)
+            rule.runOnIdle { waits.value = true }
+            rule.waitForIdle()
+            assertFalse(net.prototux.aare.ui.car.ScreenKeys.plainPushes)
+            // A ringing call comes first.
+            got.clear()
+            rule.runOnIdle { state.call = CarCall(ringing = true, name = "Anna K.", sinceMs = 1L) }
+            rule.waitForIdle()
+            engine.performKeyInput { pressKey(Key.Tab) }
+            assertTrue("the call's, not the screen's: $got", got.isEmpty())
+            rule.runOnIdle { state.call = null }
+            // Gone: the engine's controls as before.
+            rule.runOnIdle { up.value = false }
+            rule.waitForIdle()
+            assertEquals(null, net.prototux.aare.ui.car.ScreenKeys.top)
+            assertTrue(net.prototux.aare.ui.car.CarOverlays.top != "dj")
+            engine.performKeyInput { pressKey(Key.DirectionCenter) }
+            rule.onNodeWithTag(SLOT_CHOOSER).assertExists()
+        } finally {
+            extraContent.value = null
+        }
+    }
 
     /** KA-2 (#1): Back on a message card dismisses it; the next Back is the screen's as usual. */
     @Test @Config(qualifiers = "w1280dp-h720dp-land-mdpi")

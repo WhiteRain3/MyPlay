@@ -920,6 +920,10 @@ private fun EngineShellThemed(
             else -> Unit
         }
         key in WORLD_KEYS
+    } else if (net.prototux.aare.ui.car.ScreenKeys.top != null) {
+        // DJ-1: a screen of its own (the DJ screens) has the knob and the pad first; what it leaves, nothing else takes.
+        net.prototux.aare.ui.car.ScreenKeys.key(key, shift)
+        key in WORLD_KEYS
     } else if (subOpen) {
         subKey(key, shift)
         key in WORLD_KEYS
