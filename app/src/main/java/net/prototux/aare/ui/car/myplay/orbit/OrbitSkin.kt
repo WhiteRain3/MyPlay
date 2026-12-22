@@ -885,6 +885,26 @@ object OrbitSkin : MyPlaySkin {
 
     override val statusInSong get() = true
 
+    /** LY-2 (the owner: "always up top… next to the alert and sub icons… blended with Waze"). */
+    override val lyricsInTopRow get() = true
+
+    /** LY-2: at ORBIT's scale, as the glyphs beside it; the glass's colours and the music colour. */
+    @Composable
+    override fun HomeLyricsStrip(card: net.prototux.aare.ui.car.myplay.HomeLyricCard, width: androidx.compose.ui.unit.Dp,
+                                 height: androidx.compose.ui.unit.Dp, glass: Boolean, modifier: Modifier) {
+        val night = LocalSkinTokens.current.night
+        val g = glass()
+        val c = LocalConfiguration.current
+        val k = scale(c.screenWidthDp, c.screenHeightDp) * net.prototux.aare.ui.theme.LocalCarControlScale.current.coerceIn(0.5f, 2f)
+        Box(modifier) {
+            Scaled {
+                net.prototux.aare.ui.car.myplay.LyricsStrip(card,
+                    net.prototux.aare.ui.car.myplay.LyricsTheme(g.background.copy(alpha = 1f), g.text, Orbit.accent(World.MUSIC, night)),
+                    width / k, height, glass, night)
+            }
+        }
+    }
+
     /**
      * LY-3: at ORBIT's scale, as its other parts (the card keeps the width the engine gives it, so a
      * smaller screen fits more words, not a bigger card); no artwork: the glass's colours (opaque)
