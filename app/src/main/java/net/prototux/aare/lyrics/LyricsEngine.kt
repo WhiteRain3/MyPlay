@@ -103,6 +103,29 @@ class LyricsEngine(
         scope.launch(Dispatchers.IO) { runCatching { lookup.nudge(f.key, o) } }
     }
 
+    /**
+     * LS-1 part 2: measures the route's delay with the phone's mic ([SyncMeasure]) on a worker thread; [done]
+     * on the main thread. Without the mic permission nothing is opened: [done] gets NoMic and the phone shows a
+     * notification that leads to where it is allowed. Returns the cancel (safe from the main thread, any time).
+     */
+    fun measure(done: (SyncMeasure.Result) -> Unit): () -> Unit {
+        val main = android.os.Handler(android.os.Looper.getMainLooper())
+        if (app.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            DiagLog.add("lyrics sync: measuring needs the microphone (not allowed)")
+            runCatching { SyncMicNotice.show(app) }
+            main.post { done(SyncMeasure.Result.NoMic) }
+            return {}
+        }
+        val m = SyncMeasure(PhoneMic(), MusicPathSpeaker())
+        Thread({
+            android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_URGENT_AUDIO)
+            val r = m.run()
+            DiagLog.add("lyrics sync: measuring ${SyncMicNotice.logWord(r)} on ${LyricsSync.route}")
+            main.post { done(r) }
+        }, "lyrics-sync-measure").start()
+        return m::cancel
+    }
+
     private fun songOf(p: PlaybackInfo): LyricsLookup.Song? =
         p.title.takeIf { it.isNotBlank() }?.let { LyricsLookup.Song(it, p.artist, p.album, p.durationMs, p.mediaId) }
 

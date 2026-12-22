@@ -120,6 +120,9 @@ class MyPlayEngineTest {
         return MapAreas.compute(screen, boxes(c.shown), boxes(c.reserved))
     }
 
+    /** The engine on screen; false: gone, as when the car disconnects. */
+    private val engineUp = androidx.compose.runtime.mutableStateOf(true)
+
     /** [otherStop]: a focusable in the overlay, as a notice's buttons would be (N2-1). */
     private fun show(night: Boolean = true, guidance: Boolean = false, otherStop: Boolean = false, phone: PhoneSource? = null, settings: SettingsSource? = null,
                      carLines: (@Composable () -> List<Pair<String, String>>)? = null, lyrics: LyricsSource? = null): CarUiState {
@@ -131,7 +134,7 @@ class MyPlayEngineTest {
         this.state = state
         rule.setContent {
             CarTheme(night = state.night, theme = state.theme) {
-                MyPlayEngineShell(state, actions, appContent = { _, m -> Box(m.background(Color.DarkGray)) },
+                if (engineUp.value) MyPlayEngineShell(state, actions, appContent = { _, m -> Box(m.background(Color.DarkGray)) },
                     navMap = { _, m -> covers = LocalMapCovers.current; ownTurn = net.prototux.aare.host.templates.LocalOwnTurnShown.current; Box(m.background(Color(0xFF2E4A3A))) },
                     overlay = { m -> if (otherStop) Box(m.size(40.dp).focusable().testTag("other_stop")) }, skin = TestSkin,
                     sources = EngineSources.of(state, actions, LocalContext.current).let { if (phone != null) it.copy(phone = phone) else it }
@@ -346,6 +349,10 @@ class MyPlayEngineTest {
             net.prototux.aare.lyrics.Lrc.parse("[00:10.00]one\n[01:30.00]two\n[01:40.00]three"), 0, "k", "lrclib",
         )
         override fun nudge(deltaMs: Long) { nudges += deltaMs }
+        /** LS-1 part 2: the measurements asked for (their done), and how many were stopped. */
+        val measures = mutableListOf<(net.prototux.aare.lyrics.SyncMeasure.Result) -> Unit>()
+        var cancels = 0
+        override fun measure(done: (net.prototux.aare.lyrics.SyncMeasure.Result) -> Unit): (() -> Unit) { measures += done; return { cancels++ } }
     }
 
     /** LY-1: the lyrics view: only while parked; turn browses, push jumps there, turning while pushed nudges; driving closes it. */
@@ -420,6 +427,128 @@ class MyPlayEngineTest {
             assertEquals(-50L, net.prototux.aare.lyrics.LyricsSync.correction)
             assertEquals("seek:90000", asked.last())
         } finally {
+            net.prototux.aare.lyrics.LyricsSync.resetForTest()
+        }
+    }
+
+    /** The test song at 1:35, playing or paused. */
+    private fun np(playing: Boolean) = NowPlaying("music", PadWalkStates.SONG_TITLE, "The Synthwaves", null, playing = playing,
+        positionMs = 95_000, durationMs = 240_000, updatedAtMs = android.os.SystemClock.elapsedRealtime())
+
+    /** LS-1 part 2: the lyrics open on a playing song, the ring on Measure (pad right twice). */
+    private fun onMeasure(lyrics: FakeLyrics): CarUiState {
+        val state = openMusic(lyrics = lyrics)
+        rule.runOnIdle { state.nowPlaying = np(true) }
+        rule.onNodeWithTag(MUSIC_LYRICS).performClick()
+        val engine = rule.onNodeWithTag(ENGINE_TAG)
+        engine.performKeyInput { pressKey(Key.DirectionRight) }
+        engine.performKeyInput { pressKey(Key.DirectionRight) }
+        rule.onNodeWithTag(net.prototux.aare.lyrics.LYRICS_MEASURE_TAG).assertIsSelected()
+        asked.clear()
+        return state
+    }
+
+    /**
+     * LS-1 part 2: a push on Measure pauses the song and measures; the result becomes this route's correction
+     * (what the live estimate misses), shown; the song plays on.
+     */
+    @Test @Config(qualifiers = "w1280dp-h720dp-land-mdpi")
+    fun measuringKeepsWhatTheEstimateMisses() {
+        net.prototux.aare.lyrics.LyricsSync.resetForTest()
+        try {
+            val lyrics = FakeLyrics()
+            val state = onMeasure(lyrics)
+            lyricsShot("ls1-measure-button")
+            rule.onNodeWithTag(ENGINE_TAG).performKeyInput { pressKey(Key.DirectionCenter) }
+            assertEquals(1, lyrics.measures.size)
+            assertEquals("paused for it", listOf("playPause"), asked)
+            rule.runOnIdle { state.nowPlaying = np(false) }
+            rule.onNodeWithTag(net.prototux.aare.lyrics.LYRICS_MEASURE_PANEL_TAG).assertExists()
+            lyricsShot("ls1-measuring")
+            // On the phone route the live estimate is 0: the correction is all of it.
+            rule.runOnIdle { lyrics.measures.single()(net.prototux.aare.lyrics.SyncMeasure.Result.Measured(220)) }
+            rule.waitForIdle()
+            assertEquals(220L, net.prototux.aare.lyrics.LyricsSync.correction)
+            rule.onNodeWithText("Measured: +220 ms").assertExists()
+            assertEquals("played on after", listOf("playPause", "playPause"), asked)
+            assertEquals(0, lyrics.cancels)
+            lyricsShot("ls1-measured")
+        } finally {
+            net.prototux.aare.lyrics.LyricsSync.resetForTest()
+        }
+    }
+
+    /** LS-1 part 2: not heard, or no mic: nothing changes, and it says why. */
+    @Test @Config(qualifiers = "w1280dp-h720dp-land-mdpi")
+    fun aMeasurementThatFailsChangesNothing() {
+        net.prototux.aare.lyrics.LyricsSync.resetForTest()
+        try {
+            val lyrics = FakeLyrics()
+            onMeasure(lyrics)
+            val engine = rule.onNodeWithTag(ENGINE_TAG)
+            engine.performKeyInput { pressKey(Key.DirectionCenter) }
+            rule.runOnIdle { lyrics.measures.last()(net.prototux.aare.lyrics.SyncMeasure.Result.NoMic) }
+            rule.waitForIdle()
+            rule.onNodeWithText("Allow the microphone on the phone (Car \u203a Voice)").assertExists()
+            lyricsShot("ls1-need-mic")
+            engine.performKeyInput { pressKey(Key.DirectionCenter) }
+            rule.runOnIdle { lyrics.measures.last()(net.prototux.aare.lyrics.SyncMeasure.Result.NotHeard) }
+            rule.waitForIdle()
+            rule.onNodeWithText("Couldn't hear the beeps. Turn the volume up and try again").assertExists()
+            assertEquals(0L, net.prototux.aare.lyrics.LyricsSync.correction)
+        } finally {
+            net.prototux.aare.lyrics.LyricsSync.resetForTest()
+        }
+    }
+
+    /**
+     * LS-1 part 2 (the dispatcher): Back, driving off and the car going each stop the measurement (so the mic
+     * is let go: SyncMeasureTest), and a late result changes nothing.
+     */
+    @Test @Config(qualifiers = "w1280dp-h720dp-land-mdpi")
+    fun backDrivingOffAndTheCarGoingStopTheMeasurement() {
+        net.prototux.aare.lyrics.LyricsSync.resetForTest()
+        try {
+            val lyrics = FakeLyrics()
+            val state = onMeasure(lyrics)
+            val engine = rule.onNodeWithTag(ENGINE_TAG)
+            // Back: stopped, the song plays on, the lyrics stay.
+            engine.performKeyInput { pressKey(Key.DirectionCenter) }
+            rule.runOnIdle { state.nowPlaying = np(false) }
+            assertEquals("lyrics measure", net.prototux.aare.ui.car.CarOverlays.top)
+            rule.runOnIdle { rule.activity.onBackPressedDispatcher.onBackPressed() }
+            rule.waitForIdle()
+            assertEquals(1, lyrics.cancels)
+            assertEquals(listOf("playPause", "playPause"), asked)
+            rule.onNodeWithTag(net.prototux.aare.lyrics.LYRICS_VIEW_TAG).assertExists()
+            assertTrue(rule.onAllNodes(hasTestTag(net.prototux.aare.lyrics.LYRICS_MEASURE_PANEL_TAG)).fetchSemanticsNodes().isEmpty())
+            rule.runOnIdle { lyrics.measures.last()(net.prototux.aare.lyrics.SyncMeasure.Result.Measured(500)) } // too late
+            rule.waitForIdle()
+            assertEquals(0L, net.prototux.aare.lyrics.LyricsSync.correction)
+            // Driving off: stopped with the lyrics.
+            rule.runOnIdle { state.nowPlaying = np(true) }
+            engine.performKeyInput { pressKey(Key.DirectionCenter) }
+            rule.runOnIdle { lyrics.parked = false }
+            rule.waitForIdle()
+            assertEquals(2, lyrics.cancels)
+            // The car gone mid-measurement: stopped; the song isn't started again on the phone.
+            rule.runOnIdle { lyrics.parked = true; state.nowPlaying = np(true) }
+            rule.onNodeWithTag(MUSIC_LYRICS).performClick()
+            engine.performKeyInput { pressKey(Key.DirectionRight) }
+            engine.performKeyInput { pressKey(Key.DirectionRight) }
+            engine.performKeyInput { pressKey(Key.DirectionCenter) }
+            assertEquals(3, lyrics.measures.size)
+            asked.clear()
+            rule.runOnIdle { engineUp.value = false }
+            rule.waitForIdle()
+            assertEquals(3, lyrics.cancels)
+            assertTrue("not played again: $asked", asked.none { it == "playPause" })
+            // The Reviewer: the stopped run's result arrives after (as LyricsEngine posts it): still not played.
+            rule.runOnIdle { state.nowPlaying = np(false); lyrics.measures.last()(net.prototux.aare.lyrics.SyncMeasure.Result.Cancelled) }
+            rule.waitForIdle()
+            assertTrue("not played by the late result: $asked", asked.none { it == "playPause" })
+        } finally {
+            engineUp.value = true
             net.prototux.aare.lyrics.LyricsSync.resetForTest()
         }
     }

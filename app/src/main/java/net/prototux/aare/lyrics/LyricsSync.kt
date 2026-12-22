@@ -101,6 +101,19 @@ object LyricsSync {
         store = { settings.myplayLyricsSync = it }
     }
 
+    /**
+     * LS-1 part 2: the mic heard the music [measuredMs] after the phone played it: this route's correction
+     * becomes what the live estimate misses then (kept). Returns the new correction.
+     */
+    fun measured(measuredMs: Long, nowMs: Long): Long {
+        val live = filter.shown(nowMs) ?: default(route)
+        val c = (measuredMs - live).coerceIn(-MAX_CORRECTION_MS, MAX_CORRECTION_MS)
+        corrections = corrections + (route to c)
+        store?.invoke(corrections)
+        version++
+        return c
+    }
+
     /** The current route's correction (ms, later when positive). */
     val correction: Long get() = corrections[route] ?: 0L
 
