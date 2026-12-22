@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.assertCountEquals
@@ -371,6 +372,96 @@ class MyPlayEngineTest {
         rule.waitForIdle()
         assertTrue(rule.onAllNodes(hasTestTag(net.prototux.aare.lyrics.LYRICS_VIEW_TAG)).fetchSemanticsNodes().isEmpty())
         rule.onNodeWithTag(MUSIC_NEXT).assertExists()
+    }
+
+    private fun lyricsShot(name: String) {
+        val bmp = rule.onNodeWithTag(ENGINE_TAG).captureToImage().asAndroidBitmap()
+        val dir = java.io.File("build/reports/myplay-screens/ls1").apply { mkdirs() }
+        java.io.File(dir, "$name.png").outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    /**
+     * LS-1: the lyrics' Sync button: the pad's right reaches it, a push enters the Sync mode, each detent moves
+     * this route's correction 25 ms (shown), a push leaves; nothing is seeked and the song's own offset is untouched.
+     */
+    @Test @Config(qualifiers = "w1280dp-h720dp-land-mdpi")
+    fun theSyncModeMovesThisRoutesCorrection() {
+        net.prototux.aare.lyrics.LyricsSync.resetForTest()
+        try {
+            val lyrics = FakeLyrics()
+            openMusic(lyrics = lyrics)
+            rule.onNodeWithTag(MUSIC_LYRICS).performClick()
+            val engine = rule.onNodeWithTag(ENGINE_TAG)
+            engine.performKeyInput { pressKey(Key.DirectionRight) }
+            rule.onNodeWithTag(net.prototux.aare.lyrics.LYRICS_SYNC_TAG).assertIsSelected()
+            lyricsShot("ls1-sync-button")
+            val before = asked.toList()
+            engine.performKeyInput { pressKey(Key.DirectionCenter) }
+            rule.onNodeWithTag(net.prototux.aare.lyrics.LYRICS_SYNC_PANEL_TAG).assertExists()
+            repeat(3) { engine.performKeyInput { pressKey(Key.Tab) } }
+            rule.onNodeWithText("+75 ms").assertExists()
+            assertEquals(75L, net.prototux.aare.lyrics.LyricsSync.correction)
+            lyricsShot("ls1-syncing-plus-75")
+            repeat(5) { engine.performKeyInput { withKeyDown(Key.ShiftLeft) { pressKey(Key.Tab) } } }
+            rule.onNodeWithText("\u221250 ms").assertExists()
+            assertEquals(-50L, net.prototux.aare.lyrics.LyricsSync.correction)
+            lyricsShot("ls1-syncing-minus-50")
+            engine.performKeyInput { pressKey(Key.DirectionCenter) }
+            rule.waitForIdle()
+            assertTrue(rule.onAllNodes(hasTestTag(net.prototux.aare.lyrics.LYRICS_SYNC_PANEL_TAG)).fetchSemanticsNodes().isEmpty())
+            rule.onNodeWithTag(net.prototux.aare.lyrics.LYRICS_VIEW_TAG).assertExists()
+            assertEquals("no seek, no song nudge", before, asked)
+            assertTrue(lyrics.nudges.isEmpty())
+            // The pad's left: back on the lines; a push there jumps the song as before.
+            engine.performKeyInput { pressKey(Key.DirectionLeft) }
+            rule.onNodeWithTag(net.prototux.aare.lyrics.LYRICS_SYNC_TAG).assertIsNotSelected()
+            engine.performKeyInput { pressKey(Key.DirectionCenter) }
+            assertTrue(asked.last().startsWith("seek:"))
+        } finally {
+            net.prototux.aare.lyrics.LyricsSync.resetForTest()
+        }
+    }
+
+    /** LS-1: Back leaves the Sync mode first (the lyrics stay); the next Back closes the lyrics. */
+    @Test @Config(qualifiers = "w1280dp-h720dp-land-mdpi")
+    fun backLeavesTheSyncModeFirst() {
+        net.prototux.aare.lyrics.LyricsSync.resetForTest()
+        try {
+            openMusic(lyrics = FakeLyrics())
+            rule.onNodeWithTag(MUSIC_LYRICS).performClick()
+            rule.onNodeWithTag(net.prototux.aare.lyrics.LYRICS_SYNC_TAG).performClick()
+            rule.onNodeWithTag(net.prototux.aare.lyrics.LYRICS_SYNC_PANEL_TAG).assertExists()
+            assertEquals("lyrics sync", net.prototux.aare.ui.car.CarOverlays.top)
+            rule.runOnIdle { rule.activity.onBackPressedDispatcher.onBackPressed() }
+            rule.waitForIdle()
+            assertTrue(rule.onAllNodes(hasTestTag(net.prototux.aare.lyrics.LYRICS_SYNC_PANEL_TAG)).fetchSemanticsNodes().isEmpty())
+            rule.onNodeWithTag(net.prototux.aare.lyrics.LYRICS_VIEW_TAG).assertExists()
+            rule.runOnIdle { rule.activity.onBackPressedDispatcher.onBackPressed() }
+            rule.waitForIdle()
+            assertTrue(rule.onAllNodes(hasTestTag(net.prototux.aare.lyrics.LYRICS_VIEW_TAG)).fetchSemanticsNodes().isEmpty())
+        } finally {
+            net.prototux.aare.lyrics.LyricsSync.resetForTest()
+        }
+    }
+
+    /** LS-1: with the knob alone, Sync is before the first line: turning back past it reaches Sync, turning on leaves. */
+    @Test @Config(qualifiers = "w1280dp-h720dp-land-mdpi")
+    fun turningBackPastTheFirstLineReachesSync() {
+        net.prototux.aare.lyrics.LyricsSync.resetForTest()
+        try {
+            openMusic(lyrics = FakeLyrics())
+            rule.onNodeWithTag(MUSIC_LYRICS).performClick()
+            val engine = rule.onNodeWithTag(ENGINE_TAG)
+            // At 1:35 the song is on "two" (line 1): one turn back browses "one", the next reaches Sync.
+            engine.performKeyInput { withKeyDown(Key.ShiftLeft) { pressKey(Key.Tab) } }
+            rule.onNodeWithTag(net.prototux.aare.lyrics.LYRICS_SYNC_TAG).assertIsNotSelected()
+            engine.performKeyInput { withKeyDown(Key.ShiftLeft) { pressKey(Key.Tab) } }
+            rule.onNodeWithTag(net.prototux.aare.lyrics.LYRICS_SYNC_TAG).assertIsSelected()
+            engine.performKeyInput { pressKey(Key.Tab) }
+            rule.onNodeWithTag(net.prototux.aare.lyrics.LYRICS_SYNC_TAG).assertIsNotSelected()
+        } finally {
+            net.prototux.aare.lyrics.LyricsSync.resetForTest()
+        }
     }
 
     /** The Reviewer's HOLD: the push that opens the lyrics doesn't jump the song (its release isn't the view's). */

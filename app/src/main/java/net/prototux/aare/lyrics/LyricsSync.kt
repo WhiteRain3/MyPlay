@@ -80,15 +80,27 @@ object LyricsSync {
         else -> 0L
     }
 
-    /** The owner moves the lyrics [detents] × [NUDGE_STEP_MS] later on this route; kept. Returns the new correction. */
-    fun nudge(settings: Settings, detents: Int): Long {
+    /** Where corrections are kept (the settings, once [load] has run); none in tests and previews. */
+    private var store: ((Map<String, Long>) -> Unit)? = null
+
+    /** The owner moves the lyrics [detents] × [NUDGE_STEP_MS] later on this route (the Sync mode); kept. Returns the new correction. */
+    fun nudge(detents: Int): Long {
         val c = ((corrections[route] ?: 0L) + detents * NUDGE_STEP_MS).coerceIn(-MAX_CORRECTION_MS, MAX_CORRECTION_MS)
         corrections = corrections + (route to c)
-        settings.myplayLyricsSync = corrections
+        store?.invoke(corrections)
         return c
     }
 
-    fun load(settings: Settings) { corrections = settings.myplayLyricsSync }
+    fun load(settings: Settings) {
+        corrections = settings.myplayLyricsSync
+        store = { settings.myplayLyricsSync = it }
+    }
+
+    /** The current route's correction (ms, later when positive). */
+    val correction: Long get() = corrections[route] ?: 0L
+
+    /** For tests: no corrections, nothing stored. */
+    internal fun resetForTest() { corrections = emptyMap(); store = null; routeIs(PHONE) }
 
     /** "car=75;bt:1a2b3c4d=-50" (ms); anything unreadable skipped. */
     fun encode(m: Map<String, Long>): String = m.entries.sortedBy { it.key }.joinToString(";") { "${it.key}=${it.value}" }

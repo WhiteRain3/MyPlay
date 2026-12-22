@@ -17,6 +17,8 @@ class LyricsKnob(private val followMs: Long = FOLLOW_MS) {
         private set
     private var browsedAt = 0L
     private var heldAt = -1L
+    /** The push is held (a turn now nudges this song's timing). */
+    val held: Boolean get() = heldAt >= 0
     private var turnedWhileHeld = false
 
     /** A turn by [dir] at [t] over [count] lines, the song now at [current]. */

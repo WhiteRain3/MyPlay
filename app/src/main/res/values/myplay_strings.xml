@@ -225,6 +225,12 @@
     <string name="myplay_lyrics_off" translatable="false">Lyrics are off (phone: Lyrics)</string>
     <string name="myplay_lyrics_unreachable" translatable="false">Couldn\'t reach LRCLIB: check the phone\'s internet</string>
     <string name="myplay_lyrics_not_synced" translatable="false">Not synced</string>
+    <!-- LS-1: the lyrics' Sync mode (the delay per route) -->
+    <string name="myplay_lyrics_sync" translatable="false">Sync</string>
+    <string name="myplay_lyrics_sync_hint" translatable="false">Turn: lyrics later or earlier · Push: done</string>
+    <string name="myplay_lyrics_sync_car" translatable="false">In the car</string>
+    <string name="myplay_lyrics_sync_bluetooth" translatable="false">On this Bluetooth device</string>
+    <string name="myplay_lyrics_sync_phone" translatable="false">On the phone</string>
     <string name="myplay_lyrics_credit" translatable="false">Lyrics from LRCLIB (lrclib.net), a free and open lyrics database</string>
     <!-- LY-2: lyrics by the song on the home -->
     <string name="myplay_lyrics_home_on" translatable="false">Lyrics on home: on</string>

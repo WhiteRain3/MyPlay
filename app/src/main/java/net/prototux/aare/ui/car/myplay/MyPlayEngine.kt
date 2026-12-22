@@ -345,6 +345,9 @@ private fun EngineShellThemed(
     }
     val lyricsKnob = remember { net.prototux.aare.lyrics.LyricsKnob() }
     var lyricsNudgedAt by remember { mutableStateOf(0L) }
+    // LS-1: the ring on the lyrics' Sync button; the Sync mode (a turn moves this route's correction).
+    var lyricsOnSync by remember { mutableStateOf(false) }
+    var lyricsSyncing by remember { mutableStateOf(false) }
     val lyricsState = sources.lyrics.state()
     // N7: the music app's library, while it is open inside the Music world.
     var library by remember { mutableStateOf<MediaLibrary?>(null) }
@@ -390,6 +393,8 @@ private fun EngineShellThemed(
     val musicRing = musicChosen.takeIf { it in musicActions } ?: if (musicPage.song != null) MUSIC_OPENS_ON else MUSIC_LIBRARY
     // LY-1: driving starts (or the song ends, or the Music world is left): the lyrics close, the music goes on.
     LaunchedEffect(musicPage.lyrics, model.place) { if (!musicPage.lyrics || model.place != Place.InWorld(World.MUSIC)) lyricsWanted = false }
+    // LS-1: the lyrics closed: they open again on the lines, not syncing.
+    LaunchedEffect(lyricsOpen) { if (!lyricsOpen) { lyricsOnSync = false; lyricsSyncing = false } }
     /** LY-1: the lyrics and the line sung now, for the knob. */
     fun lyricsNow(): Pair<net.prototux.aare.lyrics.LyricsState.Found?, Int> {
         val f = lyricsState as? net.prototux.aare.lyrics.LyricsState.Found ?: return null to -1
@@ -403,6 +408,11 @@ private fun EngineShellThemed(
     }
     fun lyricsTurn(dir: Int) {
         val (f, i) = lyricsNow()
+        // LS-1: syncing, a detent moves the lyrics 25 ms later (clockwise) or earlier, on this route.
+        if (lyricsSyncing) { net.prototux.aare.lyrics.LyricsSync.nudge(dir); return }
+        // LS-1: the Sync button is before the first line: a turn back from it reaches it, a turn on leaves it.
+        if (lyricsOnSync) { if (dir > 0) lyricsOnSync = false; return }
+        if (dir < 0 && f?.lyrics?.synced == true && (lyricsKnob.browse ?: i) <= 0 && !lyricsKnob.held) { lyricsOnSync = true; return }
         when (val a = lyricsKnob.turn(dir, SystemClock.uptimeMillis(), f?.lyrics?.lines?.size ?: 0, i)) {
             is net.prototux.aare.lyrics.LyricsKnob.Action.Nudge -> { sources.lyrics.nudge(a.deltaMs); lyricsNudgedAt = SystemClock.uptimeMillis() }
             else -> Unit
@@ -731,6 +741,8 @@ private fun EngineShellThemed(
     net.prototux.aare.ui.car.OverlayBackHandler("library", enabled = lib != null) { if (lib?.canGoBack == true) lib.back() else library = null }
     // LY-1: Back closes the lyrics, back to the music screen.
     net.prototux.aare.ui.car.OverlayBackHandler("lyrics", enabled = lyricsOpen) { lyricsWanted = false }
+    // LS-1: Back (and a short Menu) leaves the Sync mode first, the lyrics stay; composed after, so it is asked first.
+    net.prototux.aare.ui.car.OverlayBackHandler("lyrics sync", enabled = lyricsOpen && lyricsSyncing) { lyricsSyncing = false }
     // KA-2 (#1, the knob audit): Back on a message card dismisses it, as its Dismiss button does;
     // a second Back goes back as usual. Declared last, so it comes first. (Not while a call rings:
     // that card is the call's.)
@@ -956,7 +968,15 @@ private fun EngineShellThemed(
                 Key.Tab -> lyricsTurn(if (shift) -1 else 1)
                 Key.DirectionUp -> lyricsTurn(-1)
                 Key.DirectionDown -> lyricsTurn(1)
-                Key.Enter, Key.DirectionCenter, Key.NumPadEnter -> lyricsKnob.pushDown(SystemClock.uptimeMillis())
+                // LS-1: the push on Sync enters the Sync mode; syncing, it leaves it (both on the press; the release is taken).
+                Key.Enter, Key.DirectionCenter, Key.NumPadEnter -> when {
+                    lyricsSyncing -> lyricsSyncing = false
+                    lyricsOnSync -> lyricsSyncing = true
+                    else -> lyricsKnob.pushDown(SystemClock.uptimeMillis())
+                }
+                // LS-1: the pad's right reaches Sync (when the lyrics are synced), its left goes back to the lines.
+                Key.DirectionLeft -> if (!lyricsSyncing && lyricsOnSync) lyricsOnSync = false
+                Key.DirectionRight -> if (!lyricsSyncing && (lyricsState as? net.prototux.aare.lyrics.LyricsState.Found)?.lyrics?.synced == true) lyricsOnSync = true
                 else -> Unit
             }
             key in WORLD_KEYS
@@ -1049,7 +1069,7 @@ private fun EngineShellThemed(
                 .onPreviewKeyEvent { e ->
                     if (e.type == KeyEventType.KeyDown) inputs++
                     // LY-1: the lyrics act on the push's release (a turn while it is held nudges instead).
-                    if (e.type == KeyEventType.KeyUp && lyricsOpen && e.key in LYRICS_PUSH_KEYS) { lyricsPushUp(); true }
+                    if (e.type == KeyEventType.KeyUp && lyricsOpen && e.key in LYRICS_PUSH_KEYS) { if (!lyricsOnSync && !lyricsSyncing) lyricsPushUp(); true }
                     else e.type == KeyEventType.KeyDown && onKey(e.key, e.isShiftPressed)
                 }
                 // O2: a touch anywhere is input too (only looked at, never taken).
@@ -1296,6 +1316,10 @@ private fun EngineShellThemed(
                             music.nowPlaying?.let { np -> net.prototux.aare.lyrics.LyricsClock(np.positionMs, np.updatedAtMs, if (np.playing) 1f else 0f, np.playing, np.durationMs) },
                             lyricsKnob, tokens.accent, tokens.onSurface,
                             Modifier.fillMaxSize().background(tokens.background).testTag(SLOT_MUSIC), nudgeShownAt = lyricsNudgedAt,
+                            syncRinged = lyricsOnSync && !lyricsSyncing, syncing = lyricsSyncing,
+                            syncButton = Modifier
+                                .pointerInput(Unit) { detectTapGestures { lyricsOnSync = true; lyricsSyncing = !lyricsSyncing } }
+                                .semantics { selected = lyricsOnSync },
                         )
                     } else if (p.world == World.MUSIC) {
                         skin.MusicWorld(

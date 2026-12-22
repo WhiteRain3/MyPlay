@@ -9,7 +9,20 @@ import org.junit.Test
 
 /** LS-1: the lyrics' delay estimate (smoothing, routes, the stored corrections). */
 class LyricsSyncTest {
-    @After fun back() { LyricsSync.routeIs(LyricsSync.PHONE) }
+    @After fun back() { LyricsSync.resetForTest() }
+
+    @Test fun theSyncModesNudgeIsPerRouteAndBounded() {
+        LyricsSync.resetForTest()
+        LyricsSync.routeIs(LyricsSync.CAR)
+        assertEquals(75L, LyricsSync.nudge(3))
+        assertEquals(LyricsSync.CAR_FIXED_MS + 75, LyricsSync.offsetMs(0))
+        LyricsSync.routeIs(LyricsSync.PHONE)
+        assertEquals(0L, LyricsSync.correction)
+        assertEquals(-2_000L, LyricsSync.nudge(-1_000))
+        LyricsSync.routeIs(LyricsSync.CAR)
+        assertEquals(75L, LyricsSync.correction)
+        assertEquals("+75 ms", syncLabel(75)); assertEquals("\u221250 ms", syncLabel(-50)); assertEquals("0 ms", syncLabel(0))
+    }
 
     @Test fun nothingShownBeforeASample() {
         assertNull(LatencyFilter().shown(0))
