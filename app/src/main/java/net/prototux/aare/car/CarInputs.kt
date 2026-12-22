@@ -228,7 +228,9 @@ class CarInputs(
      */
     private fun plainPushes(): Boolean {
         val ui = runtime.ui
-        return ui.call != null || ui.notices.any { it.actions.isNotEmpty() } || ui.knobBusy || ui.pushSelects || ui.letterRingOpen
+        return ui.call != null || ui.notices.any { it.actions.isNotEmpty() } || ui.knobBusy || ui.pushSelects || ui.letterRingOpen ||
+            // DJ-1: a screen of its own that doesn't use double or triple pushes.
+            net.prototux.aare.ui.car.ScreenKeys.plainPushes
     }
 
     /** FP-2: when each button-table key was last released, to log how long its gesture took to come. */

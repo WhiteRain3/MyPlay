@@ -16,6 +16,7 @@ import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.LibraryMusic
 import androidx.compose.material.icons.outlined.Lyrics
+import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -64,6 +65,9 @@ fun NextLyricsPage() {
     val ticks = rememberResumeTicks()
     val musicOk = remember(ticks) { musicGranted(ctx) }
     val askMusic = rememberPermission(MUSIC_PERMISSION)
+    // LS-1: the car's lyrics sync measures the delay with the phone's microphone (about 6 s, on Measure).
+    val micOk = remember(ticks) { micGranted(ctx) }
+    val askMic = rememberMicPermission()
     Page("car/lyrics") {
         item {
             NextGroup(listOf(
@@ -91,6 +95,15 @@ fun NextLyricsPage() {
                     disc = if (localOnly) DiscTone.WARN else DiscTone.PLAIN,
                     note = RowNote.Help(stringResource(R.string.next_lyrics_music_help))) {
                     NextButton(stringResource(R.string.next_upd_allow_button_label), askMusic, small = true)
+                }
+            }
+        }
+        if (on && !micOk) item {
+            Spacer(Modifier.height(12.dp))
+            NextCard(Modifier.testTag("lyrics-mic")) {
+                NextRow(stringResource(R.string.next_lyrics_mic_label), icon = Icons.Outlined.Mic,
+                    note = RowNote.Help(stringResource(R.string.next_lyrics_mic_help))) {
+                    NextButton(stringResource(R.string.next_upd_allow_button_label), askMic, small = true)
                 }
             }
         }

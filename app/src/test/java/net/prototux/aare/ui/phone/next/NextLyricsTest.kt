@@ -63,6 +63,21 @@ class NextLyricsTest {
         rule.onNodeWithText("Allow music files").assertDoesNotExist()
     }
 
+    @Test fun theMicrophoneIsAskedForTheCarsSyncWhileLyricsAreOn() {
+        // LS-1: Measure in the car's lyrics view listens about 6 s; the car's notice opens this page.
+        rule.setContent { NextLyricsPage() }
+        rule.onNodeWithText("Allow the microphone").assertExists()
+        rule.onNode(isToggleable() and hasText("Lyrics on the car")).performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("Allow the microphone").assertDoesNotExist()
+    }
+
+    @Test fun noMicrophoneCardOnceAllowed() {
+        shadowOf(ApplicationProvider.getApplicationContext<Application>()).grantPermissions(android.Manifest.permission.RECORD_AUDIO)
+        rule.setContent { NextLyricsPage() }
+        rule.onNodeWithText("Allow the microphone").assertDoesNotExist()
+    }
+
     @Test fun theCreditIsShown() {
         rule.setContent { NextLyricsPage() }
         rule.onNodeWithText("Lyrics from LRCLIB (lrclib.net), a free and open lyrics database").assertExists()

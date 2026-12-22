@@ -163,7 +163,8 @@ fun LyricsStrip(card: HomeLyricCard, theme: LyricsTheme, width: Dp, height: Dp, 
             Spacer(Modifier.width(12.dp))
             Column {
                 if (card.lyric.gap) {
-                    Text("♪ ♪ ♪", style = TextStyle(fontSize = 22.sp, fontWeight = FontWeight.Bold, color = accent), maxLines = 1,
+                    // The Reviewer (LY-2): on the glass the notes take the line's colour (AA by LyricsStripGlassTest), not the artwork's accent.
+                    Text("♪ ♪ ♪", style = TextStyle(fontSize = 22.sp, fontWeight = FontWeight.Bold, color = if (glass) lineColour else accent), maxLines = 1,
                         modifier = Modifier.testTag(LYRICS_GAP_TAG))
                     if (card.lyric.next.isNotBlank()) Text(LyricsStripFit.wholeWords(card.lyric.next, LyricsStripFit.NEXT_MIN_SP, with(density) { textWidth.toPx() }) { t, sp ->
                         measurer.measure(t, TextStyle(fontSize = sp.sp, fontWeight = FontWeight.Bold), maxLines = 1, softWrap = false).size.width.toFloat() },
