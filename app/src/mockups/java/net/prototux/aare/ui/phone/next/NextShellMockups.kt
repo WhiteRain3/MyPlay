@@ -224,6 +224,17 @@ class NextShellMockups {
     }
 
     @Test fun moreProblems() = paparazzi.snapshot { Page("more/diagnostics/problems") { NextProblemsPage(MockProblems(3)) } }
+    // Apps > DJ: counted and partly checked; and all music without the music permission.
+    private class MockDjSongs(private val ok: Boolean) : net.prototux.aare.dj.DjSongs {
+        override fun allowed() = ok
+        override fun sources(picked: List<android.net.Uri>) = listOf(net.prototux.aare.dj.DjSource(net.prototux.aare.dj.DjSource.ALL, null, 255))
+        override fun songs(source: String) = emptyList<net.prototux.aare.dj.DjSong>()
+        override fun art(song: net.prototux.aare.dj.DjSong): ByteArray? = null
+    }
+    @Test fun appsDj() = paparazzi.snapshot {
+        Page("apps/dj") { NextDjPage(MockDjSongs(true), kotlinx.coroutines.flow.MutableStateFlow(net.prototux.aare.dj.DjCheckState(true, 212, 40, 3))) {} }
+    }
+    @Test fun appsDjNoMusic() = paparazzi.snapshot { Page("apps/dj") { NextDjPage(MockDjSongs(false)) {} } }
     @Test fun moreProblemsNone() = paparazzi.snapshot { Page("more/diagnostics/problems") { NextProblemsPage(MockProblems(0)) } }
     @Test fun moreProblemsOpen() = paparazzi.snapshot {
         val p = MockProblems(3)

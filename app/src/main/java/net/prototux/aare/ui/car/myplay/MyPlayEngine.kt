@@ -172,11 +172,14 @@ private fun EngineShellThemed(
     val messageSink: (NavMessage?) -> Unit = remember { { m -> navMessage = m } }
     val shownMessage = navMessage.takeIf { skin.drawsNavMessages }
     // LY-2: the line sung and the next by the song on the home, while parked (the same gate as the lyrics view).
-    val homeLyricsOn = sources.lyrics.homeOn && sources.lyrics.allowed && plain.song != null
+    // DJ: its screen shows the songs itself: no song corner and no lyrics card under it.
+    val djOpen = state.djOpen
+    val homeLyricsOn = !djOpen && sources.lyrics.homeOn && sources.lyrics.allowed && plain.song != null
     val homeLyric = homeLyricOf(if (homeLyricsOn) sources.lyrics.state() else null, sources.music.nowPlaying)
     // LY-3: the lines go on a card of their own at the top; the song keeps its title and artist.
     val lyricCard = homeLyric?.let { l -> plain.song?.let { s -> HomeLyricCard(l, s.art, s.title + "\u0000" + s.subtitle) } }
     val slots = plain.copy(
+        song = plain.song?.takeIf { !djOpen },
         trip = plain.trip?.copy(progress = progress),
         turn = shownMessage?.asTurn()
             ?: plain.turn?.let { t ->
@@ -676,6 +679,7 @@ private fun EngineShellThemed(
             DialTarget.Blackout -> { model.back(); actions.blackout() }
             DialTarget.Sub -> { model.back(); if (state.sub != null) state.subSheetAsked = true else actions.say(context.getString(R.string.myplay_sub_none)) }
             DialTarget.SubToggle -> { model.back(); actions.toggleSub() }
+            DialTarget.Dj -> { model.back(); state.djOpen = true }
             DialTarget.Nothing -> Unit
         }
     }
@@ -841,6 +845,10 @@ private fun EngineShellThemed(
         subRun(stop)
         subHold = null
     }
+    // DJ: Auto DJ's screen over the home. A map alert, a notice with buttons and a call have the knob before it.
+    val djHolds = djOpen && model.place == Place.Home && homeAlert == null && homeNotice == null && call == null && !subOpen
+    LaunchedEffect(djOpen) { if (djOpen) { model.place = Place.Home; listOpen = false; panelOpen = false; subOpen = false } }
+    LaunchedEffect(model.place, listOpen) { if (model.place != Place.Home || listOpen) state.djOpen = false }
     fun closeSub() { subOpen = false; subHold = null; subArmed = null; if (STOP_SUB in currentActions) chosen = STOP_SUB }
     LaunchedEffect(state.subSheetAsked) {
         if (!state.subSheetAsked) return@LaunchedEffect
@@ -919,6 +927,10 @@ private fun EngineShellThemed(
             Key.Enter, Key.DirectionCenter, Key.NumPadEnter -> callActions[callRing]?.invoke()
             else -> Unit
         }
+        key in WORLD_KEYS
+    } else if (net.prototux.aare.ui.car.ScreenKeys.top != null) {
+        // DJ-1: a screen of its own (the DJ screens) has the knob and the pad first; what it leaves, nothing else takes.
+        net.prototux.aare.ui.car.ScreenKeys.key(key, shift)
         key in WORLD_KEYS
     } else if (subOpen) {
         subKey(key, shift)
@@ -1151,7 +1163,7 @@ private fun EngineShellThemed(
                     if (nav != null) navMap(nav, Modifier.fillMaxSize()) else Wallpaper(state, Modifier.fillMaxSize())
                 }
                 val edge = Modifier.padding(tokens.edge).widthIn(max = maxWidth * 0.4f)
-                val showRing = model.place == Place.Home && CarFocusVisibility.keyInput && !panelOpen &&
+                val showRing = !djHolds && model.place == Place.Home && CarFocusVisibility.keyInput && !panelOpen &&
                     (!padHome || ringAwake || notice != null || homeAlert != null || call != null) &&
                     // FC-1: hidden by Back or Menu until the next key; a notice, an alert or a call shows it again (their buttons).
                     !(ringCleared && notice == null && homeAlert == null && call == null)
@@ -1289,7 +1301,8 @@ private fun EngineShellThemed(
                         onHold = { stop, down -> subInputs++; if (down) { subChosen = stop; subArmed = null; subHold = stop } else if (subHold == stop) subHold = null },
                         Modifier.fillMaxSize().zIndex(5f).background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.45f)))
                 }
-                if (home && hand != null) {
+                if (djOpen && home) AutoDjLayer(skin, holds = djHolds, picture = sources.picture, onClose = { state.djOpen = false }, Modifier.fillMaxSize())
+                if (home && hand != null && !djOpen) {
                     // N13: the hand, bottom right; it is the hub's stop (a push opens the front card).
                     ringed(STOP_HUB) {
                         skin.Hand(model.front, slots.song, LocalStopRinged.current, { w -> chosen = STOP_HUB; if (w == model.front) openFront() else model.front = w },
@@ -1301,7 +1314,7 @@ private fun EngineShellThemed(
                     val hubSpeed = skin.speedInHub && skin.showsSpeed && state.speedSource != SpeedSourceMode.OFF
                     val padNow = padHome && (!ringAwake || infoHome)
                     val hints = PadHints.of(if (padNow) padMap else null).copy(speedShown = hubSpeed)
-                    val hintsShown = hintsAwake && !hints.isEmpty && model.place == Place.Home && !panelOpen &&
+                    val hintsShown = !djOpen && hintsAwake && !hints.isEmpty && model.place == Place.Home && !panelOpen &&
                         homeAlert == null && call == null && notice == null
                     androidx.compose.animation.AnimatedVisibility(hintsShown, edge.align(Alignment.BottomStart),
                         enter = androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut()) {
@@ -1780,6 +1793,7 @@ fun dialLabel(t: DialTarget, appLabel: String? = null): String = when (t) {
     DialTarget.Blackout -> androidx.compose.ui.res.stringResource(R.string.myplay_blackout)
     DialTarget.Sub -> androidx.compose.ui.res.stringResource(R.string.myplay_sub)
     DialTarget.SubToggle -> androidx.compose.ui.res.stringResource(R.string.myplay_sub_toggle)
+    DialTarget.Dj -> androidx.compose.ui.res.stringResource(R.string.myplay_dj)
     is DialTarget.App -> appLabel ?: androidx.compose.ui.res.stringResource(R.string.myplay_dial_missing_app)
 }
 
@@ -1793,6 +1807,7 @@ fun dialLabel(context: android.content.Context, t: DialTarget, appLabel: String?
     DialTarget.Blackout -> context.getString(R.string.myplay_blackout)
     DialTarget.Sub -> context.getString(R.string.myplay_sub)
     DialTarget.SubToggle -> context.getString(R.string.myplay_sub_toggle)
+    DialTarget.Dj -> context.getString(R.string.myplay_dj)
     is DialTarget.App -> appLabel ?: context.getString(R.string.myplay_dial_missing_app)
 }
 

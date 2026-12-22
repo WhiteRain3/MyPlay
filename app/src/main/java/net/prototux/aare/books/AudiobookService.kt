@@ -19,6 +19,9 @@ import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.MoreExecutors
 import net.prototux.aare.DiagLog
 import net.prototux.aare.R
+import net.prototux.aare.dj.Dj
+import net.prototux.aare.dj.DjPlayer
+import net.prototux.aare.dj.djSource
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.ConcurrentHashMap
@@ -30,6 +33,9 @@ import java.util.concurrent.Executors
  * search with the letter ring) and plays it as a normal media session, so it carries on while
  * driving. The steering wheel's next and previous go chapter by chapter; a book goes on where it
  * stopped. MyPlay's own implementation.
+ *
+ * DJ: the session is shared with Auto DJ (the car keeps one media service per app). A media id
+ * starting "dj:" puts the DJ's player in the session, any other the books' again ([useFor]).
  */
 class AudiobookService : MediaLibraryService() {
     private var session: MediaLibrarySession? = null
@@ -38,6 +44,8 @@ class AudiobookService : MediaLibraryService() {
     private val searches = ConcurrentHashMap<String, List<LibriVox.Book>>()
     private val main = Handler(Looper.getMainLooper())
     private lateinit var store: BookStore
+    private lateinit var bookPlayer: ExoPlayer
+    private var djPlayer: DjPlayer? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -50,6 +58,7 @@ class AudiobookService : MediaLibraryService() {
             override fun onIsPlayingChanged(isPlaying: Boolean) { save(player) }
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) { save(player) }
         })
+        bookPlayer = player
         session = MediaLibrarySession.Builder(this, player, Callback()).build()
         main.postDelayed(saver, SAVE_EVERY_MS)
     }
@@ -60,6 +69,25 @@ class AudiobookService : MediaLibraryService() {
             main.postDelayed(this, SAVE_EVERY_MS)
         }
     }
+
+    /**
+     * DJ: puts the player that [mediaId] belongs to in the session. The one leaving is paused first, and a
+     * book's place kept, so the two never sound together. Main thread.
+     */
+    internal fun useFor(mediaId: String) {
+        val s = session ?: return
+        val to: Player = if (DjPlayer.isDj(mediaId)) {
+            djPlayer ?: DjPlayer(Dj.open(this)).also { p -> djPlayer = p; p.default = { net.prototux.aare.Settings(this).djSource } }
+        } else bookPlayer
+        val from = s.player
+        if (from === to) return
+        save(from)
+        from.pause()
+        s.player = to
+        DiagLog.add(if (to === bookPlayer) "media: the audiobooks' player" else "media: the DJ's player")
+    }
+
+    @androidx.annotation.VisibleForTesting internal fun sessionForTest(): MediaLibrarySession? = session
 
     /** Where the book is now, kept for "Continue listening". */
     private fun save(player: Player) {
@@ -74,7 +102,11 @@ class AudiobookService : MediaLibraryService() {
 
     override fun onDestroy() {
         main.removeCallbacks(saver)
-        session?.let { s -> save(s.player); s.player.release(); s.release() }
+        session?.let { s -> save(s.player); s.release() }
+        bookPlayer.release()
+        djPlayer?.release()
+        djPlayer = null
+        Dj.close()
         session = null
         io.shutdownNow()
         searchPool.shutdownNow()
@@ -236,11 +268,16 @@ class AudiobookService : MediaLibraryService() {
         override fun onGetSearchResult(session: MediaLibrarySession, browser: MediaSession.ControllerInfo, query: String, page: Int, pageSize: Int, params: LibraryParams?): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> =
             Futures.immediateFuture(LibraryResult.ofItemList(page(bookRows(searches[query].orEmpty()), page, pageSize), params))
 
-        override fun onSetMediaItems(mediaSession: MediaSession, controller: MediaSession.ControllerInfo, mediaItems: MutableList<MediaItem>, startIndex: Int, startPositionMs: Long): ListenableFuture<MediaSession.MediaItemsWithStartPosition> =
-            io.submit<MediaSession.MediaItemsWithStartPosition> {
+        override fun onSetMediaItems(mediaSession: MediaSession, controller: MediaSession.ControllerInfo, mediaItems: MutableList<MediaItem>, startIndex: Int, startPositionMs: Long): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
+            // The DJ is only for MyPlay's own screens: another app's "dj:" is just an id that no book has.
+            val dj = mediaItems.firstOrNull()?.takeIf { DjPlayer.isDj(it.mediaId) && controller.packageName == packageName }
+            useFor(dj?.mediaId.orEmpty())
+            if (dj != null) return Futures.immediateFuture(MediaSession.MediaItemsWithStartPosition(listOf(dj), 0, 0))
+            return io.submit<MediaSession.MediaItemsWithStartPosition> {
                 mediaItems.singleOrNull()?.let(::playlist)
                     ?: MediaSession.MediaItemsWithStartPosition(mediaItems.mapNotNull(::resolved), startIndex, startPositionMs)
             }
+        }
 
         override fun onAddMediaItems(mediaSession: MediaSession, controller: MediaSession.ControllerInfo, mediaItems: MutableList<MediaItem>): ListenableFuture<MutableList<MediaItem>> =
             io.submit<MutableList<MediaItem>> { mediaItems.mapNotNull(::resolved).toMutableList() }

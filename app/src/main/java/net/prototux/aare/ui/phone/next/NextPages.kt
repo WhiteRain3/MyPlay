@@ -55,6 +55,7 @@ object NextPages {
         "apps/phone-apps/shizuku" to R.string.next_shz_title_label,
         "apps/phone-screen" to R.string.next_apps_phone_screen_label,
         "apps/audiobooks" to R.string.next_books_label,
+        "apps/dj" to R.string.next_dj_label,
         "apps/browser" to R.string.next_apps_browser_label,
         "more" to R.string.next_tab_more_label,
         "more/updates" to R.string.next_more_updates_label,
@@ -114,6 +115,7 @@ fun NextPage(route: String) {
         "apps/phone-apps/shizuku" -> NextShizukuHelpPage()
         "apps/phone-screen" -> NextPhoneScreenPage()
         "apps/audiobooks" -> NextBooksPage()
+        "apps/dj" -> NextDjPage()
         "apps/browser" -> NextBrowserPage()
         "more" -> NextMoreRoot()
         "more/cars" -> NextCarsPage()

@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Album
 import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.Chat
 import androidx.compose.material.icons.outlined.Explore
@@ -35,6 +36,7 @@ enum class BackupArea(val label: Int, val icon: ImageVector) {
     BUTTONS(R.string.next_backup_area_buttons_label, Icons.Outlined.Gamepad),
     LOOK(R.string.next_backup_area_look_label, Icons.Outlined.Palette),
     LYRICS(R.string.next_backup_area_lyrics_label, Icons.Outlined.Lyrics),
+    DJ(R.string.next_backup_area_dj_label, Icons.Outlined.Album),
     APPS(R.string.next_backup_area_apps_label, Icons.Outlined.Apps),
     MAPS(R.string.next_backup_area_maps_label, Icons.Outlined.Speed),
     MESSAGES(R.string.next_backup_area_messages_label, Icons.Outlined.Chat),
@@ -46,6 +48,7 @@ enum class BackupArea(val label: Int, val icon: ImageVector) {
 fun backupAreaOf(key: String): BackupArea = when {
     key == "myplay_dial" || key == "myplay_home_pad" -> BackupArea.DIAL
     key.startsWith("myplay_lyrics") -> BackupArea.LYRICS
+    key.startsWith("myplay_dj_") -> BackupArea.DJ
     key in BUTTON_KEYS || key.startsWith("myplay_gesture_") -> BackupArea.BUTTONS
     key in LOOK_KEYS || LOOK_PREFIXES.any { key.startsWith(it) } -> BackupArea.LOOK
     key in APP_KEYS || key.startsWith("standalone_") || key.startsWith("browser") -> BackupArea.APPS

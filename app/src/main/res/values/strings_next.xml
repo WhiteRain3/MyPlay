@@ -464,6 +464,8 @@
     <string name="next_lyrics_local_label" translatable="false">Only local lyrics files</string>
     <string name="next_lyrics_local_help" translatable="false">Nothing sent to LRCLIB online</string>
     <string name="next_lyrics_music_label" translatable="false">Allow music files</string>
+    <string name="next_lyrics_mic_label" translatable="false">Allow the microphone</string>
+    <string name="next_lyrics_mic_help" translatable="false">Used for about 6 s when you push Measure in the car</string>
     <string name="next_lyrics_music_help" translatable="false">For lyrics inside or beside your songs</string>
     <string name="next_books_help" translatable="false">Free LibriVox readings, also on the car</string>
     <string name="next_books_search_label" translatable="false">Title or author</string>
@@ -795,4 +797,53 @@
     <string name="next_apps_video_auto_label" translatable="false">Automatic</string>
     <string name="next_apps_video_auto_named_label" translatable="false">Automatic (%1$s)</string>
     <string name="next_apps_video_app_info" translatable="false">The app the car treats as YouTube, for example a patched build. Automatic picks the app that opens YouTube links, a patched one before Google\'s. If the previous one was on the car, the new one takes its place.</string>
+    <!-- Apps > DJ -->
+    <string name="next_dj_label" translatable="false">Auto DJ</string>
+    <string name="next_dj_help" translatable="false">Mixes the music on your phone, on the beat</string>
+    <string name="next_dj_source_label" translatable="false">Music to play</string>
+    <string name="next_dj_source_help" translatable="false">All of it, one of its folders or a folder you pick</string>
+    <string name="next_dj_all_music_label" translatable="false">All music</string>
+    <string name="next_dj_picked_folder_label" translatable="false">Picked folder</string>
+    <string name="next_dj_source_count_label" translatable="false">%1$s (%2$d)</string>
+    <string name="next_dj_order_label" translatable="false">Song order</string>
+    <string name="next_dj_order_help" translatable="false">Which song comes next</string>
+    <string name="next_dj_order_info" translatable="false">Smart picks a next song close in speed, key and energy, and never the same artist twice running. As listed plays the songs in their order. The others put speed, key or energy first.</string>
+    <string name="next_dj_order_smart_label" translatable="false">Smart</string>
+    <string name="next_dj_order_listed_label" translatable="false">As listed</string>
+    <string name="next_dj_order_speed_label" translatable="false">Speed first</string>
+    <string name="next_dj_order_key_label" translatable="false">Key first</string>
+    <string name="next_dj_order_energy_label" translatable="false">Energy first</string>
+    <string name="next_dj_style_label" translatable="false">Mix style</string>
+    <string name="next_dj_style_help" translatable="false">How each song blends into the next</string>
+    <string name="next_dj_style_info" translatable="false">Quick cut changes song in a few beats. Smooth blends over about 32 beats. Long blend takes about 64. When two songs leave no room for the style, a shorter one is used.</string>
+    <string name="next_dj_style_quick_label" translatable="false">Quick cut</string>
+    <string name="next_dj_style_smooth_label" translatable="false">Smooth</string>
+    <string name="next_dj_style_long_label" translatable="false">Long blend</string>
+    <string name="next_dj_folders_label" translatable="false">Picked folders</string>
+    <string name="next_dj_add_folder_label" translatable="false">Pick a folder</string>
+    <string name="next_dj_add_folder_help" translatable="false">Plays it without the music permission</string>
+    <string name="next_dj_remove_button_label" translatable="false">Remove</string>
+    <string name="next_dj_folder_refused_help" translatable="false">The phone didn\'t let MyPlay keep that folder</string>
+    <string name="next_dj_no_picker_help" translatable="false">This phone has no folder picker</string>
+    <string name="next_dj_music_help" translatable="false">To find the songs stored on the phone</string>
+    <string name="next_dj_counting_label" translatable="false">Counting the songs…</string>
+    <string name="next_dj_no_songs_label" translatable="false">No songs found</string>
+    <string name="next_dj_no_songs_help" translatable="false">Put music files on the phone, or pick a folder</string>
+    <plurals name="next_dj_ready_label" translatable="false">
+        <item quantity="one">%1$d song ready</item>
+        <item quantity="other">%1$d songs ready</item>
+    </plurals>
+    <plurals name="next_dj_to_check_help" translatable="false">
+        <item quantity="one">%1$d still to check</item>
+        <item quantity="other">%1$d still to check</item>
+    </plurals>
+    <plurals name="next_dj_cant_mix_help" translatable="false">
+        <item quantity="one">%1$d can\'t be mixed</item>
+        <item quantity="other">%1$d can\'t be mixed</item>
+    </plurals>
+    <string name="next_dj_checking_help" translatable="false">checking now</string>
+    <string name="next_dj_charging_help" translatable="false">checked while charging</string>
+    <string name="next_dj_all_checked_help" translatable="false">All checked and ready to mix</string>
+    <string name="next_dj_only_files_help" translatable="false">Only music files on the phone; not Spotify or YouTube</string>
+    <string name="next_backup_area_dj_label" translatable="false">Auto DJ</string>
 </resources>

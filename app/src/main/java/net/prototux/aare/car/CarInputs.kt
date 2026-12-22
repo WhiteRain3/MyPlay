@@ -193,6 +193,7 @@ class CarInputs(
         ButtonAction.REPORT_PROBLEM -> R.string.myplay_problem_action
         ButtonAction.OPEN_SUB -> R.string.myplay_sub
         ButtonAction.SUB_TOGGLE -> R.string.myplay_sub_toggle
+        ButtonAction.OPEN_DJ -> R.string.myplay_dj
         ButtonAction.NOTHING -> R.string.phone_action_nothing
     }
 
@@ -228,7 +229,9 @@ class CarInputs(
      */
     private fun plainPushes(): Boolean {
         val ui = runtime.ui
-        return ui.call != null || ui.notices.any { it.actions.isNotEmpty() } || ui.knobBusy || ui.pushSelects || ui.letterRingOpen
+        return ui.call != null || ui.notices.any { it.actions.isNotEmpty() } || ui.knobBusy || ui.pushSelects || ui.letterRingOpen ||
+            // DJ-1: a screen of its own that doesn't use double or triple pushes.
+            net.prototux.aare.ui.car.ScreenKeys.plainPushes
     }
 
     /** FP-2: when each button-table key was last released, to log how long its gesture took to come. */
@@ -315,6 +318,7 @@ class CarInputs(
             ButtonAction.REPORT_PROBLEM -> runtime.saveProblemSnapshot()
             ButtonAction.OPEN_SUB -> runtime.openSubSheet()
             ButtonAction.SUB_TOGGLE -> runtime.toggleSub()
+            ButtonAction.OPEN_DJ -> runtime.openDj()
             ButtonAction.NOTHING -> Unit
         }
     }
