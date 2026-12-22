@@ -113,6 +113,12 @@ class Deck internal constructor(private val rate: Int, block: Int) {
         tape.jump(at, place)
     }
 
+    /** A jump is still ahead, or only just behind. */
+    val jumping: Boolean get() = tape.jumpWaiting
+
+    /** In [frames] of the song, goes on from [to] seconds; the two decks need not be on a beat for it. */
+    internal fun jump(frames: Double, to: Double) = tape.jump(Math.round(ideal + frames), Math.round(to.coerceIn(0.0, duration) * rate))
+
     /** Loops [beats] beats from the beat now playing; false when they do not fit. */
     fun loop(beats: Int): Boolean {
         val g = tape.grid ?: return false

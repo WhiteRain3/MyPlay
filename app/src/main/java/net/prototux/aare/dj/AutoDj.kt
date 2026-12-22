@@ -44,6 +44,10 @@ class AutoDj(private val mixer: Mixer) {
     private var mixBeat = 0.0
     private var mixFrames = 0L
     private var told = false
+    /** Set while a fade begun by hand is being finished, in place of the [plan]'s own curve. */
+    private var hands: Hands? = null
+    /** Seconds in which the playing deck's sound still goes back to normal. */
+    private var easing = 0.0
 
     /** The deck [now] plays on. */
     val deck: Deck get() = if (mixing && told) spare else lead
@@ -67,6 +71,7 @@ class AutoDj(private val mixer: Mixer) {
         mixing = false
         playing = true
         asked = false
+        easing = 0.0
         replan()
     }
 
@@ -106,6 +111,66 @@ class AutoDj(private val mixer: Mixer) {
         mixer.b.load(null)
         now = null; next = null; plan = null
         mixing = false; playing = false; asked = false; progress = 0.0
+        hands = null; easing = 0.0
+    }
+
+    /** How the two decks stood when someone else took them. */
+    class Left(val lead: Deck, val next: LoadedSong?, val mixing: Boolean, val progress: Double, val perBeat: Double, val playing: Boolean)
+
+    /** Leaves the decks as they are, for [TwoDecks]. */
+    internal fun letGo(): Left {
+        val l = Left(lead, next, mixing, progress, plan?.perBeat ?: 1.0, playing)
+        now = null; next = null; plan = null
+        mixing = false; playing = false; asked = false; progress = 0.0
+        hands = null; easing = 0.0
+        return l
+    }
+
+    private class Hands(old: Deck, new: Deck) {
+        private val from = floatArrayOf(old.low, old.mid, old.high, old.filter, new.low, new.mid, new.high, new.filter)
+        fun apply(x: Double, old: Deck, new: Deck) {
+            val out = Fade.down(x).toFloat()
+            val up = Fade.up(x).toFloat()
+            old.low = from[0] * out; old.mid = from[1] * out; old.high = from[2] * out; old.filter = from[3] * (1 - x).toFloat()
+            fun rise(v: Float) = v + (1 - v) * up
+            new.low = rise(from[4]); new.mid = rise(from[5]); new.high = rise(from[6]); new.filter = from[7] * (1 - x).toFloat()
+        }
+    }
+
+    /**
+     * Takes over decks that were worked by hand, as they are. With [new], both are playing: [old] is faded out and
+     * [new] brought up within [seconds] ([heard]: it is the louder one already). Else [old] goes on, or stays paused, with
+     * [then] as the next song, its sound back at normal within [ease] seconds.
+     */
+    internal fun take(old: Deck, new: Deck?, seconds: Double, heard: Boolean, then: LoadedSong?, ease: Double) {
+        lead = old
+        now = if (heard) new?.song else old.song
+        next = if (new != null) new.song else then
+        playing = old.playing || new?.playing == true
+        asked = false
+        progress = 0.0
+        mixing = new != null
+        if (new != null) {
+            plan = MixPlan(old.position, new.position, style, false, 0, 1.0, new.speed, seconds)
+            hands = Hands(old, new)
+            mixFrames = 0
+            told = heard
+            return
+        }
+        mixer.unlock()
+        hands = null
+        easing = ease
+        old.speed(1.0, EASE)
+        if (!playing) { easing = 0.0; old.low = 1f; old.mid = 1f; old.high = 1f; old.filter = 0f }
+        replan()
+    }
+
+    private fun ease(k: Int) {
+        val part = min(1.0, k / (easing * mixer.rate)).toFloat()
+        lead.low += (1 - lead.low) * part; lead.mid += (1 - lead.mid) * part; lead.high += (1 - lead.high) * part
+        lead.filter -= lead.filter * part
+        easing = max(0.0, easing - k.toDouble() / mixer.rate)
+        if (easing == 0.0) { lead.low = 1f; lead.mid = 1f; lead.high = 1f; lead.filter = 0f }
     }
 
     /** Both decks stop and go on in step. */
@@ -130,7 +195,7 @@ class AutoDj(private val mixer: Mixer) {
         val a = now
         val b = next
         if (a == null || b == null) { plan = null; return }
-        val earliest = from + (MixPlanner.NOTICE + LOAD_SECONDS) * lead.speed
+        val earliest = from + (MixPlanner.NOTICE + LOAD_SECONDS + easing) * lead.speed
         fun at(speed: Double) = MixPlanner.plan(a.analysis, lead.duration, b.analysis, b.pcm.frames.toDouble() / mixer.rate, earliest, speed, style, asked)
         // The song may still be easing back to its own speed; work with the speed it will have by then.
         val first = at(lead.speed)
@@ -146,6 +211,7 @@ class AutoDj(private val mixer: Mixer) {
             var k = min(Mixer.BLOCK, n - done)
             if (playing && !mixing) k = untilStart(k)
             if (playing && mixing) steer(k)
+            if (playing && !mixing && easing > 0) ease(k)
             mixer.render(out, k, done, each)
             if (playing && mixing) { mixFrames += k; if (progress >= 1) finish() }
             if (playing && !mixing && lead.ended) over()
@@ -192,7 +258,7 @@ class AutoDj(private val mixer: Mixer) {
         val p = plan ?: return
         progress = if (p.matched) (lead.beat - mixBeat) / p.beats else mixFrames / (p.seconds * mixer.rate)
         progress = progress.coerceIn(0.0, 1.0)
-        MixCurve.apply(progress, p, lead, spare)
+        hands?.apply(progress, lead, spare) ?: MixCurve.apply(progress, p, lead, spare)
         if (progress >= 0.5 && !told) tell()
     }
 
@@ -207,7 +273,8 @@ class AutoDj(private val mixer: Mixer) {
         mixer.unlock()
         lead.load(null)
         lead = spare
-        lead.low = 1f; lead.mid = 1f; lead.high = 1f
+        hands = null
+        lead.low = 1f; lead.mid = 1f; lead.high = 1f; lead.filter = 0f
         // Back to its own speed, too slowly to be noticed.
         lead.speed(1.0, EASE)
         next = null
