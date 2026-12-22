@@ -464,6 +464,8 @@
     <string name="next_lyrics_local_label" translatable="false">Only local lyrics files</string>
     <string name="next_lyrics_local_help" translatable="false">Nothing sent to LRCLIB online</string>
     <string name="next_lyrics_music_label" translatable="false">Allow music files</string>
+    <string name="next_lyrics_mic_label" translatable="false">Allow the microphone</string>
+    <string name="next_lyrics_mic_help" translatable="false">Used for about 6 s when you push Measure in the car</string>
     <string name="next_lyrics_music_help" translatable="false">For lyrics inside or beside your songs</string>
     <string name="next_books_help" translatable="false">Free LibriVox readings, also on the car</string>
     <string name="next_books_search_label" translatable="false">Title or author</string>
