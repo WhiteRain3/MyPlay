@@ -170,6 +170,11 @@ object DeckSkin : MyPlaySkin by OrbitSkin {
             Deck.hue(World.MUSIC, night), Deck.hue(World.CAR, night), if (night) Color(0xFF17102B) else Color.White)
     }
     override val djCards get() = true
+    // Said here and not left to the one in [MyPlaySkin]: that would go through ORBIT, with its colours.
+    @Composable
+    override fun AutoDj(view: net.prototux.aare.ui.car.myplay.DjView, onPush: () -> Unit, onStyle: (net.prototux.aare.dj.MixStyle) -> Unit, modifier: Modifier) {
+        Box(modifier) { DjScaled { net.prototux.aare.ui.car.myplay.AutoDjFace(view, djColours(), djCards, onPush, onStyle) } }
+    }
     @Composable override fun DjScaled(content: @Composable () -> Unit) = DeckScaled(content)
 
     @Composable override fun tokens(night: Boolean): SkinTokens = Deck.tokens(night)

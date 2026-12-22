@@ -214,7 +214,7 @@ class DecksScreenTest {
         repeat(6) { press(Key.DirectionUp) }; press(Key.DirectionCenter)
         back()
         rule.onNodeWithTag(DECKS_TAG).assertExists()
-        repeat(6) { press(Key.DirectionUp) }; press(Key.DirectionCenter, Key.DirectionCenter)
+        repeat(6) { press(Key.DirectionUp) }; press(Key.DirectionCenter); press(Key.DirectionCenter)
         said("load:B:Glass Harbour")
     }
 
@@ -227,7 +227,7 @@ class DecksScreenTest {
         repeat(18) { press(Key.Tab) }; press(Key.DirectionCenter) // S
         press(Key.DirectionRight)
         rule.onNodeWithTag(LETTER_RING_TAG).assertDoesNotExist()
-        press(Key.Tab, Key.DirectionCenter)
+        press(Key.Tab, Key.Tab, Key.DirectionCenter) // after Glass Harbour and Paper Boats, which have an s as well
         said("load:B:Slow Tide")
         press(Key.Tab)
         said("fade:1") // the engine has the keys again
@@ -257,11 +257,13 @@ class DecksScreenTest {
         rule.onNodeWithTag(DECKS_LIST_TAG).assertExists()
         asked.clear()
         rule.mainClock.autoAdvance = false
-        rule.runOnUiThread { state.videoParked = false }
-        rule.mainClock.advanceTimeByFrame(); rule.mainClock.advanceTimeByFrame()
+        rule.runOnIdle { state.videoParked = false }
+        rule.waitForIdle() // told, not yet drawn
+        rule.mainClock.advanceTimeByFrame() // gone in the very next frame
         rule.onNodeWithTag(DECKS_LIST_TAG).assertDoesNotExist()
         rule.onNodeWithTag(DECKS_TAG).assertDoesNotExist()
         assertEquals(listOf("close"), asked)
+        rule.mainClock.advanceTimeByFrame()
         rule.onNodeWithText("Two decks are for when you're parked").assertExists()
         shot("orbit-parked-to-driving-night")
         rule.mainClock.advanceTimeBy(5_200)
@@ -287,6 +289,7 @@ class DecksScreenTest {
         rule.runOnIdle { state.call = CarCall(ringing = false, name = "Anna K.", sinceMs = 1L) }
         rule.waitForIdle()
         assertNull(ScreenKeys.top)
+        rule.onNodeWithTag(deckModeTag(DeckMode.EQ)).assertDoesNotExist() // its place is the call's now
         shot("orbit-decks-call-night")
         press(Key.Tab)
         said()

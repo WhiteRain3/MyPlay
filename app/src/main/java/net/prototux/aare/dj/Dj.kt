@@ -22,7 +22,7 @@ import net.prototux.aare.books.AudiobookService
 object Dj {
     private val _state = MutableStateFlow(DjState())
     val state: StateFlow<DjState> get() = _state
-    private var playback: DjPlayback? = null
+    internal var playback: DjPlayback? = null
 
     private fun rooms(context: Context) = File(context.cacheDir, "dj")
     fun store(context: Context) = AnalysisStore(File(context.noBackupFilesDir, "dj"))
@@ -58,6 +58,9 @@ object Dj {
 
     /** The two decks, or null when the DJ is not on. They refuse everything unless [parked]. */
     val desk: DjDesk? get() = playback?.desk
+
+    /** The car's word may have changed (it moves, its session began or ended): not parked, Auto DJ has the decks back. */
+    fun checkParked() { if (!parked()) desk?.close() }
 
     /** The service is going away. */
     fun close() { playback?.release(); playback = null; _state.value = DjState() }

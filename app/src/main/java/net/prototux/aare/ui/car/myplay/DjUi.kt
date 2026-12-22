@@ -28,7 +28,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.collectAsState
@@ -163,10 +162,10 @@ data class DjColours(
 /**
  * Auto DJ's screen over the home, with the car's controls while it [holds] them: a turn is the mix style, a push
  * mixes now (or plays, when paused), Back and Menu close it and the music goes on. While [parked], pad up opens the two
- * decks; the moment it is not, Auto DJ has them back. [picture]: only drawn. [refocus]: gives the engine the keys again.
+ * decks; the moment it is not, Auto DJ has them back. [picture]: only drawn. [refocus]: gives the engine the keys again; [onDecks]: whether the two decks have the screen.
  */
 @Composable
-internal fun AutoDjLayer(skin: MyPlaySkin, holds: Boolean, picture: Boolean, parked: Boolean, refocus: () -> Unit, onClose: () -> Unit, modifier: Modifier) {
+internal fun AutoDjLayer(skin: MyPlaySkin, holds: Boolean, picture: Boolean, parked: Boolean, onDecks: (Boolean) -> Unit, refocus: () -> Unit, onClose: () -> Unit, modifier: Modifier) {
     val dj = djControls()
     val state by dj.state.collectAsState()
     val latest by rememberUpdatedState(state)
@@ -190,7 +189,7 @@ internal fun AutoDjLayer(skin: MyPlaySkin, holds: Boolean, picture: Boolean, par
         if (shown[0]) { shown[0] = false; gone = true; delay(5_000); gone = false }
     }
     if (decks != null && parked) {
-        SideEffect { shown[0] = true }
+        DisposableEffect(Unit) { shown[0] = true; onDecks(true); onDispose { onDecks(false) } }
         dj.decks?.let { DecksLayer(skin, decks, it, holds, picture, refocus, onBack = { shown[0] = false; it.close() }, modifier) }
         return
     }

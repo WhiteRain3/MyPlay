@@ -263,8 +263,8 @@ internal fun DecksLayer(skin: MyPlaySkin, d: DecksState, controls: DeckControls,
         val side = loading
         if (side == null) {
             ScreenKeyHandler("two decks", enabled = holds && !picture, pushesWait = true, onBack = onBack, onMenu = { knob.nextMode(); true }, onMedia = knob::media, onKey = knob::key)
-            skin.DjScaled { DecksFace(d, knob, c, skin.djCards) }
-        } else LoadLayer(skin, side, d, controls, c, holds && !picture, refocus) { loading = null }
+            skin.DjScaled { DecksFace(d, knob, c, skin.djCards, modes = holds) }
+        } else LoadLayer(skin, side, d, controls, c, holds && !picture, refocus) { loading = null; knob.restNow() }
     }
 }
 
@@ -278,9 +278,9 @@ private fun style(size: Int, colour: Color, weight: FontWeight = FontWeight.Norm
 private fun Line(text: String, size: Int, colour: Color, weight: FontWeight = FontWeight.Normal, modifier: Modifier = Modifier) =
     Text(text, modifier, style = style(size, colour, weight), maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
 
-/** The screen at 1280x720. */
+/** The screen at 1280x720. Without [modes] the bottom's middle is left to an alert or a call, which has the knob then. */
 @Composable
-private fun DecksFace(d: DecksState, knob: DeckKnob, c: DjColours, cards: Boolean) {
+private fun DecksFace(d: DecksState, knob: DeckKnob, c: DjColours, cards: Boolean, modes: Boolean) {
     Box(Modifier.fillMaxSize()) {
         Wave(d.a, "A", c.now, d.at, c, cards, Modifier.align(Alignment.TopCenter).padding(top = 30.dp))
         Wave(d.b, "B", c.next, d.at, c, cards, Modifier.align(Alignment.TopCenter).padding(top = 146.dp))
@@ -293,7 +293,7 @@ private fun DecksFace(d: DecksState, knob: DeckKnob, c: DjColours, cards: Boolea
             Stops(d, s, knob, colour, c, cards, Modifier.align(Alignment.TopCenter).offset((258 * at).dp, 303.dp))
         }
         Knob(d, knob, c, Modifier.align(Alignment.TopCenter).padding(top = 288.dp))
-        Row(Modifier.align(Alignment.TopCenter).padding(top = 607.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (modes) Row(Modifier.align(Alignment.TopCenter).padding(top = 607.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             val shape = if (cards) RoundedCornerShape(12.dp) else CircleShape
             DeckMode.entries.forEach { m ->
                 val on = m == knob.mode
@@ -303,7 +303,7 @@ private fun DecksFace(d: DecksState, knob: DeckKnob, c: DjColours, cards: Boolea
                 }
             }
         }
-        Line(hint(d, knob), 22, c.dim, modifier = Modifier.align(Alignment.TopCenter).padding(top = 670.dp).widthIn(max = 1180.dp))
+        if (modes) Line(hint(d, knob), 22, c.dim, modifier = Modifier.align(Alignment.TopCenter).padding(top = 670.dp).widthIn(max = 1180.dp))
     }
 }
 

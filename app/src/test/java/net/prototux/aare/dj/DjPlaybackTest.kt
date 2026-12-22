@@ -551,4 +551,53 @@ class DjPlaybackTest {
         until("all freed") { held.isEmpty() }
         assertFalse(late)
     }
+
+    private class NoMedia : net.prototux.aare.media.MediaHub {
+        override val apps = kotlinx.coroutines.flow.MutableStateFlow<List<net.prototux.aare.media.MediaApp>>(emptyList())
+        override val playback = kotlinx.coroutines.flow.MutableStateFlow<net.prototux.aare.media.PlaybackInfo?>(null)
+        override fun select(app: net.prototux.aare.media.MediaApp) {}
+        override fun playPause() {}
+        override fun next() {}
+        override fun previous() {}
+        override fun pause() {}
+        @androidx.compose.runtime.Composable override fun Screen(app: net.prototux.aare.media.MediaApp, driving: Boolean, modifier: androidx.compose.ui.Modifier) {}
+        override fun release() {}
+    }
+
+    /** From the car's own word to the decks: moving, unknown, passenger mode, and the car gone. */
+    @Test fun `the car's word gates the decks`() {
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        val settings = net.prototux.aare.Settings(context)
+        fun car() = net.prototux.aare.host.CarRuntime(context, kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined + kotlinx.coroutines.Job()), settings, NoMedia(), ownsMedia = false, primary = true)
+        val car = car()
+        trickle = true
+        begun()
+        Dj.playback = dj
+        dj.desk.parked = { Dj.parked() }
+        try {
+            assertFalse("no car", dj.desk.open())
+            car.start()
+            assertFalse("no word from it", dj.desk.open())
+            settings.ignoreDriving = true
+            car.carDriving(true)
+            assertFalse("moving, passenger mode or not", dj.desk.open())
+            car.carDriving(false)
+            assertTrue(dj.desk.open())
+            until("open") { decks.a.song != null }
+            car.carDriving(true)
+            assertNull("at once", dj.state.decks)
+            until("on") { dj.state.playing && dj.state.nextReady }
+            car.carDriving(false)
+            assertNull("not back by themselves", dj.state.decks)
+            assertTrue(dj.desk.open())
+            until("open") { decks.a.song != null }
+            car.stop()
+            assertNull("the car is gone", dj.state.decks)
+            until("on") { dj.state.playing && dj.state.nextReady }
+        } finally {
+            car.stop()
+            settings.ignoreDriving = false
+            Dj.playback = null
+        }
+    }
 }
