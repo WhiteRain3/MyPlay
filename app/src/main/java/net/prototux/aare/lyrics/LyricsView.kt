@@ -3,6 +3,7 @@ package net.prototux.aare.lyrics
 import android.os.SystemClock
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -34,12 +35,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import net.prototux.aare.R
+import net.prototux.aare.ui.car.carFocusHighlight
 
 /**
  * LY-1: the lyrics over the music screen, parked only (the caller's gate): the line sung now large
  * and bright, the next one dimmer, the ones before faded, scrolling smoothly; plain lyrics scroll
  * with the song and say they're not synced. [shownLine] is the line the knob shows (browsing or
  * following); [nudgeShownAt] shows the timing nudge for a moment.
+ *
+ * LS-1: a Sync button (top left; [syncRinged]: the knob's ring is on it, [syncButton]: its tap and tag);
+ * [syncing]: the Sync mode is on, a turn moving the lyrics later or earlier on this route, shown at the top.
  */
 @Composable
 fun LyricsView(
@@ -50,6 +55,9 @@ fun LyricsView(
     text: Color,
     modifier: Modifier = Modifier,
     nudgeShownAt: Long = 0,
+    syncRinged: Boolean = false,
+    syncing: Boolean = false,
+    syncButton: Modifier = Modifier,
 ) {
     // Its own tag on an inner box: the caller's modifier may carry the slot's tag.
     Box(modifier.fillMaxSize()) { Box(Modifier.fillMaxSize().testTag(LYRICS_VIEW_TAG)) {
@@ -74,7 +82,8 @@ fun LyricsView(
         var now by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
         LaunchedEffect(clock) { while (true) { now = SystemClock.elapsedRealtime(); delay(TICK_MS) } }
         val pos = clock.at(now)
-        val current = if (f.lyrics.synced) Lrc.current(f.lyrics, pos, f.offsetMs) else Lrc.proportional(f.lyrics, pos, clock.durationMs)
+        // LS-1: later by the route's delay (glided).
+        val current = if (f.lyrics.synced) Lrc.current(f.lyrics, pos, f.offsetMs + LyricsSync.offsetMs(now)) else Lrc.proportional(f.lyrics, pos, clock.durationMs)
         val shown = knob.shown(current, SystemClock.uptimeMillis())
         val list = rememberLazyListState()
         BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -103,8 +112,53 @@ fun LyricsView(
         }
         if (!f.lyrics.synced) Tag(stringResource(R.string.myplay_lyrics_not_synced), text, Modifier.align(Alignment.TopEnd))
         val showNudge = nudgeShownAt > 0 && SystemClock.uptimeMillis() - nudgeShownAt < NUDGE_SHOWN_MS
-        if (showNudge) Tag("%+.2f s".format(f.offsetMs / 1000.0), accent, Modifier.align(Alignment.TopCenter))
+        if (showNudge && !syncing) Tag("%+.2f s".format(f.offsetMs / 1000.0), accent, Modifier.align(Alignment.TopCenter))
+        if (f.lyrics.synced) SyncButton(syncRinged, syncing, accent, text, syncButton.align(Alignment.TopStart))
+        if (syncing) SyncPanel(accent, text, Modifier.align(Alignment.TopCenter))
     } }
+}
+
+/** LS-1: the Sync button, a knob stop (the ring drawn by [carFocusHighlight] when the car's focus is on it, and by [ringed] for the engine's ring). */
+@Composable
+private fun SyncButton(ringed: Boolean, syncing: Boolean, accent: Color, text: Color, modifier: Modifier) {
+    val shape = MaterialTheme.shapes.medium
+    Text(
+        stringResource(R.string.myplay_lyrics_sync),
+        color = if (syncing) Color.Black else text, fontSize = 26.sp, fontWeight = FontWeight.Medium,
+        modifier = modifier.padding(24.dp)
+            .then(if (ringed) Modifier.border(3.dp, accent, shape) else Modifier)
+            .clip(shape).carFocusHighlight(shape)
+            .background(if (syncing) accent else Color.Black.copy(alpha = 0.35f))
+            .padding(horizontal = 22.dp, vertical = 10.dp)
+            .testTag(LYRICS_SYNC_TAG),
+    )
+}
+
+/** LS-1: while syncing: this route's correction ("+75 ms"), where (car, Bluetooth, phone), and what the knob does. */
+@Composable
+private fun SyncPanel(accent: Color, text: Color, modifier: Modifier) {
+    val c = LyricsSync.correction
+    val where = when {
+        LyricsSync.route == LyricsSync.CAR -> R.string.myplay_lyrics_sync_car
+        LyricsSync.route.startsWith("bt:") -> R.string.myplay_lyrics_sync_bluetooth
+        else -> R.string.myplay_lyrics_sync_phone
+    }
+    androidx.compose.foundation.layout.Column(
+        modifier.padding(24.dp).clip(MaterialTheme.shapes.medium).background(Color.Black.copy(alpha = 0.6f))
+            .padding(horizontal = 24.dp, vertical = 10.dp).testTag(LYRICS_SYNC_PANEL_TAG),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(syncLabel(c), color = accent, fontSize = 34.sp, fontWeight = FontWeight.Bold)
+        Text(stringResource(where), color = text, fontSize = 20.sp)
+        Text(stringResource(R.string.myplay_lyrics_sync_hint), color = text.copy(alpha = 0.7f), fontSize = 18.sp)
+    }
+}
+
+/** LS-1: a correction as the owner reads it: "+75 ms", "−50 ms", "0 ms". */
+fun syncLabel(ms: Long): String = when {
+    ms > 0 -> "+$ms ms"
+    ms < 0 -> "\u2212${-ms} ms"
+    else -> "0 ms"
 }
 
 @Composable
@@ -119,3 +173,5 @@ private fun Tag(label: String, color: Color, modifier: Modifier) {
 private const val TICK_MS = 100L
 private const val NUDGE_SHOWN_MS = 1_500L
 const val LYRICS_VIEW_TAG = "lyrics_view"
+const val LYRICS_SYNC_TAG = "lyrics_sync"
+const val LYRICS_SYNC_PANEL_TAG = "lyrics_sync_panel"

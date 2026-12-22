@@ -25,6 +25,6 @@ class BackupSetsUnchangedTest {
         assertEquals("backup sets changed:\n" + lines().sorted().joinToString("\n"), FINGERPRINT, fingerprint())
 
     private companion object {
-        const val FINGERPRINT = "840b24b7fbeef153b5d7e0aa51d3ee0b7af9565201f80b655c1438f998cf7a27" // SB-1: + myplay_sub_indicator BOOLEAN
+        const val FINGERPRINT = "57fd6a7ee4a4ad58400ac84d84d08bea2e49ea6100d665e9933486a758b3f6f1" // LS-1: + myplay_lyrics_sync STRING
     }
 }

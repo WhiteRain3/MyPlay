@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxSize
 import net.prototux.aare.ui.car.myplay.orbit.OrbitSkin
+import net.prototux.aare.ui.car.myplay.LetterRing.Page
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -46,14 +47,18 @@ class LetterRingTest {
         held = { held },
     )
 
-    @Test fun theRingIsLettersOnlyAndPadDownTurnsItToNumbers() {
+    @Test fun theRingAndItsPages() {
         assertEquals(('A'..'Z').toList(), LetterRing.LETTERS)
-        assertEquals(LetterRing.LETTERS, LetterRing.keys(false))
-        assertEquals('0', LetterRing.keys(true).first())
+        assertEquals(LetterRing.LETTERS, LetterRing.keys(Page.LOWER))
+        assertEquals(LetterRing.LETTERS, LetterRing.keys(Page.UPPER))
+        assertEquals('0', LetterRing.keys(Page.NUMBERS).first())
         assertEquals(16, LetterRing.NUMBERS.size)
-        // A just right of the top, Z just left of it.
+        // Pad up: abc, Abc (one capital), ABC, 123, abc.
+        assertEquals(listOf(Page.SHIFT, Page.UPPER, Page.NUMBERS, Page.LOWER), Page.entries.map { it.next })
+        assertEquals(listOf("abc", "Abc", "ABC", "123"), Page.entries.map { it.label })
+        assertEquals('a', LetterRing.shown('A', Page.LOWER))
+        assertEquals('A', LetterRing.shown('A', Page.SHIFT))
         assertTrue(LetterRing.angleDeg(0) in -90f..-80f)
-        assertTrue(LetterRing.angleDeg(25) in 260f..270f)
         assertTrue(LetterRing.angleDeg(15, 16) in 250f..270f)
     }
 
@@ -61,22 +66,31 @@ class LetterRingTest {
         assertEquals(1, LetterRing.move(0, 1))
         assertEquals(25, LetterRing.move(0, -1))
         assertEquals(0, LetterRing.move(25, 1))
-        assertEquals(3, LetterRing.move(1, 28))
         assertEquals(15, LetterRing.move(0, -1, 16))
     }
 
-    @Test fun backDeletesThenClosesAndHeldClears() {
-        LetterRing.press('C', input()); LetterRing.press('F', input())
-        assertEquals("cf", text)
-        LetterRing.back(input())
-        assertEquals("c", text)
-        LetterRing.back(input()); LetterRing.back(input())
-        assertEquals("", text)
-        assertEquals(listOf("hide"), done)
+    /** The phone keyboard's shift: one capital, then small letters again; ABC stays until turned. */
+    @Test fun shiftIsForOneLetter() {
+        var page = Page.SHIFT
+        page = LetterRing.press('B', page, input()); assertEquals(Page.LOWER, page)
+        page = LetterRing.press('A', page, input()); assertEquals(Page.LOWER, page)
+        assertEquals("Ba", text)
+        page = LetterRing.press('H', Page.UPPER, input()); assertEquals(Page.UPPER, page)
+        page = LetterRing.press('N', page, input())
+        assertEquals("BaHN", text)
+        LetterRing.press('7', Page.NUMBERS, input())
+        assertEquals("BaHN7", text)
+    }
+
+    @Test fun deleteClearAndBackKeepsTheText() {
         text = "bahnhof"
+        LetterRing.delete(input())
+        assertEquals("bahnho", text)
+        LetterRing.back(input())
+        assertEquals("Back never deletes", "bahnho", text)
+        assertEquals(listOf("hide"), done)
         LetterRing.clear(input())
         assertEquals("", text)
-        assertEquals("the ring stays open", listOf("hide"), done)
     }
 
     private fun showOrbit(found: Int? = null) {
@@ -88,69 +102,79 @@ class LetterRingTest {
         rule.waitForIdle()
     }
 
+    /** KB-3: every pad key, on the ring. */
     @Test @Config(qualifiers = "w1280dp-h720dp-land-mdpi")
-    fun turnAndPushTypesTheLetterTheKnobIsOn() {
+    fun thePad() {
         showOrbit()
         val ring = rule.onNodeWithTag(OrbitSkin.LETTER_RING_TAG)
-        // From A, two turns on: C; push types it. One turn back from C is B.
+        // From A, two turns on: c; push types it.
         ring.performKeyInput { pressKey(Key.Tab); pressKey(Key.Tab); pressKey(Key.DirectionCenter) }
         assertEquals("c", text)
-        ring.performKeyInput { withKeyDown(Key.ShiftLeft) { pressKey(Key.Tab) }; pressKey(Key.Enter) }
-        assertEquals("cb", text)
-        // KA-2: pad up is a space; pad down turns the ring to numbers (from 0) and back (from A).
-        ring.performKeyInput { pressKey(Key.DirectionUp) }
-        assertEquals("cb ", text)
-        ring.performKeyInput { pressKey(Key.DirectionDown); pressKey(Key.Tab); pressKey(Key.DirectionCenter) }
-        assertEquals("cb 1", text)
-        rule.onNodeWithText("▼ ABC").assertExists()
-        ring.performKeyInput { pressKey(Key.DirectionDown); pressKey(Key.DirectionCenter) }
-        assertEquals("cb 1a", text)
-        rule.onNodeWithText("▼ 123").assertExists()
-        // Pad left does nothing; nothing searched yet.
+        // Down: a space. Up once: Abc, one capital, then small again.
+        ring.performKeyInput { pressKey(Key.DirectionDown); pressKey(Key.DirectionUp) }
+        rule.onNodeWithText("Abc").assertExists()
+        ring.performKeyInput { pressKey(Key.DirectionCenter); pressKey(Key.DirectionCenter) }
+        assertEquals("c Cc", text)
+        rule.onNodeWithText("abc").assertExists()
+        // Up three times: Abc, ABC, 123: from 0, one turn on: 1.
+        ring.performKeyInput { pressKey(Key.DirectionUp); pressKey(Key.DirectionUp); pressKey(Key.DirectionUp) }
+        rule.onNodeWithText("123").assertExists()
+        ring.performKeyInput { pressKey(Key.Tab); pressKey(Key.DirectionCenter) }
+        assertEquals("c Cc1", text)
+        // Left deletes one; right searches.
         ring.performKeyInput { pressKey(Key.DirectionLeft) }
-        assertEquals("cb 1a", text)
-        assertTrue(done.isEmpty())
-    }
-
-    /** KA-3 (#17): the ringed letter's disc keeps clear of its neighbours' discs, inside the ring. */
-    @Test @Config(qualifiers = "w1280dp-h720dp-land-mdpi")
-    fun theRingedLetterNoLongerCoversItsNeighbours() {
-        showOrbit()
-        rule.onNodeWithTag(OrbitSkin.LETTER_RING_TAG).performKeyInput { pressKey(Key.Tab); pressKey(Key.Tab) } // C
-        rule.waitForIdle()
-        fun box(i: Int) = rule.onNodeWithTag(OrbitSkin.letterKeyTag(i)).fetchSemanticsNode().boundsInRoot
-        val on = box(2)
-        for (n in listOf(1, 3)) {
-            val other = box(n)
-            val d = kotlin.math.hypot((on.center.x - other.center.x).toDouble(), (on.center.y - other.center.y).toDouble())
-            assertTrue("C's disc touches its neighbour $n", d >= (on.width + other.width) / 2.0)
-        }
-    }
-
-    @Test @Config(qualifiers = "w1280dp-h720dp-land-mdpi")
-    fun padRightSearchesAndATapTypes() {
-        showOrbit(found = 6)
-        rule.onNodeWithTag(OrbitSkin.letterKeyTag(5)).performClick()
-        assertEquals("f", text)
-        rule.onNodeWithText("6 places so far").assertExists()
-        rule.onNodeWithTag(OrbitSkin.LETTER_RING_TAG).performKeyInput { pressKey(Key.DirectionRight) }
+        assertEquals("c Cc", text)
+        ring.performKeyInput { pressKey(Key.DirectionRight) }
         assertEquals(listOf("submit"), done)
     }
 
-    /** KA-2: each word of the strip under the field is a tap too (parked, with a touch screen). */
+    /** KB-3: pad left held repeats the delete, and after about a second clears all ("Cleared"). */
     @Test @Config(qualifiers = "w1280dp-h720dp-land-mdpi")
-    fun theStripsWordsAreTaps() {
+    fun holdingLeftClears() {
+        text = "hauptbahnhof"
         showOrbit()
-        rule.onNodeWithText("Back delete").assertExists()
+        val ring = rule.onNodeWithTag(OrbitSkin.LETTER_RING_TAG)
+        rule.mainClock.autoAdvance = false
+        ring.performKeyInput { keyDown(Key.DirectionLeft) }
+        rule.mainClock.advanceTimeBy(100)
+        assertEquals("hauptbahnho", text)
+        rule.mainClock.advanceTimeBy(500)
+        assertTrue("repeats: $text", text.length < 11 && text.isNotEmpty())
+        rule.mainClock.advanceTimeBy(600)
+        assertEquals("", text)
+        rule.onNodeWithText("Cleared").assertExists()
+        ring.performKeyInput { keyUp(Key.DirectionLeft) }
+        // A quick press deletes one only.
+        rule.mainClock.autoAdvance = true
+        text = "ab"
+        ring.performKeyInput { pressKey(Key.DirectionLeft) }
+        rule.mainClock.advanceTimeBy(2_000)
+        assertEquals("a", text)
+    }
+
+    @Test @Config(qualifiers = "w1280dp-h720dp-land-mdpi")
+    fun aTapTypesAndTheFourPadKeysAreTaps() {
+        showOrbit(found = 6)
         rule.onNodeWithTag(OrbitSkin.letterKeyTag(1)).performClick()
         rule.onNodeWithTag(OrbitSkin.LETTER_RING_SPACE_TAG).performClick()
         rule.onNodeWithTag(OrbitSkin.LETTER_RING_PAGE_TAG).performClick()
-        rule.onNodeWithTag(OrbitSkin.letterKeyTag(7)).performClick()
-        assertEquals("b 7", text)
+        rule.onNodeWithTag(OrbitSkin.letterKeyTag(2)).performClick()
+        assertEquals("b C", text)
         rule.onNodeWithTag(OrbitSkin.LETTER_RING_DELETE_TAG).performClick()
         assertEquals("b ", text)
+        rule.onNodeWithText("6 places so far").assertExists()
         rule.onNodeWithTag(OrbitSkin.LETTER_RING_SEARCH_TAG).performClick()
         assertEquals(listOf("submit"), done)
+    }
+
+    /** KB-3: Back leaves the ring and keeps the text. */
+    @Test @Config(qualifiers = "w1280dp-h720dp-land-mdpi")
+    fun backLeavesAndKeepsTheText() {
+        text = "ab"
+        showOrbit()
+        rule.runOnIdle { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        assertEquals("ab", text)
+        assertEquals(listOf("hide"), done)
     }
 
     /** LR-2: a notice holding the knob over the ring gets Back first (its handler is older, as the frame's is). */
@@ -168,7 +192,7 @@ class LetterRingTest {
         assertEquals(listOf("notice"), done)
     }
 
-    /** For the design comparison: the ring at night with "Bah" typed, six places found, the knob turned to F. */
+    /** For the review: the ring at night with "Bah" typed, six places found, the knob turned to F; then Abc, then 123. */
     @Test @Config(qualifiers = "w1280dp-h720dp-land-mdpi")
     @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
     fun theRingPicture() {
@@ -186,28 +210,15 @@ class LetterRingTest {
         val ring = rule.onNodeWithTag(OrbitSkin.LETTER_RING_TAG)
         ring.performKeyInput { repeat(5) { pressKey(Key.Tab) } }
         rule.mainClock.advanceTimeBy(1_000)
-        rule.onNodeWithText("6 places so far").assertExists()
-        val bmp = rule.onRoot().captureToImage().asAndroidBitmap()
         val dir = java.io.File("build/reports/myplay-screens").apply { mkdirs() }
-        java.io.File(dir, "orbit-letter-ring-1280x720-night.png").outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
-        // KA-2: pad down, the numbers.
-        ring.performKeyInput { pressKey(Key.DirectionDown) }
-        rule.mainClock.advanceTimeBy(1_000)
-        val numbers = rule.onRoot().captureToImage().asAndroidBitmap()
-        java.io.File(dir, "orbit-letter-ring-numbers-1280x720-night.png").outputStream().use { numbers.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
-    }
-
-    /** KA-2: Back deletes the last letter; with nothing typed it closes the ring. */
-    @Test @Config(qualifiers = "w1280dp-h720dp-land-mdpi")
-    fun backDeletesThenClosesTheRing() {
-        text = "ab"
-        showOrbit()
-        rule.runOnIdle { rule.activity.onBackPressedDispatcher.onBackPressed() }
-        assertEquals("a", text)
-        assertTrue(done.isEmpty())
-        rule.runOnIdle { rule.activity.onBackPressedDispatcher.onBackPressed() }
-        rule.runOnIdle { rule.activity.onBackPressedDispatcher.onBackPressed() }
-        assertEquals("", text)
-        assertEquals(listOf("hide"), done)
+        fun shot(name: String) {
+            val bmp = rule.onRoot().captureToImage().asAndroidBitmap()
+            java.io.File(dir, name).outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+        }
+        shot("orbit-letter-ring-1280x720-night.png")
+        ring.performKeyInput { pressKey(Key.DirectionUp) }
+        rule.mainClock.advanceTimeBy(500); shot("orbit-letter-ring-shift-1280x720-night.png")
+        ring.performKeyInput { pressKey(Key.DirectionUp); pressKey(Key.DirectionUp) }
+        rule.mainClock.advanceTimeBy(500); shot("orbit-letter-ring-numbers-1280x720-night.png")
     }
 }

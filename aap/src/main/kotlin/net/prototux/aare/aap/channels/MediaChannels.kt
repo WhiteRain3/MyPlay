@@ -44,6 +44,8 @@ abstract class MediaSinkChannel(service: Service, name: String, private val code
     private val sessionCounter = AtomicInteger(0)
     @Volatile protected var mediaSession = 0
     protected val unacked = AtomicInteger(0)
+    /** LS-1: messages sent and not yet acked (0 while ackless): how much the head unit has still to take. */
+    val inFlight: Int get() = if (ackless) 0 else unacked.get()
     /**
      * Some head units don't ack (newer protocol versions), and some ack for a while then go quiet
      * mid-stream. Either way we eventually stop counting acks rather than stall the stream; an ack

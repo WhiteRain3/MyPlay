@@ -286,6 +286,8 @@ private fun EngineShellThemed(
     val padMap = state.homePad
     val padHome = hand == null && HomePad.active(padMap)
     var ringAwake by remember(skin.id) { mutableStateOf(false) }
+    // FC-1: Back or Menu hid the home's ring (nothing else open); the next turn or pad key shows it again where it was.
+    var ringCleared by remember(skin.id) { mutableStateOf(false) }
     // O11, IH-2: the info-only home only while a pad key opens the dial or the Apps world, so the
     // car's worlds (and Settings, with this switch) are always reachable from the car.
     val infoHome = padHome && state.infoHome && padMap.values.any { it == HomePadAction.DIAL || it == HomePadAction.APPS }
@@ -343,6 +345,9 @@ private fun EngineShellThemed(
     }
     val lyricsKnob = remember { net.prototux.aare.lyrics.LyricsKnob() }
     var lyricsNudgedAt by remember { mutableStateOf(0L) }
+    // LS-1: the ring on the lyrics' Sync button; the Sync mode (a turn moves this route's correction).
+    var lyricsOnSync by remember { mutableStateOf(false) }
+    var lyricsSyncing by remember { mutableStateOf(false) }
     val lyricsState = sources.lyrics.state()
     // N7: the music app's library, while it is open inside the Music world.
     var library by remember { mutableStateOf<MediaLibrary?>(null) }
@@ -388,18 +393,26 @@ private fun EngineShellThemed(
     val musicRing = musicChosen.takeIf { it in musicActions } ?: if (musicPage.song != null) MUSIC_OPENS_ON else MUSIC_LIBRARY
     // LY-1: driving starts (or the song ends, or the Music world is left): the lyrics close, the music goes on.
     LaunchedEffect(musicPage.lyrics, model.place) { if (!musicPage.lyrics || model.place != Place.InWorld(World.MUSIC)) lyricsWanted = false }
+    // LS-1: the lyrics closed: they open again on the lines, not syncing.
+    LaunchedEffect(lyricsOpen) { if (!lyricsOpen) { lyricsOnSync = false; lyricsSyncing = false } }
     /** LY-1: the lyrics and the line sung now, for the knob. */
     fun lyricsNow(): Pair<net.prototux.aare.lyrics.LyricsState.Found?, Int> {
         val f = lyricsState as? net.prototux.aare.lyrics.LyricsState.Found ?: return null to -1
         val p = music.nowPlaying ?: return f to -1
         val pos = net.prototux.aare.lyrics.LyricsClock(p.positionMs, p.updatedAtMs, if (p.playing) 1f else 0f, p.playing, p.durationMs)
             .at(SystemClock.elapsedRealtime())
-        val i = if (f.lyrics.synced) net.prototux.aare.lyrics.Lrc.current(f.lyrics, pos, f.offsetMs)
+        // LS-1: the sound is heard later than the player's position by the route's delay.
+        val i = if (f.lyrics.synced) net.prototux.aare.lyrics.Lrc.current(f.lyrics, pos, f.offsetMs + net.prototux.aare.lyrics.LyricsSync.offsetMs(SystemClock.elapsedRealtime()))
             else net.prototux.aare.lyrics.Lrc.proportional(f.lyrics, pos, p.durationMs)
         return f to i
     }
     fun lyricsTurn(dir: Int) {
         val (f, i) = lyricsNow()
+        // LS-1: syncing, a detent moves the lyrics 25 ms later (clockwise) or earlier, on this route.
+        if (lyricsSyncing) { net.prototux.aare.lyrics.LyricsSync.nudge(dir); return }
+        // LS-1: the Sync button is before the first line: a turn back from it reaches it, a turn on leaves it.
+        if (lyricsOnSync) { if (dir > 0) lyricsOnSync = false; return }
+        if (dir < 0 && f?.lyrics?.synced == true && (lyricsKnob.browse ?: i) <= 0 && !lyricsKnob.held) { lyricsOnSync = true; return }
         when (val a = lyricsKnob.turn(dir, SystemClock.uptimeMillis(), f?.lyrics?.lines?.size ?: 0, i)) {
             is net.prototux.aare.lyrics.LyricsKnob.Action.Nudge -> { sources.lyrics.nudge(a.deltaMs); lyricsNudgedAt = SystemClock.uptimeMillis() }
             else -> Unit
@@ -407,6 +420,8 @@ private fun EngineShellThemed(
     }
     fun lyricsPushUp() {
         val (f, i) = lyricsNow()
+        // LS-1 (the Reviewer): only the song's own offset (the file against the recording); the route's delay is
+        // after the player, so seeking by it would cut the line's start. The lines wait for it as they show.
         val a = lyricsKnob.pushUp(f?.lyrics, i, f?.offsetMs ?: 0)
         if (a is net.prototux.aare.lyrics.LyricsKnob.Action.Seek && music.transport.canSeek) music.seekTo(a.ms)
     }
@@ -609,6 +624,7 @@ private fun EngineShellThemed(
             // BO-1: the dial closes, then the screen goes dark (the next input wakes it to the home).
             DialTarget.Blackout -> { model.back(); actions.blackout() }
             DialTarget.Sub -> { model.back(); if (state.sub != null) state.subSheetAsked = true else actions.say(context.getString(R.string.myplay_sub_none)) }
+            DialTarget.SubToggle -> { model.back(); actions.toggleSub() }
             DialTarget.Nothing -> Unit
         }
     }
@@ -701,11 +717,12 @@ private fun EngineShellThemed(
     val focus = remember { FocusRequester() }
     // Not in the phone's picture of the car screen: it must not pull focus into the phone's own UI.
     LaunchedEffect(Unit) { if (!sources.picture) runCatching { focus.requestFocus() } }
-    BackHandler(enabled = model.place != Place.Home) {
-        // F2-1: a page opened from an Apps tile goes back to the Apps world, the ring on that tile.
-        if (fromApps && model.place != Place.InWorld(World.APPS)) { fromApps = false; model.enter(World.APPS) } else model.back()
-    }
-    BackHandler(enabled = listOpen) {
+    // F2-1: a page opened from an Apps tile goes back to the Apps world, the ring on that tile.
+    fun backFromPlace() { if (fromApps && model.place != Place.InWorld(World.APPS)) { fromApps = false; model.enter(World.APPS) } else model.back() }
+    // A world's page: Back goes back (not an overlay: Menu keeps its own job there). KA-4: the dial is an overlay.
+    BackHandler(enabled = model.place is Place.InWorld) { backFromPlace() }
+    net.prototux.aare.ui.car.OverlayBackHandler("dial", enabled = model.place is Place.Chooser) { backFromPlace() }
+    net.prototux.aare.ui.car.OverlayBackHandler("notifications", enabled = listOpen) {
         listOpen = false
         if (fromApps) { fromApps = false; model.enter(World.APPS) }
     }
@@ -720,15 +737,17 @@ private fun EngineShellThemed(
         notes.history.firstOrNull { "n:${it.key}" == key }?.actions?.firstOrNull()?.second?.invoke()
     }
     // O1: Back closes the music panel, the ring back on the song.
-    BackHandler(enabled = panelOpen) { panelOpen = false; chosen = STOP_SONG }
+    net.prototux.aare.ui.car.OverlayBackHandler("music panel", enabled = panelOpen) { panelOpen = false; chosen = STOP_SONG }
     // Declared later, so it comes first: Back goes up the library, then out of it.
-    BackHandler(enabled = lib != null) { if (lib?.canGoBack == true) lib.back() else library = null }
+    net.prototux.aare.ui.car.OverlayBackHandler("library", enabled = lib != null) { if (lib?.canGoBack == true) lib.back() else library = null }
     // LY-1: Back closes the lyrics, back to the music screen.
-    BackHandler(enabled = lyricsOpen) { lyricsWanted = false }
+    net.prototux.aare.ui.car.OverlayBackHandler("lyrics", enabled = lyricsOpen) { lyricsWanted = false }
+    // LS-1: Back (and a short Menu) leaves the Sync mode first, the lyrics stay; composed after, so it is asked first.
+    net.prototux.aare.ui.car.OverlayBackHandler("lyrics sync", enabled = lyricsOpen && lyricsSyncing) { lyricsSyncing = false }
     // KA-2 (#1, the knob audit): Back on a message card dismisses it, as its Dismiss button does;
     // a second Back goes back as usual. Declared last, so it comes first. (Not while a call rings:
     // that card is the call's.)
-    BackHandler(enabled = notice != null && !ringing) { notice?.let { sources.notifications.dismiss(it) } }
+    net.prototux.aare.ui.car.OverlayBackHandler("notice", enabled = notice != null && !ringing) { notice?.let { sources.notifications.dismiss(it) } }
 
     // SB-1: the Sub sheet. A command's answer, if it was not done, shows in the hint line a while.
     fun subDone(r: net.prototux.aare.sub.SubResult) { subProblem = SubUi.problemWords(r) }
@@ -779,7 +798,7 @@ private fun EngineShellThemed(
     }
     // No sub any more (the car or AudiSub went), or a call rings: the sheet closes.
     LaunchedEffect(sub == null, ringing) { if (sub == null || ringing) { subOpen = false; subHold = null; subArmed = null } }
-    // The brief: it closes by itself after 6 s without input (not while armed or held).
+    // SB-2: it closes by itself 8 s after the last input; every detent, push and touch starts that again (not while armed or held).
     LaunchedEffect(subOpen, subInputs, subHold, subArmed) {
         if (!subOpen || subHold != null || subArmed != null) return@LaunchedEffect
         delay(SubUi.IDLE_CLOSE_MS)
@@ -797,7 +816,7 @@ private fun EngineShellThemed(
         while (state.sub?.bypass == true) { delay(500); subNow = android.os.SystemClock.elapsedRealtime() }
     }
     // Declared last, so it comes first: Back disarms (or stops a touch hold), else closes the sheet.
-    BackHandler(enabled = subOpen) { if (subArmed != null || subHold != null) { subArmed = null; subHold = null } else closeSub() }
+    net.prototux.aare.ui.car.OverlayBackHandler("sub sheet", enabled = subOpen) { if (subArmed != null || subHold != null) { subArmed = null; subHold = null } else closeSub() }
     /** The sheet's keys: on the arc, a turn is the bass and a push on or off; the pad goes to the chips. */
     fun subKey(key: Key, shift: Boolean) {
         subInputs++
@@ -880,6 +899,13 @@ private fun EngineShellThemed(
         } else if (infoHome && notice == null && homeAlert == null && call == null && (key == Key.Tab || padKeyOf(key) != null)) {
             // O11: the info-only home: no ring ever; a turn or a key set to nothing does nothing here.
             true
+        } else if (ringCleared && notice == null && homeAlert == null && call == null &&
+            (key == Key.Tab || padKeyOf(key) != null || key == Key.DirectionCenter || key == Key.Enter || key == Key.NumPadEnter)) {
+            // FC-1: the ring hidden by Back or Menu comes back where it was; this key (a turn, a pad key,
+            // a push: never on the hidden focus) only shows it.
+            ringCleared = false
+            ringAwake = true
+            true
         } else if (padHome && !ringAwake && notice == null && homeAlert == null && call == null && (key == Key.Tab || padKeyOf(key) != null)) {
             // The first turn only shows the ring, where it was. O6-1: so does a pad key set to
             // nothing: it never moves the ring while it is hidden.
@@ -943,7 +969,15 @@ private fun EngineShellThemed(
                 Key.Tab -> lyricsTurn(if (shift) -1 else 1)
                 Key.DirectionUp -> lyricsTurn(-1)
                 Key.DirectionDown -> lyricsTurn(1)
-                Key.Enter, Key.DirectionCenter, Key.NumPadEnter -> lyricsKnob.pushDown(SystemClock.uptimeMillis())
+                // LS-1: the push on Sync enters the Sync mode; syncing, it leaves it (both on the press; the release is taken).
+                Key.Enter, Key.DirectionCenter, Key.NumPadEnter -> when {
+                    lyricsSyncing -> lyricsSyncing = false
+                    lyricsOnSync -> lyricsSyncing = true
+                    else -> lyricsKnob.pushDown(SystemClock.uptimeMillis())
+                }
+                // LS-1: the pad's right reaches Sync (when the lyrics are synced), its left goes back to the lines.
+                Key.DirectionLeft -> if (!lyricsSyncing && lyricsOnSync) lyricsOnSync = false
+                Key.DirectionRight -> if (!lyricsSyncing && (lyricsState as? net.prototux.aare.lyrics.LyricsState.Found)?.lyrics?.synced == true) lyricsOnSync = true
                 else -> Unit
             }
             key in WORLD_KEYS
@@ -1036,7 +1070,7 @@ private fun EngineShellThemed(
                 .onPreviewKeyEvent { e ->
                     if (e.type == KeyEventType.KeyDown) inputs++
                     // LY-1: the lyrics act on the push's release (a turn while it is held nudges instead).
-                    if (e.type == KeyEventType.KeyUp && lyricsOpen && e.key in LYRICS_PUSH_KEYS) { lyricsPushUp(); true }
+                    if (e.type == KeyEventType.KeyUp && lyricsOpen && e.key in LYRICS_PUSH_KEYS) { if (!lyricsOnSync && !lyricsSyncing) lyricsPushUp(); true }
                     else e.type == KeyEventType.KeyDown && onKey(e.key, e.isShiftPressed)
                 }
                 // O2: a touch anywhere is input too (only looked at, never taken).
@@ -1058,7 +1092,20 @@ private fun EngineShellThemed(
                 }
                 val edge = Modifier.padding(tokens.edge).widthIn(max = maxWidth * 0.4f)
                 val showRing = model.place == Place.Home && CarFocusVisibility.keyInput && !panelOpen &&
-                    (!padHome || ringAwake || notice != null || homeAlert != null || call != null)
+                    (!padHome || ringAwake || notice != null || homeAlert != null || call != null) &&
+                    // FC-1: hidden by Back or Menu until the next key; a notice, an alert or a call shows it again (their buttons).
+                    !(ringCleared && notice == null && homeAlert == null && call == null)
+                // FC-1: the car's Back and Menu hide the home's ring first, when it shows and nothing is open over it.
+                // The Reviewer (FC-1): only a ring that Back/Menu can hide; while a notice, a map alert or a call
+                // forces it, they keep their usual job (Menu still reaches Home or Apps during a call).
+                androidx.compose.runtime.SideEffect { net.prototux.aare.ui.car.CarOverlays.focusShown =
+                    showRing && notice == null && homeAlert == null && call == null }
+                androidx.compose.runtime.DisposableEffect(Unit) {
+                    // The Reviewer (FC-1): nothing captured from this first composition (the home pad and the skin
+                    // change while the home is up): hidden is one flag, whatever the pad.
+                    net.prototux.aare.ui.car.CarOverlays.clearFocus = { ringAwake = false; ringCleared = true }
+                    onDispose { net.prototux.aare.ui.car.CarOverlays.focusShown = false; net.prototux.aare.ui.car.CarOverlays.clearFocus = null }
+                }
                 // O4: shades only behind the parts shown (DECK, frozen, keeps both).
                 val turnShown = slots.turn != null && model.place !is Place.InWorld
                 val songShown = slots.song != null && model.place !is Place.InWorld && !listOpen
@@ -1270,6 +1317,10 @@ private fun EngineShellThemed(
                             music.nowPlaying?.let { np -> net.prototux.aare.lyrics.LyricsClock(np.positionMs, np.updatedAtMs, if (np.playing) 1f else 0f, np.playing, np.durationMs) },
                             lyricsKnob, tokens.accent, tokens.onSurface,
                             Modifier.fillMaxSize().background(tokens.background).testTag(SLOT_MUSIC), nudgeShownAt = lyricsNudgedAt,
+                            syncRinged = lyricsOnSync && !lyricsSyncing, syncing = lyricsSyncing,
+                            syncButton = Modifier
+                                .pointerInput(Unit) { detectTapGestures { lyricsOnSync = true; lyricsSyncing = !lyricsSyncing } }
+                                .semantics { selected = lyricsOnSync },
                         )
                     } else if (p.world == World.MUSIC) {
                         skin.MusicWorld(
@@ -1587,7 +1638,11 @@ internal fun homeLyricOf(state: net.prototux.aare.lyrics.LyricsState?, np: net.p
     val clock = net.prototux.aare.lyrics.LyricsClock(np.positionMs, np.updatedAtMs, if (np.playing) 1f else 0f, np.playing, np.durationMs)
     // `now` is read only inside the derived state, so the home (this function's caller) is
     // composed again only when the lines change, not on every tick.
-    val lines by remember(f, clock) { derivedStateOf { HomeLyrics.lines(f.lyrics, clock.at(now), f.offsetMs) } }
+    // LS-1: later by the route's delay (glided; its version read here, so a new estimate redraws).
+    val lines by remember(f, clock) { derivedStateOf {
+        net.prototux.aare.lyrics.LyricsSync.version
+        HomeLyrics.lines(f.lyrics, clock.at(now), f.offsetMs + net.prototux.aare.lyrics.LyricsSync.offsetMs(now))
+    } }
     return lines
 }
 
@@ -1634,6 +1689,7 @@ fun dialLabel(t: DialTarget, appLabel: String? = null): String = when (t) {
     DialTarget.Nothing -> androidx.compose.ui.res.stringResource(R.string.myplay_dial_nothing)
     DialTarget.Blackout -> androidx.compose.ui.res.stringResource(R.string.myplay_blackout)
     DialTarget.Sub -> androidx.compose.ui.res.stringResource(R.string.myplay_sub)
+    DialTarget.SubToggle -> androidx.compose.ui.res.stringResource(R.string.myplay_sub_toggle)
     is DialTarget.App -> appLabel ?: androidx.compose.ui.res.stringResource(R.string.myplay_dial_missing_app)
 }
 
@@ -1646,6 +1702,7 @@ fun dialLabel(context: android.content.Context, t: DialTarget, appLabel: String?
     DialTarget.Nothing -> context.getString(R.string.myplay_dial_nothing)
     DialTarget.Blackout -> context.getString(R.string.myplay_blackout)
     DialTarget.Sub -> context.getString(R.string.myplay_sub)
+    DialTarget.SubToggle -> context.getString(R.string.myplay_sub_toggle)
     is DialTarget.App -> appLabel ?: context.getString(R.string.myplay_dial_missing_app)
 }
 

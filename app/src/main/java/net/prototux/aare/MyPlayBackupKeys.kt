@@ -28,6 +28,7 @@ internal object MyPlayBackupKeys {
         "myplay_dial" to Type.STRING, // what the dial's pad directions and middle open (DE-1)
         "myplay_trip_time" to Type.STRING, // a route's time: time left, arrival or both (ET-1)
         "myplay_sub_indicator" to Type.BOOLEAN, // the sub's glyph by the clock, with AudiSub (SB-1)
+        "myplay_lyrics_sync" to Type.STRING, // the lyrics' delay corrections per route: car, phone or a hashed Bluetooth device (LS-1)
         "myplay_gesture_line" to Type.BOOLEAN, // the line after a button gesture (R6)
         "myplay_speed_source" to Type.STRING, // where the car screen's speed comes from (N3)
         "myplay_engine_preview" to Type.BOOLEAN, // MyPlay's own car screen (ORBIT) rather than an older layout (N10: on by default)
@@ -65,4 +66,18 @@ internal object MyPlayBackupKeys {
         "myplay_fill_standard_limits" to Type.BOOLEAN, // option A: show the standard limit, as a guess, where none is tagged
         "myplay_speed_limit_mobile" to Type.BOOLEAN, // the speed limit file may download on mobile data (phone)
     )
+
+    /**
+     * What of a value goes in a file (export) or comes from one (import); null: nothing. LS-1: the lyrics'
+     * corrections keep the car's and the phone's only; a Bluetooth device's ("bt:…") stays on this phone.
+     */
+    fun forFile(key: String, value: Any): Any? = when (key) {
+        net.prototux.aare.lyrics.KEY_LYRICS_SYNC -> (value as? String)?.let { s ->
+            val m = net.prototux.aare.lyrics.LyricsSync.decode(s)
+            // Unchanged unless it holds a device's (what isn't read as a correction is skipped when read anyway).
+            if (m.keys.none { it.startsWith("bt:") }) s
+            else net.prototux.aare.lyrics.LyricsSync.encode(m.filterKeys { !it.startsWith("bt:") }).ifEmpty { null }
+        }
+        else -> value
+    }
 }

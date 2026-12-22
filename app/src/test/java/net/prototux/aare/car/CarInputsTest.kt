@@ -65,6 +65,13 @@ class CarInputsTest {
     private val runtime by lazy { CarRuntime(context, CoroutineScope(Dispatchers.Unconfined), settings, media, ownsMedia = false, primary = false) }
     private val inputs by lazy { CarInputs(context, settings, runtime, media, main, host) }
 
+    /** KA-4: the overlay registry is the car screen's, shared: each test starts with none. */
+    @org.junit.Before fun noOverlays() {
+        net.prototux.aare.ui.car.CarOverlays.open.clear()
+        net.prototux.aare.ui.car.CarOverlays.focusShown = false
+        net.prototux.aare.ui.car.CarOverlays.clearFocus = null
+    }
+
     private fun tap(code: Int) { inputs.key(code, true); inputs.key(code, false) }
     private fun idle(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
     private fun settle() = idle(settings.gestureTimings.doubleMs * 3 + 50)
@@ -147,20 +154,6 @@ class CarInputsTest {
         }
     }
 
-    /** KA-2: on the letter ring Back held clears the text, and is not Home; held by a notice, it is Home again. */
-    @Test fun onTheLetterRingBackHeldClearsTheText() {
-        var clears = 0
-        var held = false
-        runtime.ui.letterRingOpen = true
-        runtime.ui.letterRingClear = { if (held) false else { clears++; true } }
-        val back = KeyEvent.KEYCODE_BACK
-        inputs.key(back, true); idle(settings.gestureTimings.holdMs + 50); inputs.key(back, false); settle()
-        assertEquals(1, clears)
-        assertTrue("nothing went to the screen", host.events.isEmpty())
-        held = true
-        inputs.key(back, true); idle(settings.gestureTimings.holdMs + 50); inputs.key(back, false); settle()
-        assertEquals(1, clears)
-    }
 
     /** BG-1: a button given "Something went wrong" saves a snapshot on the phone and says so on the car screen. */
     @Test fun aButtonGivenSomethingWentWrongSavesASnapshot() {
@@ -172,6 +165,86 @@ class CarInputsTest {
         assertTrue(runtime.ui.notices.any { it.title == "Something went wrong" && it.text == "Saved, thanks" })
         assertEquals(before + 1, net.prototux.aare.ProblemSnapshot.list(context).size)
         assertTrue("nothing went to the screen", host.events.isEmpty())
+    }
+
+    /** SB-2: "Sub on/off" on a button: the sub off in one press, with its note; never Full bass. */
+    @Test fun aButtonGivenSubOnOffTogglesTheSub() {
+        settings.myplayButtons = ButtonTable.encodeOverrides(mapOf((ButtonTable.Control.MENU to ButtonTable.Gesture.HOLD) to ButtonAction.SUB_TOGGLE))
+        val sent = mutableListOf<String>()
+        runtime.sub = object : net.prototux.aare.sub.SubControls {
+            override val lastCommandAtMs = 0L
+            override fun setSub(on: Boolean, done: (net.prototux.aare.sub.SubResult) -> Unit) { sent += "sub:$on"; done(net.prototux.aare.sub.SubResult.OK) }
+            override fun nudgeBass(delta: Int, done: (net.prototux.aare.sub.SubResult) -> Unit) { sent += "bass" }
+            override fun setBypass(on: Boolean, done: (net.prototux.aare.sub.SubResult) -> Unit) { sent += "bypass" }
+            override fun applyPreset(index: Int, done: (net.prototux.aare.sub.SubResult) -> Unit) { sent += "preset" }
+            override fun reconnect(done: (net.prototux.aare.sub.SubResult) -> Unit) {}
+        }
+        fun state(on: Boolean, connection: net.prototux.aare.sub.SubState.Connection = net.prototux.aare.sub.SubState.Connection.CONNECTED) =
+            net.prototux.aare.sub.SubState(connection, on, 60, false, true, 0, true, true, emptyList(), -1)
+        fun hold() { inputs.key(KeyEvent.KEYCODE_MENU, true); idle(settings.gestureTimings.holdMs + 50); inputs.key(KeyEvent.KEYCODE_MENU, false); settle() }
+        runtime.ui.sub = state(on = true)
+        hold()
+        assertEquals(listOf("sub:false"), sent)
+        assertTrue(runtime.ui.notices.any { it.title == "Sub" && it.text == "Off" })
+        runtime.ui.sub = state(on = false)
+        hold()
+        assertEquals(listOf("sub:false", "sub:true"), sent)
+        // Out of reach, or no AudiSub: said, nothing sent.
+        runtime.ui.sub = state(on = true, connection = net.prototux.aare.sub.SubState.Connection.OUT_OF_RANGE)
+        hold()
+        runtime.ui.sub = null
+        hold()
+        assertEquals(2, sent.size)
+        assertTrue(runtime.ui.notices.any { it.text == "Sub not connected" })
+    }
+
+    /** KA-4: a short Menu closes the top overlay (as Back does) and does nothing else; with none open, its job. */
+    @Test fun menuClosesTheTopOverlayFirst() {
+        val overlays = net.prototux.aare.ui.car.CarOverlays
+        overlays.open.add("sub sheet")
+        tap(KeyEvent.KEYCODE_MENU); settle()
+        assertEquals("Menu went back, not to the apps", net.prototux.aare.ui.car.CarScreen.Dashboard, runtime.ui.screen)
+        assertTrue(net.prototux.aare.DiagLog.lines.value.last().endsWith("press: closes sub sheet"))
+        overlays.open.clear()
+        tap(KeyEvent.KEYCODE_MENU); settle()
+        assertEquals("then its own job: the apps", net.prototux.aare.ui.car.CarScreen.Launcher, runtime.ui.screen)
+    }
+
+    /** FC-1: with nothing open, a short Back or Menu only hides the focus ring; the next one does its job. */
+    @Test fun backOrMenuHidesTheFocusRingFirst() {
+        val overlays = net.prototux.aare.ui.car.CarOverlays
+        var cleared = 0
+        overlays.clearFocus = { cleared++; overlays.focusShown = false }
+        overlays.focusShown = true
+        tap(KeyEvent.KEYCODE_MENU); settle()
+        assertEquals(1, cleared)
+        assertEquals(net.prototux.aare.ui.car.CarScreen.Dashboard, runtime.ui.screen)
+        overlays.focusShown = true
+        tap(KeyEvent.KEYCODE_BACK); settle()
+        assertEquals(2, cleared)
+        tap(KeyEvent.KEYCODE_MENU); settle()
+        assertEquals("nothing shows: Menu's own job", net.prototux.aare.ui.car.CarScreen.Launcher, runtime.ui.screen)
+        // An open overlay comes before the ring.
+        overlays.focusShown = true
+        overlays.open.add("lyrics")
+        tap(KeyEvent.KEYCODE_BACK); settle()
+        assertEquals(2, cleared)
+    }
+
+    @Test fun theOrder() {
+        val o = net.prototux.aare.ui.car.CarOverlays
+        assertEquals(net.prototux.aare.ui.car.CarOverlays.Step.CLOSE_OVERLAY, o.step(overlayOpen = true, focusShown = true))
+        assertEquals(net.prototux.aare.ui.car.CarOverlays.Step.CLOSE_OVERLAY, o.step(overlayOpen = true, focusShown = false))
+        assertEquals(net.prototux.aare.ui.car.CarOverlays.Step.CLEAR_FOCUS, o.step(overlayOpen = false, focusShown = true))
+        assertEquals(net.prototux.aare.ui.car.CarOverlays.Step.NORMAL, o.step(overlayOpen = false, focusShown = false))
+    }
+
+    /** A held Menu is still the assistant's, whatever is open (only a short press closes or hides). */
+    @Test fun aHeldMenuIsNotTouched() {
+        net.prototux.aare.ui.car.CarOverlays.open.add("sub sheet")
+        val before = net.prototux.aare.DiagLog.lines.value.size
+        inputs.key(KeyEvent.KEYCODE_MENU, true); idle(settings.gestureTimings.holdMs + 50); inputs.key(KeyEvent.KEYCODE_MENU, false); settle()
+        assertTrue(net.prototux.aare.DiagLog.lines.value.drop(before).none { it.contains("closes") })
     }
 
     /** FP-2: in a MyPlay list a push selects at once; two quick pushes are two selects, not the next song. */

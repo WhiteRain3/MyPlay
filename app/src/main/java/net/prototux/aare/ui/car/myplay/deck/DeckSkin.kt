@@ -222,10 +222,36 @@ object DeckSkin : MyPlaySkin by OrbitSkin {
     override fun Trip(trip: TripSlot, modifier: Modifier) = Box(modifier) {
         Scaled {
             val p = paper()
-            Row(Modifier.padding(top = 20.dp), verticalAlignment = Alignment.Bottom) {
-                trip.arrival?.let { Text(it, style = TextStyle(fontSize = 38.sp, fontWeight = FontWeight.Bold).floating(p.text), maxLines = 1) }
-                val rest = listOfNotNull(trip.timeLeft, trip.distanceLeft).joinToString(" · ")
-                if (rest.isNotEmpty()) Text(rest, style = Deck.Type.secondary.floating(p.secondary), maxLines = 1, modifier = Modifier.padding(start = 16.dp, bottom = 3.dp))
+            // ET-2: measured into the room the column gives it: the arrival, then "1 h 47 min · 1234 km" beside
+            // it while that fits (compact units first), else under it, compact and smaller down to 18 sp,
+            // else the time left alone.
+            val arrivalStyle = TextStyle(fontSize = 38.sp, fontWeight = FontWeight.Bold).floating(p.text)
+            val restStyle = Deck.Type.secondary.floating(p.secondary)
+            androidx.compose.foundation.layout.BoxWithConstraints(Modifier.padding(top = 20.dp)) {
+                val room = maxWidth
+                val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+                val density = androidx.compose.ui.platform.LocalDensity.current
+                val arrivalWidth = trip.arrival?.let { with(density) { measurer.measure(it, arrivalStyle, maxLines = 1, softWrap = false).size.width.toDp() } }
+                val beside = arrivalWidth?.let { room - it - 16.dp }
+                val besideFits = beside != null && beside > 0.dp && (trip.timeLeft != null || trip.distanceLeft != null) &&
+                    net.prototux.aare.ui.car.myplay.TripTimeFit.choose(trip.timeLeft, trip.distanceLeft,
+                        { measurer.measure(it, restStyle, maxLines = 1, softWrap = false).size.width.toFloat() },
+                        with(density) { beside.toPx() }, twoLines = false, floorScale = 1f)?.form?.let {
+                            it == net.prototux.aare.ui.car.myplay.TripTimeFit.Form.FULL || it == net.prototux.aare.ui.car.myplay.TripTimeFit.Form.COMPACT } == true
+                if (trip.arrival == null || besideFits) {
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        trip.arrival?.let { Text(it, style = arrivalStyle, maxLines = 1, softWrap = false) }
+                        net.prototux.aare.ui.car.myplay.FittedTripTime(trip.timeLeft, trip.distanceLeft, restStyle,
+                            beside ?: room, twoLines = false, 18.sp, DECK_TRIP_REST_TAG,
+                            Modifier.padding(start = if (trip.arrival != null) 16.dp else 0.dp, bottom = 3.dp), horizontalAlignment = Alignment.Start)
+                    }
+                } else {
+                    Column {
+                        Text(trip.arrival, style = arrivalStyle, maxLines = 1, softWrap = false)
+                        net.prototux.aare.ui.car.myplay.FittedTripTime(trip.timeLeft, trip.distanceLeft, restStyle,
+                            room, twoLines = false, 18.sp, DECK_TRIP_REST_TAG, horizontalAlignment = Alignment.Start)
+                    }
+                }
             }
         }
     }
@@ -858,3 +884,6 @@ internal const val DECK_ART_TAG = "deck_art"
 internal const val DECK_PROGRESS_TAG = "deck_progress"
 internal const val DECK_BATTERY_TAG = "deck_battery"
 internal const val DECK_MUSIC_PROGRESS_TAG = "deck_music_progress"
+
+/** ET-2: DECK's "time left · distance" beside or under the arrival. */
+const val DECK_TRIP_REST_TAG = "deck_trip_rest"

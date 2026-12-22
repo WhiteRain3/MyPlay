@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.assertCountEquals
@@ -61,6 +62,7 @@ import net.prototux.aare.ui.car.CarUiState
 import net.prototux.aare.ui.car.PadWalkStates
 import net.prototux.aare.ui.theme.CarTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -370,6 +372,98 @@ class MyPlayEngineTest {
         rule.waitForIdle()
         assertTrue(rule.onAllNodes(hasTestTag(net.prototux.aare.lyrics.LYRICS_VIEW_TAG)).fetchSemanticsNodes().isEmpty())
         rule.onNodeWithTag(MUSIC_NEXT).assertExists()
+    }
+
+    private fun lyricsShot(name: String) {
+        val bmp = rule.onNodeWithTag(ENGINE_TAG).captureToImage().asAndroidBitmap()
+        val dir = java.io.File("build/reports/myplay-screens/ls1").apply { mkdirs() }
+        java.io.File(dir, "$name.png").outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    /**
+     * LS-1: the lyrics' Sync button: the pad's right reaches it, a push enters the Sync mode, each detent moves
+     * this route's correction 25 ms (shown), a push leaves; nothing is seeked and the song's own offset is untouched.
+     */
+    @Test @Config(qualifiers = "w1280dp-h720dp-land-mdpi")
+    fun theSyncModeMovesThisRoutesCorrection() {
+        net.prototux.aare.lyrics.LyricsSync.resetForTest()
+        try {
+            val lyrics = FakeLyrics()
+            openMusic(lyrics = lyrics)
+            rule.onNodeWithTag(MUSIC_LYRICS).performClick()
+            val engine = rule.onNodeWithTag(ENGINE_TAG)
+            engine.performKeyInput { pressKey(Key.DirectionRight) }
+            rule.onNodeWithTag(net.prototux.aare.lyrics.LYRICS_SYNC_TAG).assertIsSelected()
+            lyricsShot("ls1-sync-button")
+            val before = asked.toList()
+            engine.performKeyInput { pressKey(Key.DirectionCenter) }
+            rule.onNodeWithTag(net.prototux.aare.lyrics.LYRICS_SYNC_PANEL_TAG).assertExists()
+            repeat(3) { engine.performKeyInput { pressKey(Key.Tab) } }
+            rule.onNodeWithText("+75 ms").assertExists()
+            assertEquals(75L, net.prototux.aare.lyrics.LyricsSync.correction)
+            lyricsShot("ls1-syncing-plus-75")
+            repeat(5) { engine.performKeyInput { withKeyDown(Key.ShiftLeft) { pressKey(Key.Tab) } } }
+            rule.onNodeWithText("\u221250 ms").assertExists()
+            assertEquals(-50L, net.prototux.aare.lyrics.LyricsSync.correction)
+            lyricsShot("ls1-syncing-minus-50")
+            engine.performKeyInput { pressKey(Key.DirectionCenter) }
+            rule.waitForIdle()
+            assertTrue(rule.onAllNodes(hasTestTag(net.prototux.aare.lyrics.LYRICS_SYNC_PANEL_TAG)).fetchSemanticsNodes().isEmpty())
+            rule.onNodeWithTag(net.prototux.aare.lyrics.LYRICS_VIEW_TAG).assertExists()
+            assertEquals("no seek, no song nudge", before, asked)
+            assertTrue(lyrics.nudges.isEmpty())
+            // The pad's left: back on the lines; a push there jumps the song as before.
+            engine.performKeyInput { pressKey(Key.DirectionLeft) }
+            rule.onNodeWithTag(net.prototux.aare.lyrics.LYRICS_SYNC_TAG).assertIsNotSelected()
+            engine.performKeyInput { pressKey(Key.DirectionCenter) }
+            // The Reviewer: the route's correction (now \u221250 ms) is not in the seek: the line's own time ("two", 1:30).
+            assertEquals(-50L, net.prototux.aare.lyrics.LyricsSync.correction)
+            assertEquals("seek:90000", asked.last())
+        } finally {
+            net.prototux.aare.lyrics.LyricsSync.resetForTest()
+        }
+    }
+
+    /** LS-1: Back leaves the Sync mode first (the lyrics stay); the next Back closes the lyrics. */
+    @Test @Config(qualifiers = "w1280dp-h720dp-land-mdpi")
+    fun backLeavesTheSyncModeFirst() {
+        net.prototux.aare.lyrics.LyricsSync.resetForTest()
+        try {
+            openMusic(lyrics = FakeLyrics())
+            rule.onNodeWithTag(MUSIC_LYRICS).performClick()
+            rule.onNodeWithTag(net.prototux.aare.lyrics.LYRICS_SYNC_TAG).performClick()
+            rule.onNodeWithTag(net.prototux.aare.lyrics.LYRICS_SYNC_PANEL_TAG).assertExists()
+            assertEquals("lyrics sync", net.prototux.aare.ui.car.CarOverlays.top)
+            rule.runOnIdle { rule.activity.onBackPressedDispatcher.onBackPressed() }
+            rule.waitForIdle()
+            assertTrue(rule.onAllNodes(hasTestTag(net.prototux.aare.lyrics.LYRICS_SYNC_PANEL_TAG)).fetchSemanticsNodes().isEmpty())
+            rule.onNodeWithTag(net.prototux.aare.lyrics.LYRICS_VIEW_TAG).assertExists()
+            rule.runOnIdle { rule.activity.onBackPressedDispatcher.onBackPressed() }
+            rule.waitForIdle()
+            assertTrue(rule.onAllNodes(hasTestTag(net.prototux.aare.lyrics.LYRICS_VIEW_TAG)).fetchSemanticsNodes().isEmpty())
+        } finally {
+            net.prototux.aare.lyrics.LyricsSync.resetForTest()
+        }
+    }
+
+    /** LS-1: with the knob alone, Sync is before the first line: turning back past it reaches Sync, turning on leaves. */
+    @Test @Config(qualifiers = "w1280dp-h720dp-land-mdpi")
+    fun turningBackPastTheFirstLineReachesSync() {
+        net.prototux.aare.lyrics.LyricsSync.resetForTest()
+        try {
+            openMusic(lyrics = FakeLyrics())
+            rule.onNodeWithTag(MUSIC_LYRICS).performClick()
+            val engine = rule.onNodeWithTag(ENGINE_TAG)
+            // At 1:35 the song is on "two" (line 1): one turn back browses "one", the next reaches Sync.
+            engine.performKeyInput { withKeyDown(Key.ShiftLeft) { pressKey(Key.Tab) } }
+            rule.onNodeWithTag(net.prototux.aare.lyrics.LYRICS_SYNC_TAG).assertIsNotSelected()
+            engine.performKeyInput { withKeyDown(Key.ShiftLeft) { pressKey(Key.Tab) } }
+            rule.onNodeWithTag(net.prototux.aare.lyrics.LYRICS_SYNC_TAG).assertIsSelected()
+            engine.performKeyInput { pressKey(Key.Tab) }
+            rule.onNodeWithTag(net.prototux.aare.lyrics.LYRICS_SYNC_TAG).assertIsNotSelected()
+        } finally {
+            net.prototux.aare.lyrics.LyricsSync.resetForTest()
+        }
     }
 
     /** The Reviewer's HOLD: the push that opens the lyrics doesn't jump the song (its release isn't the view's). */
@@ -1308,6 +1402,107 @@ class MyPlayEngineTest {
     }
 
     /** The real settings: a change is stored where the car runtime reads it. */
+    /** FC-1: Back or Menu hides the home's ring; the next turn shows it where it was, not moved. */
+    @Test @Config(qualifiers = "w1280dp-h720dp-land-mdpi")
+    fun theRingHiddenComesBackWhereItWas() {
+        net.prototux.aare.ui.car.CarFocusVisibility.keyInput = true
+        try {
+            val state = show()
+            rule.runOnIdle { state.homePad = emptyMap() }
+            val engine = rule.onNodeWithTag(ENGINE_TAG)
+            engine.performKeyInput { pressKey(Key.Tab) }
+            rule.waitForIdle()
+            val o = net.prototux.aare.ui.car.CarOverlays
+            assertTrue(o.focusShown)
+            fun ringed() = listOf(STOP_HUB, STOP_SONG, STOP_TURN).firstOrNull { t ->
+                rule.onAllNodes(hasTestTag(t).and(androidx.compose.ui.test.isSelected())).fetchSemanticsNodes().isNotEmpty() }
+            val before = ringed()
+            fun shot(name: String) {
+                val bmp = rule.onNodeWithTag(ENGINE_TAG).captureToImage().asAndroidBitmap()
+                val dir = java.io.File("build/reports/myplay-screens/ka4").apply { mkdirs() }
+                java.io.File(dir, "$name.png").outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+            }
+            shot("fc1-ring-shown")
+            rule.runOnIdle { o.clearFocus!!.invoke() }
+            rule.waitForIdle()
+            assertFalse(o.focusShown)
+            shot("fc1-after-back-or-menu")
+            engine.performKeyInput { pressKey(Key.Tab) }
+            rule.waitForIdle()
+            assertTrue(o.focusShown)
+            assertEquals("the same stop, not moved on", before, ringed())
+        } finally {
+            net.prototux.aare.ui.car.CarFocusVisibility.keyInput = false
+        }
+    }
+
+    /**
+     * The Reviewer (FC-1): the home pad changing while the home is up (the owner's shortcuts, the skin)
+     * must not leave Back and Menu stuck: hiding the ring works whatever the pad is now; a push after it
+     * only brings the ring back, never acts on the hidden focus.
+     */
+    @Test @Config(qualifiers = "w1280dp-h720dp-land-mdpi")
+    fun hidingTheRingFollowsTheHomePadLive() {
+        net.prototux.aare.ui.car.CarFocusVisibility.keyInput = true
+        try {
+            val state = show()
+            val o = net.prototux.aare.ui.car.CarOverlays
+            val engine = rule.onNodeWithTag(ENGINE_TAG)
+            for (pad in listOf(mapOf(HomePadKey.UP to HomePadAction.MUSIC), emptyMap())) {
+                rule.runOnIdle { state.homePad = pad }
+                rule.waitForIdle()
+                engine.performKeyInput { pressKey(Key.Tab) }
+                rule.waitForIdle()
+                assertTrue("shown with pad $pad", o.focusShown)
+                rule.runOnIdle { o.clearFocus!!.invoke() }
+                rule.waitForIdle()
+                assertFalse("hidden with pad $pad", o.focusShown)
+            }
+            // A push now only shows the ring: no dial, nothing opened.
+            engine.performKeyInput { pressKey(Key.DirectionCenter) }
+            rule.waitForIdle()
+            assertTrue(o.focusShown)
+            rule.onNodeWithTag(SLOT_CHOOSER).assertDoesNotExist()
+            assertTrue(asked.isEmpty())
+        } finally {
+            net.prototux.aare.ui.car.CarFocusVisibility.keyInput = false
+        }
+    }
+
+    /**
+     * The Reviewer (FC-1): while a call (ringing or in progress) forces the ring, Back and Menu are not
+     * used up hiding it: each does its usual job (Menu reaches Home or Apps for the whole call).
+     */
+    @Test @Config(qualifiers = "w1280dp-h720dp-land-mdpi")
+    fun aCallLeavesBackAndMenuTheirJob() {
+        net.prototux.aare.ui.car.CarFocusVisibility.keyInput = true
+        try {
+            val o = net.prototux.aare.ui.car.CarOverlays
+            for (ringing in listOf(true, false)) {
+                val state = if (ringing) show() else state0!!
+                state0 = state
+                rule.runOnIdle { state.homePad = emptyMap(); state.call = CarCall(ringing = ringing, name = "Anna K.", sinceMs = System.currentTimeMillis()) }
+                rule.waitForIdle()
+                // Two presses, as the car's input does: neither hides anything first.
+                repeat(2) { n ->
+                    val step = o.step(o.top != null, o.focusShown)
+                    if (step == net.prototux.aare.ui.car.CarOverlays.Step.CLEAR_FOCUS) rule.runOnIdle { o.clearFocus!!.invoke() }
+                    rule.waitForIdle()
+                    assertEquals("press ${n + 1}, ringing=$ringing", net.prototux.aare.ui.car.CarOverlays.Step.NORMAL, step)
+                }
+            }
+            // The call over, the ring hides first again.
+            rule.runOnIdle { state0!!.call = null }
+            rule.waitForIdle()
+            rule.onNodeWithTag(ENGINE_TAG).performKeyInput { pressKey(Key.Tab) }
+            rule.waitForIdle()
+            assertEquals(net.prototux.aare.ui.car.CarOverlays.Step.CLEAR_FOCUS, o.step(o.top != null, o.focusShown))
+        } finally {
+            net.prototux.aare.ui.car.CarFocusVisibility.keyInput = false
+        }
+    }
+    private var state0: net.prototux.aare.ui.car.CarUiState? = null
+
     /** KA-2 (#1): Back on a message card dismisses it; the next Back is the screen's as usual. */
     @Test @Config(qualifiers = "w1280dp-h720dp-land-mdpi")
     fun backDismissesAMessageCard() {

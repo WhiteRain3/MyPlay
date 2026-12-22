@@ -173,6 +173,8 @@ enum class ButtonAction(val id: String) {
     REPORT_PROBLEM("report_problem"),
     /** SB-1: the Sub sheet (AudiSub's sub) on the home; nothing without AudiSub. On no button by default. */
     OPEN_SUB("open_sub"),
+    /** SB-2: the sub on or off in one press (never Full bass); "Sub not connected" without AudiSub. On no button by default. */
+    SUB_TOGGLE("sub_toggle"),
     NOTHING("nothing"),
     ;
 

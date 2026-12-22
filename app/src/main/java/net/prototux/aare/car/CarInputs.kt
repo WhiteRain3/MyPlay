@@ -192,6 +192,7 @@ class CarInputs(
         ButtonAction.BLACKOUT -> R.string.myplay_blackout_action
         ButtonAction.REPORT_PROBLEM -> R.string.myplay_problem_action
         ButtonAction.OPEN_SUB -> R.string.myplay_sub
+        ButtonAction.SUB_TOGGLE -> R.string.myplay_sub_toggle
         ButtonAction.NOTHING -> R.string.phone_action_nothing
     }
 
@@ -243,11 +244,26 @@ class CarInputs(
             is GestureEngine.Gesture.Triple -> ButtonTable.Gesture.TRIPLE
             is GestureEngine.Gesture.HoldTurn -> ButtonTable.Gesture.HOLD_TURN
         }
-        // KA-2: on the letter ring, Back held clears the text typed (not Home).
-        if (g is GestureEngine.Gesture.Hold && buttonTable.control(g.code) == ButtonTable.Control.BACK &&
-            runtime.ui.letterRingClear?.invoke() == true) {
-            DiagLog.add("button ${KeyEvent.keyCodeToString(g.code)} hold: the letter ring's text cleared")
-            return
+        // KA-4, FC-1: a short Back or Menu first closes the top overlay (as Back does), else hides the
+        // home's focus ring; only then does it do its usual job. A held Menu (the assistant) is not touched.
+        if (g is GestureEngine.Gesture.Press) {
+            val control = buttonTable.control(g.code)
+            if (control == ButtonTable.Control.BACK || control == ButtonTable.Control.MENU) {
+                val overlays = net.prototux.aare.ui.car.CarOverlays
+                when (overlays.step(overlays.top != null, overlays.focusShown)) {
+                    net.prototux.aare.ui.car.CarOverlays.Step.CLOSE_OVERLAY -> {
+                        DiagLog.add("button ${KeyEvent.keyCodeToString(g.code)} press: closes ${overlays.top}")
+                        back()
+                        return
+                    }
+                    net.prototux.aare.ui.car.CarOverlays.Step.CLEAR_FOCUS -> {
+                        DiagLog.add("button ${KeyEvent.keyCodeToString(g.code)} press: hides the focus ring")
+                        overlays.clearFocus?.invoke()
+                        return
+                    }
+                    net.prototux.aare.ui.car.CarOverlays.Step.NORMAL -> Unit
+                }
+            }
         }
         val action = buttonTable.resolve(g.code, gesture) ?: return
         // FP-2: how long after the key's release the gesture came (the double-press wait, measured).
@@ -298,6 +314,7 @@ class CarInputs(
             ButtonAction.BLACKOUT -> runtime.setBlackout(true)
             ButtonAction.REPORT_PROBLEM -> runtime.saveProblemSnapshot()
             ButtonAction.OPEN_SUB -> runtime.openSubSheet()
+            ButtonAction.SUB_TOGGLE -> runtime.toggleSub()
             ButtonAction.NOTHING -> Unit
         }
     }

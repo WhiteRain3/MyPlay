@@ -1,6 +1,7 @@
 package net.prototux.aare.ui.car.myplay.orbit
 
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.focusable
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.pointer.pointerInput
@@ -82,6 +83,8 @@ import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Speaker
+import androidx.compose.material.icons.automirrored.rounded.Backspace
+import androidx.compose.material.icons.rounded.SpaceBar
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.MusicNote
@@ -145,6 +148,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import net.prototux.aare.R
 import net.prototux.aare.car.SpeedReading
 import net.prototux.aare.ui.car.AppIcon
@@ -548,44 +552,68 @@ object OrbitSkin : MyPlaySkin {
 
     /**
      * Look C (design 10): a ring of letters (A to Z) round the text typed so far. Turn the knob to
-     * a letter, push to type it. KA-2 (the owner): the ring holds only characters; Back deletes the
-     * last one (with nothing typed it closes the ring; held, it clears the text, CarInputs), pad right
-     * searches, pad up types a space, pad down turns the ring to numbers and back. A slim strip under
-     * the field says so, and each of its words is a tap. A tap on the ring types the key tapped. The
-     * middle shows the text, the key the knob is on, and how many places the app has found so far.
+     * a letter, push to type it. KB-3 (the owner): the pad does the rest, its four keys drawn round the
+     * inner circle where they are on the pad (each also a tap): left deletes (held, it repeats and
+     * then clears all, "Cleared"), right searches, down types a space, up turns the page (abc, Abc
+     * for one capital, ABC, 123). Back leaves the ring and keeps the text. The middle shows the text,
+     * the page, the key the knob is on, and how many places the app has found so far.
      */
     @Composable
     private fun LetterRingView(input: net.prototux.aare.ui.car.myplay.LetterRingInput, modifier: Modifier) {
         val ringKeys = net.prototux.aare.ui.car.myplay.LetterRing
-        var numbers by remember { androidx.compose.runtime.mutableStateOf(false) }
-        val keys = ringKeys.keys(numbers)
+        var page by remember { androidx.compose.runtime.mutableStateOf(net.prototux.aare.ui.car.myplay.LetterRing.Page.LOWER) }
+        val keys = ringKeys.keys(page)
         var at by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+        var cleared by remember { androidx.compose.runtime.mutableStateOf(false) }
         val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+        val scope = androidx.compose.runtime.rememberCoroutineScope()
+        var holdLeft by remember { androidx.compose.runtime.mutableStateOf<kotlinx.coroutines.Job?>(null) }
         LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+        LaunchedEffect(cleared) { if (cleared) { delay(1_500); cleared = false } }
         // LR-4: the taps' gesture coroutines keep the first lambda they saw; they reach the latest
         // input (a new one comes with every key typed) through this.
         val inputNow by androidx.compose.runtime.rememberUpdatedState(input)
         // LR-2: while something over the app holds the knob (a ringing call, a notice with buttons), Back is its.
-        androidx.activity.compose.BackHandler(enabled = !input.held()) { ringKeys.back(inputNow) }
+        // KB-3: Back leaves the ring; the text stays.
+        net.prototux.aare.ui.car.OverlayBackHandler("letter ring", enabled = !input.held()) { ringKeys.back(inputNow) }
         // Read from the state, not [keys]: keys that come together (down, then a turn) act before a recomposition.
-        fun press(i: Int) { at = i; ringKeys.keys(numbers).getOrNull(i)?.let { ringKeys.press(it, inputNow) } }
-        fun turnPage() { numbers = !numbers; at = 0 }
+        fun press(i: Int) { at = i; ringKeys.keys(page).getOrNull(i)?.let { page = ringKeys.press(it, page, inputNow) } }
+        fun turnPage() { val wasNumbers = page.numbers; page = page.next; if (wasNumbers != page.numbers) at = 0 }
+        fun delete() = ringKeys.delete(inputNow)
+        /** Pad left down: one delete now; held, more, then all ("Cleared"). Its release (or any other key) stops it. */
+        fun startDelete() {
+            holdLeft?.cancel()
+            delete()
+            holdLeft = scope.launch {
+                delay(ringKeys.REPEAT_AFTER_MS)
+                var held = ringKeys.REPEAT_AFTER_MS
+                while (held < ringKeys.CLEAR_AFTER_MS) { delete(); delay(ringKeys.REPEAT_EVERY_MS); held += ringKeys.REPEAT_EVERY_MS }
+                if (inputNow.query.isNotEmpty()) { ringKeys.clear(inputNow); cleared = true }
+            }
+        }
+        fun stopDelete() { holdLeft?.cancel(); holdLeft = null }
         Box(
-            modifier.fillMaxSize().testTag(LETTER_RING_TAG).focusRequester(focus).focusable()
+            modifier.fillMaxSize().testTag(LETTER_RING_TAG).focusRequester(focus)
+                // The Reviewer: the held delete stops when the ring loses the focus (its key's release would never come).
+                .onFocusChanged { f -> if (!f.isFocused) stopDelete() }
+                .focusable()
                 .onPreviewKeyEvent { e ->
-                    if (e.type != androidx.compose.ui.input.key.KeyEventType.KeyDown) return@onPreviewKeyEvent when (e.key) {
-                        Key.Tab, Key.DirectionLeft, Key.DirectionRight, Key.DirectionUp, Key.DirectionDown,
-                        Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> true
-                        else -> false
+                    if (e.type != androidx.compose.ui.input.key.KeyEventType.KeyDown) {
+                        if (e.key == Key.DirectionLeft) stopDelete()
+                        return@onPreviewKeyEvent when (e.key) {
+                            Key.Tab, Key.DirectionLeft, Key.DirectionRight, Key.DirectionUp, Key.DirectionDown,
+                            Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> true
+                            else -> false
+                        }
                     }
+                    if (e.key != Key.DirectionLeft) stopDelete()
                     when (e.key) {
-                        Key.Tab -> { at = ringKeys.move(at, if (e.isShiftPressed) -1 else 1, ringKeys.keys(numbers).size); true }
+                        Key.Tab -> { at = ringKeys.move(at, if (e.isShiftPressed) -1 else 1, ringKeys.keys(page).size); true }
                         Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> { press(at); true }
+                        Key.DirectionLeft -> { if (e.nativeKeyEvent.repeatCount == 0) startDelete(); true }
                         Key.DirectionRight -> { inputNow.submit(); true }
-                        Key.DirectionUp -> { inputNow.type(" "); true }
-                        Key.DirectionDown -> { turnPage(); true }
-                        // Free for now; kept so the focus never leaves the ring.
-                        Key.DirectionLeft -> true
+                        Key.DirectionDown -> { inputNow.type(" "); true }
+                        Key.DirectionUp -> { turnPage(); true }
                         else -> false
                     }
                 },
@@ -609,49 +637,59 @@ object OrbitSkin : MyPlaySkin {
                                 .size(if (on) LETTER_RINGED.dp else 52.dp).let { if (on) it.orbitFocus(true, accent, g.glass) else it } // no map under it: the halo is the ring's own glass, never a dark spill onto its neighbours
                                 .clip(CircleShape).background(if (on) accent else Color.Transparent).testTag(letterKeyTag(i))
                                 // LR-1: a tap types the key; not a focus stop (the ring owns the focus and its own ring).
-                                .pointerInput(numbers, i) { detectTapGestures { press(i) } },
+                                .pointerInput(page, i) { detectTapGestures { press(i) } },
                             contentAlignment = Alignment.Center,
                         ) {
-                            Text(c.toString(), style = TextStyle(fontSize = if (on) 36.sp else 28.sp, fontWeight = FontWeight.ExtraBold, color = if (on) onAccent else g.text), maxLines = 1)
+                            Text(ringKeys.shown(c, page).toString(), style = TextStyle(fontSize = if (on) 36.sp else 28.sp, fontWeight = FontWeight.ExtraBold, color = if (on) onAccent else g.text), maxLines = 1)
                         }
                     }
-                    Column(Modifier.width(440.dp), horizontalAlignment = Alignment.CenterHorizontally) { // KA-3: room for the hint strip
+                    // KB-3: the pad's four keys, where they are on the pad, round the inner circle; each is also a tap.
+                    @Composable fun padKey(tag: String, x: Int, y: Int, act: () -> Unit, content: @Composable () -> Unit) = Box(
+                        Modifier.offset(x.dp, y.dp).size(52.dp).clip(CircleShape).background(g.track).testTag(tag)
+                            .pointerInput(tag) { detectTapGestures { act() } },
+                        contentAlignment = Alignment.Center,
+                    ) { content() }
+                    padKey(LETTER_RING_DELETE_TAG, -172, 0, ::delete) {
+                        Icon(Icons.AutoMirrored.Rounded.Backspace, stringResource(R.string.myplay_letter_ring_delete_desc), Modifier.size(28.dp), tint = g.text)
+                    }
+                    padKey(LETTER_RING_SEARCH_TAG, 172, 0, { inputNow.submit() }) {
+                        Icon(Icons.Rounded.Search, stringResource(R.string.myplay_letter_ring_search_desc), Modifier.size(28.dp), tint = g.text)
+                    }
+                    padKey(LETTER_RING_SPACE_TAG, 0, 172, { inputNow.type(" ") }) {
+                        Icon(Icons.Rounded.SpaceBar, stringResource(R.string.myplay_letter_ring_space_desc), Modifier.size(28.dp), tint = g.text)
+                    }
+                    padKey(LETTER_RING_PAGE_TAG, 0, -172, ::turnPage) {
+                        // What pad up turns to: the shift arrow, then capitals, then the digits, then small letters.
+                        val pageWords = stringResource(R.string.myplay_letter_ring_page_desc)
+                        Text(if (page.next == net.prototux.aare.ui.car.myplay.LetterRing.Page.SHIFT) "⇧" else page.next.label,
+                            style = TextStyle(fontSize = 20.sp, fontWeight = FontWeight.Bold, color = g.text), maxLines = 1,
+                            modifier = Modifier.semantics { contentDescription = pageWords })
+                    }
+                    Column(Modifier.width(300.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Row(
-                            Modifier.width(320.dp).height(60.dp).clip(RoundedCornerShape(30.dp)).background(g.glass).border(2.dp, accent, RoundedCornerShape(30.dp))
-                                .padding(horizontal = 18.dp).testTag(LETTER_RING_TEXT_TAG),
+                            Modifier.width(280.dp).height(56.dp).clip(RoundedCornerShape(28.dp)).background(g.glass).border(2.dp, accent, RoundedCornerShape(28.dp))
+                                .padding(horizontal = 16.dp).testTag(LETTER_RING_TEXT_TAG),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Icon(Icons.Rounded.Search, null, Modifier.size(26.dp), tint = g.secondary)
-                            Spacer(Modifier.width(10.dp))
-                            if (input.query.isEmpty()) Text(input.hint, style = TextStyle(fontSize = 26.sp, color = g.secondary), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            else Text(input.query + "|", style = TextStyle(fontSize = 30.sp, fontWeight = FontWeight.Bold, color = g.text), maxLines = 1, overflow = TextOverflow.StartEllipsis)
+                            if (input.query.isEmpty()) Text(input.hint, style = TextStyle(fontSize = 24.sp, color = g.secondary), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            else Text(input.query + "|", style = TextStyle(fontSize = 28.sp, fontWeight = FontWeight.Bold, color = g.text), maxLines = 1, overflow = TextOverflow.StartEllipsis)
                         }
-                        // KA-2: the slim strip of what the other keys do; each word is also a tap.
-                        Row(
-                            Modifier.padding(top = 8.dp).testTag(LETTER_RING_HINTS_TAG),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            @Composable fun hint(text: Int, tag: String, act: () -> Unit) = Text(
-                                stringResource(text), style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = g.secondary), maxLines = 1, // KA-3 (#9): the 18 sp floor
-                                modifier = Modifier.clip(RoundedCornerShape(14.dp)).background(g.track).testTag(tag)
-                                    .pointerInput(tag) { detectTapGestures { act() } }.padding(horizontal = 9.dp, vertical = 5.dp),
-                            )
-                            hint(R.string.myplay_letter_ring_hint_delete, LETTER_RING_DELETE_TAG) { ringKeys.back(inputNow) }
-                            hint(R.string.myplay_letter_ring_hint_search, LETTER_RING_SEARCH_TAG) { inputNow.submit() }
-                            hint(R.string.myplay_letter_ring_hint_space, LETTER_RING_SPACE_TAG) { inputNow.type(" ") }
-                            hint(if (numbers) R.string.myplay_letter_ring_hint_letters else R.string.myplay_letter_ring_hint_numbers, LETTER_RING_PAGE_TAG) { turnPage() }
-                        }
+                        // KB-3: the page, clearly (abc / Abc / ABC / 123); "Cleared" for a moment after pad left held.
                         Text(
-                            keys[at.coerceIn(0, keys.size - 1)].toString(),
-                            style = TextStyle(fontSize = 96.sp, lineHeight = 100.sp, fontWeight = FontWeight.ExtraBold, color = accent), maxLines = 1,
+                            if (cleared) stringResource(R.string.myplay_letter_ring_cleared) else page.label,
+                            style = TextStyle(fontSize = 20.sp, fontWeight = FontWeight.Bold, color = if (cleared) accent else g.secondary), maxLines = 1,
+                            modifier = Modifier.padding(top = 6.dp).clip(RoundedCornerShape(12.dp)).background(g.track).padding(horizontal = 12.dp, vertical = 2.dp)
+                                .testTag(LETTER_RING_PAGE_LABEL_TAG),
                         )
-                        Text(stringResource(R.string.myplay_letter_ring_push), style = TextStyle(fontSize = 20.sp, color = g.secondary), maxLines = 1)
+                        Text(
+                            ringKeys.shown(keys[at.coerceIn(0, keys.size - 1)], page).toString(),
+                            style = TextStyle(fontSize = 84.sp, lineHeight = 88.sp, fontWeight = FontWeight.ExtraBold, color = accent), maxLines = 1,
+                        )
                         input.found?.let { n ->
                             Text(
                                 pluralStringResource(R.plurals.myplay_letter_ring_found, n, n),
                                 style = TextStyle(fontSize = 20.sp, color = g.secondary), maxLines = 1,
-                                modifier = Modifier.padding(top = 6.dp).testTag(LETTER_RING_FOUND_TAG),
+                                modifier = Modifier.testTag(LETTER_RING_FOUND_TAG),
                             )
                         }
                     }
@@ -669,7 +707,7 @@ object OrbitSkin : MyPlaySkin {
     const val LETTER_RING_TAG = "orbit_letter_ring"
     const val LETTER_RING_TEXT_TAG = "orbit_letter_ring_text"
     const val LETTER_RING_FOUND_TAG = "orbit_letter_ring_found"
-    const val LETTER_RING_HINTS_TAG = "orbit_letter_ring_hints"
+    const val LETTER_RING_PAGE_LABEL_TAG = "orbit_letter_ring_page_label"
     const val LETTER_RING_DELETE_TAG = "orbit_letter_ring_delete"
     const val LETTER_RING_SEARCH_TAG = "orbit_letter_ring_search"
     const val LETTER_RING_SPACE_TAG = "orbit_letter_ring_space"
@@ -719,7 +757,20 @@ object OrbitSkin : MyPlaySkin {
                             // setting says, fitted to the disc; else the distance.
                             val hubStyle = TextStyle(fontSize = HUB_TIME_SP.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold, color = g.text)
                             if (trip?.timeLeft != null || trip?.arrival != null) {
-                                HubTime(trip.timeLeft, trip.arrival, hubStyle)
+                                // ET-2: the ring's inside is measured at the line's own height, under the
+                                // speed, the km/h (and the source mark) as they are drawn at this text size.
+                                val measurer = rememberTextMeasurer()
+                                val density = LocalDensity.current
+                                val marked = net.prototux.aare.ui.car.myplay.LocalSpeedSourceMark.current && speed != null
+                                val room = remember(measurer, density, marked, hubStyle) {
+                                    fun h(t: String, st: TextStyle) = measurer.measure(t, st, maxLines = 1).size.height.toFloat()
+                                    val above = h("88", TextStyle(fontSize = 64.sp, lineHeight = 64.sp, fontWeight = FontWeight.ExtraBold)) +
+                                        h("km/h", TextStyle(fontSize = 24.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold)) +
+                                        (if (marked) h("GPS", TextStyle(fontSize = 12.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold)) else 0f)
+                                    val line = h("8", hubStyle)
+                                    with(density) { hubTimeRoom(HUB_INNER_RADIUS.toPx(), above, line).toDp() }
+                                }
+                                HubTime(trip.timeLeft, trip.arrival, hubStyle, room)
                             } else trip?.distanceLeft?.let {
                                 FitText(it, hubStyle, 150.dp)
                             } ?: trip?.thisDrive?.let {
@@ -813,11 +864,15 @@ object OrbitSkin : MyPlaySkin {
                         if (arrival != null) {
                             // "10:31 AM" in 12 hour style is wider than the ring: shrink it to fit.
                             FitText(arrival, Orbit.Type.clock.copy(color = g.text), 150.dp)
-                            (trip.timeLeft ?: trip.distanceLeft)?.let { Text(it, style = TextStyle(fontSize = 24.sp, color = g.secondary), maxLines = 1) }
+                            // ET-2: under it, measured into the ring's narrower lower part ("23h 59m" before smaller).
+                            net.prototux.aare.ui.car.myplay.FittedTripTime(trip.timeLeft ?: trip.distanceLeft, null, TextStyle(fontSize = 24.sp, color = g.secondary),
+                                136.dp, twoLines = false, HUB_TIME_FLOOR_SP.sp, HUB_LEFT_TAG)
                         } else if (trip?.timeLeft != null) {
-                            // ET-1: the time left only (as set): in the arrival's place.
-                            FitText(trip.timeLeft, Orbit.Type.clock.copy(color = g.text), 150.dp)
-                            trip.distanceLeft?.let { Text(it, style = TextStyle(fontSize = 24.sp, color = g.secondary), maxLines = 1) }
+                            // ET-1: the time left only (as set): in the arrival's place. ET-2: measured, compact before smaller.
+                            net.prototux.aare.ui.car.myplay.FittedTripTime(trip.timeLeft, null, Orbit.Type.clock.copy(color = g.text),
+                                150.dp, twoLines = false, HUB_TIME_FLOOR_SP.sp, HUB_TIME_TAG)
+                            trip.distanceLeft?.let { net.prototux.aare.ui.car.myplay.FittedTripTime(it, null, TextStyle(fontSize = 24.sp, color = g.secondary),
+                                136.dp, twoLines = false, HUB_TIME_FLOOR_SP.sp, HUB_LEFT_TAG) }
                         } else {
                             Icon(Icons.Rounded.DonutLarge, null, Modifier.size(64.dp), tint = nav)
                             Text(stringResource(R.string.myplay_hub_menu), style = TextStyle(fontSize = 24.sp, color = g.secondary))
@@ -1065,49 +1120,36 @@ object OrbitSkin : MyPlaySkin {
         OrbitRing(progress, 152.dp, 7.dp, colour, track, modifier.progressSemantics(progress), content)
     }
 
-    /** One line of [text] in [style], made smaller when it is wider than [width]. */
-    /** ET-1 follow-up: the speed disc's route time: one line, two lines, or the time left alone. */
-    enum class HubTimeLayout { ONE_LINE, TWO_LINES, LEFT_ONLY }
-
-    /** The speed disc's time text at full size, and the smallest it may be fitted to (the Reviewer, O8-1: read at a glance). */
+    /** The speed disc's time text at full size, and the smallest it may be (the Reviewer, O8-1: read at a glance). */
     const val HUB_TIME_SP = 26f
     const val HUB_TIME_FLOOR_SP = 18f
 
-    /**
-     * ET-1 follow-up, pure: "time left · arrival" on one line while it fits at [HUB_TIME_FLOOR_SP] or
-     * more ([oneLineFit]: the scale that fits it); else the two on two lines, while each fits so
-     * ([twoLineFit]: the smaller of the two scales); else the time left alone (the arrival stays on
-     * the plain hub and the trip card).
-     */
-    fun hubTimeLayout(oneLineFit: Float, twoLineFit: Float): HubTimeLayout = when {
-        oneLineFit * HUB_TIME_SP >= HUB_TIME_FLOOR_SP -> HubTimeLayout.ONE_LINE
-        twoLineFit * HUB_TIME_SP >= HUB_TIME_FLOOR_SP -> HubTimeLayout.TWO_LINES
-        else -> HubTimeLayout.LEFT_ONLY
-    }
-
     const val HUB_TIME_TAG = "orbit_hub_time"
+    const val HUB_LEFT_TAG = "orbit_hub_left"
 
+    /**
+     * ET-2 (the owner: the time "just goes out of frame"): the speed disc's route time, measured into
+     * the 150 units it has under the speed: "1 h 47 min · 11:42 PM", "1h 47m · 11:42 PM", smaller down
+     * to 18 sp, else the time left alone. One line only: two lines under the speed reach into the ring
+     * (the ET-1 follow-up's two lines did, at the bottom).
+     */
     @Composable
-    private fun HubTime(left: String?, arrival: String?, style: TextStyle) {
-        val measurer = rememberTextMeasurer()
-        val room = with(LocalDensity.current) { 150.dp.toPx() }
-        fun fit(t: String?): Float {
-            if (t == null) return 1f
-            val needed = measurer.measure(t, style, maxLines = 1).size.width
-            return if (needed > room && needed > 0) room / needed else 1f
-        }
-        val one = net.prototux.aare.ui.car.myplay.TripTime.line(left, arrival, net.prototux.aare.ui.car.myplay.TripTimeShow.BOTH).orEmpty()
-        val layout = remember(left, arrival, style) { hubTimeLayout(fit(one), minOf(fit(left), fit(arrival))) }
-        Column(Modifier.testTag(HUB_TIME_TAG + "_" + layout.name.lowercase()), horizontalAlignment = Alignment.CenterHorizontally) {
-            when {
-                layout == HubTimeLayout.ONE_LINE || left == null || arrival == null -> FitText(one, style, 150.dp)
-                layout == HubTimeLayout.TWO_LINES -> {
-                    FitText(left, style, 150.dp)
-                    FitText(arrival, style.copy(color = glass().secondary), 150.dp)
-                }
-                else -> FitText(left, style, 150.dp)
-            }
-        }
+    private fun HubTime(left: String?, arrival: String?, style: TextStyle, room: androidx.compose.ui.unit.Dp) =
+        net.prototux.aare.ui.car.myplay.FittedTripTime(left, arrival, style, room, twoLines = false, HUB_TIME_FLOOR_SP.sp, HUB_TIME_TAG)
+
+    /** ET-2: the inside of the speed disc's ring (its 184 across, less the 9 wide ring). */
+    val HUB_INNER_RADIUS = 83.dp
+
+    /**
+     * ET-2, pure: the width inside a ring of [radius] for the line under [above] (the speed and km/h,
+     * stacked, all centred in the ring), [line] high: the chord at the line's glyphs' far edge, less a
+     * little air. All in px. Low in the circle it is narrower than across the middle.
+     */
+    fun hubTimeRoom(radius: Float, above: Float, line: Float): Float {
+        val centreToLine = (above + line) / 2f - line / 2f
+        val glyphs = centreToLine + line * 0.35f
+        val half = kotlin.math.sqrt((radius * radius - glyphs * glyphs).coerceAtLeast(0f))
+        return (2f * half - radius * 0.06f).coerceAtLeast(0f)
     }
 
     @Composable
@@ -1345,7 +1387,7 @@ object OrbitSkin : MyPlaySkin {
     private fun dialAccent(e: net.prototux.aare.ui.car.myplay.DialEntry, night: Boolean): Color = Orbit.accent(
         e.world ?: when (e.target) {
             net.prototux.aare.ui.car.myplay.DialTarget.Audiobooks, net.prototux.aare.ui.car.myplay.DialTarget.Lyrics,
-            net.prototux.aare.ui.car.myplay.DialTarget.Sub -> World.MUSIC
+            net.prototux.aare.ui.car.myplay.DialTarget.Sub, net.prototux.aare.ui.car.myplay.DialTarget.SubToggle -> World.MUSIC
             else -> World.APPS
         }, night,
     )
@@ -1366,7 +1408,7 @@ object OrbitSkin : MyPlaySkin {
                     net.prototux.aare.ui.car.myplay.DialTarget.Home -> Icons.Rounded.Home
                     net.prototux.aare.ui.car.myplay.DialTarget.Nothing -> Icons.Rounded.Block
                     net.prototux.aare.ui.car.myplay.DialTarget.Blackout -> Icons.Rounded.DarkMode
-                    net.prototux.aare.ui.car.myplay.DialTarget.Sub -> Icons.Rounded.Speaker
+                    net.prototux.aare.ui.car.myplay.DialTarget.Sub, net.prototux.aare.ui.car.myplay.DialTarget.SubToggle -> Icons.Rounded.Speaker
                     else -> Icons.Rounded.Apps
                 }, null, Modifier.size(size), tint = tint,
             )

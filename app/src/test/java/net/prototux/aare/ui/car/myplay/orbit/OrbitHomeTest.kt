@@ -256,7 +256,8 @@ class OrbitHomeTest {
         show()
         rule.onNodeWithText("350 m").assertExists()
         rule.onNodeWithText("Hauptstraße").assertExists()
-        rule.onNodeWithText("18 min", substring = true).assertExists()
+        // ET-2: whole, or with its units shortened, as it fits.
+        assert(rule.onAllNodes(androidx.compose.ui.test.hasText("18 min", substring = true).or(androidx.compose.ui.test.hasText("18m", substring = true))).fetchSemanticsNodes().isNotEmpty())
         // SC-2: the song's title beside the music ring again.
         rule.onNodeWithText(PadWalkStates.SONG_TITLE).assertExists()
         val engine = rule.onNodeWithTag(ENGINE_TAG)

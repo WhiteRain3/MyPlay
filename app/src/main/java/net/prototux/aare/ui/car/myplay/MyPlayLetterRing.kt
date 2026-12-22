@@ -22,7 +22,7 @@ class LetterRingInput(
     val backspace: () -> Unit,
     /** Search: the app is told, and the ring closes onto the results. */
     val submit: () -> Unit,
-    /** The ring closes, the text stays (Back with nothing typed). */
+    /** The ring closes, the text stays (Back). */
     val hide: () -> Unit,
     /**
      * LR-2: true while something over the app holds the knob (a ringing call, a notice with
@@ -41,19 +41,41 @@ val LocalLetterRing = staticCompositionLocalOf<(@Composable (LetterRingInput, Mo
 /**
  * The ring's keys and how the knob moves on them (pure, for the skin and the tests).
  *
- * KA-2 (the owner): the ring holds only characters. The rest is on keys round it: Back deletes the
- * last character (with nothing typed it closes the ring; held, it clears the text), pad right
- * searches, pad up types a space, pad down turns the ring between letters and numbers.
+ * KB-3 (the owner): the ring holds only characters; the pad does the rest.
+ * - Pad left deletes the last character; held, it repeats, and after about a second it clears all.
+ * - Pad right searches.
+ * - Pad down types a space.
+ * - Pad up turns the page: abc, then Abc (the next letter only in capitals, as a phone's shift),
+ *   then ABC (capitals until turned again), then 123 (digits and marks), then abc again.
+ * - Back leaves the ring and keeps the text (only pad left deletes).
  */
 object LetterRing {
     /** A to Z, clockwise from the top. */
     val LETTERS: List<Char> = ('A'..'Z').toList()
 
-    /** Pad down's other ring: the digits (house numbers), then the marks that are in names and addresses. */
+    /** The numbers page: the digits (house numbers), then the marks that are in names and addresses. */
     val NUMBERS: List<Char> = ('0'..'9').toList() + listOf('-', '.', ',', '\'', '&', '/')
 
-    /** The keys of the ring shown: [numbers] or the letters. */
-    fun keys(numbers: Boolean): List<Char> = if (numbers) NUMBERS else LETTERS
+    /** KB-3: the ring's page, which pad up turns. */
+    enum class Page(val label: String) {
+        /** Small letters. */
+        LOWER("abc"),
+        /** The next letter in capitals, then small again (a phone's shift). */
+        SHIFT("Abc"),
+        /** Capitals until the page is turned again. */
+        UPPER("ABC"),
+        NUMBERS("123");
+
+        /** Pad up: the page after this one, round. */
+        val next: Page get() = entries[(ordinal + 1) % entries.size]
+        val numbers: Boolean get() = this == NUMBERS
+    }
+
+    /** The keys of [page]. */
+    fun keys(page: Page): List<Char> = if (page.numbers) NUMBERS else LETTERS
+
+    /** The key shown on [page]: small letters on abc, capitals on Abc and ABC. */
+    fun shown(c: Char, page: Page): Char = if (page == Page.LOWER) c.lowercaseChar() else c
 
     /** The key [by] steps (a knob detent each; negative: back) from [index], round a ring of [size] keys. */
     fun move(index: Int, by: Int, size: Int = LETTERS.size): Int = Math.floorMod(index + by, size)
@@ -61,12 +83,23 @@ object LetterRing {
     /** Where key [index] of [size] sits, in degrees (0 = right, clockwise; -90 = top), in the middle of its share. */
     fun angleDeg(index: Int, size: Int = LETTERS.size): Float = -90f + 360f / size * (index + 0.5f)
 
-    /** Types [c] (a letter in lower case, as the design's field shows). */
-    fun press(c: Char, input: LetterRingInput) = input.type(c.lowercaseChar().toString())
+    /** Types [c] as [page] shows it; returns the page after it (Abc goes back to abc after one letter). */
+    fun press(c: Char, page: Page, input: LetterRingInput): Page {
+        input.type(shown(c, page).toString())
+        return if (page == Page.SHIFT) Page.LOWER else page
+    }
 
-    /** Back: deletes the last character; with nothing typed, closes the ring. */
-    fun back(input: LetterRingInput) = if (input.query.isEmpty()) input.hide() else input.backspace()
+    /** Pad left: the last character goes. */
+    fun delete(input: LetterRingInput) = input.backspace()
 
-    /** Back held: the whole text goes (the ring stays open). */
+    /** Pad left held about a second: the whole text goes (the ring stays open). */
     fun clear(input: LetterRingInput) = repeat(input.query.length) { input.backspace() }
+
+    /** Back: the ring closes, the text stays. */
+    fun back(input: LetterRingInput) = input.hide()
+
+    /** Pad left held: deletes repeat after [REPEAT_AFTER_MS], one each [REPEAT_EVERY_MS]; at [CLEAR_AFTER_MS] all goes. */
+    const val REPEAT_AFTER_MS = 400L
+    const val REPEAT_EVERY_MS = 100L
+    const val CLEAR_AFTER_MS = 1_000L
 }

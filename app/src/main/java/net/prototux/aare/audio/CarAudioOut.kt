@@ -32,6 +32,16 @@ class CarAudioOut(
     }
 
     @Volatile private var running = false
+    /** LS-1: chunks waiting in our queue now (the capture thread writes it, the sampler reads it). */
+    @Volatile private var queuedNow = 0
+    /** LS-1: the stream (re)started (capture thread): the lyrics' estimate starts again. */
+    @Volatile var onStreamStart: (() -> Unit)? = null
+
+    /**
+     * LS-1: how far behind real time MyPlay's own path to the car is now, in ms (our queue and the
+     * chunks the car hasn't taken yet); null while no stream plays. The head unit's own share is not in it.
+     */
+    fun pipelineMs(): Long? = if (!playing || !channel.started) null else ((queuedNow + channel.inFlight) * chunkMs).toLong()
     private var thread: Thread? = null
     /** Length of one message's audio, in ms (Android Auto's chunk size, see [chunkBytes]). */
     private val chunkMs: Double = channel.config?.let { 1000.0 * chunkBytes(it.samplingRate, it.numberOfChannels) / (2 * it.numberOfChannels) / it.samplingRate } ?: 20.0
@@ -116,6 +126,8 @@ class CarAudioOut(
                 noteAckMode()
                 val now = SystemClock.elapsedRealtime()
                 if (!isSilent(buf, 10, chunk)) lastSound = now
+                queuedNow = queued.size
+                if (playing && channel.started) maxPipelineMs = maxOf(maxPipelineMs, ((queued.size + channel.inFlight) * chunkMs).toLong())
                 val ts = clockStartUs + frames * 1_000_000L / rate
                 frames += chunk / (2 * channels)
                 if (!playing && lastSound == now) {
@@ -137,6 +149,7 @@ class CarAudioOut(
                     channel.startPlayback()
                     if (!channel.started) { queue(ts); continue }
                     startedAtMs = now; maxQueued = queued.size; focusDropped = 0; underflowsAtStart = channel.underflows
+                maxPipelineMs = 0; onStreamStart?.invoke()
                     // Prompts keep their whole start; media keeps only a little, or it would lag
                     // behind real time (video lip sync) for the whole stream. Use the base backlog,
                     // not a raised one left over from the last stream's underflow.
@@ -188,6 +201,8 @@ class CarAudioOut(
 
     @Volatile private var startedAtMs = 0L
     private var maxQueued = 0
+    /** LS-1: the most our path lagged during this stream, for its log line. */
+    @Volatile private var maxPipelineMs = 0L
     private var focusDropped = 0
     private var underflowsAtStart = 0
 
@@ -196,7 +211,7 @@ class CarAudioOut(
         if (!channel.started) return
         DiagLog.add("car audio ($label): stream ${(now - startedAtMs) / 1000.0} s, sent ${channel.streamSent}, " +
             "${channel.streamAcks} acks, window ${channel.maxUnacked}, longest ack wait ${channel.maxAckGapMs} ms, " +
-            "backlog max $maxQueued, car underflows ${channel.underflows - underflowsAtStart}" +
+            "backlog max $maxQueued, car underflows ${channel.underflows - underflowsAtStart}, our lag max $maxPipelineMs ms" +
             if (focusDropped > 0) ", $focusDropped chunks muted (no focus)" else "")
     }
 
