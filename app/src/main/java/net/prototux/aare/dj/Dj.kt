@@ -2,6 +2,7 @@ package net.prototux.aare.dj
 
 import android.content.ComponentName
 import android.content.Context
+import android.content.SharedPreferences
 import android.os.Handler
 import android.os.Looper
 import androidx.media3.common.MediaItem
@@ -22,7 +23,7 @@ import net.prototux.aare.books.AudiobookService
 object Dj {
     private val _state = MutableStateFlow(DjState())
     val state: StateFlow<DjState> get() = _state
-    private var playback: DjPlayback? = null
+    internal var playback: DjPlayback? = null
 
     private fun rooms(context: Context) = File(context.cacheDir, "dj")
     fun store(context: Context) = AnalysisStore(File(context.noBackupFilesDir, "dj"))
@@ -40,7 +41,18 @@ object Dj {
         val settings = Settings(app)
         DecodedSong.sweep(rooms(app))
         DjPlayback(PhoneSongs(app), store(app), decoder(app), PhoneOutput(), PhoneFocus(app), Handler(Looper.getMainLooper()), { settings.djOrder }, settings.djStyle)
-            .also { p -> playback = p; p.changed += ::follow }
+            .also { p -> playback = p; p.changed += ::follow; p.desk.parked = { parked() }; followStyle(settings, p) }
+    }
+
+    private var unfollow: () -> Unit = {}
+
+    /** The style set on the phone (or by a restored backup) counts from the next mix on, not from the next start. */
+    internal fun followStyle(settings: Settings, p: DjPlayback) {
+        unfollow()
+        // Android keeps the listener weakly: [unfollow] holds it. A null key: everything was cleared.
+        val l = SharedPreferences.OnSharedPreferenceChangeListener { _, key -> if (key == null || key == KEY_DJ_STYLE) p.style(settings.djStyle) }
+        settings.registerListener(l)
+        unfollow = { settings.unregisterListener(l) }
     }
 
     private fun follow(s: DjState) {
@@ -49,11 +61,21 @@ object Dj {
         // Counts and kinds only: never a title, a file or a folder.
         if (s.problem != null && s.problem != was.problem) DiagLog.add("dj: ${s.problem.name.lowercase()}")
         if (s.mixing != was.mixing) DiagLog.add(if (s.mixing) "dj: mix starts (${s.style.name.lowercase()})" else "dj: mix over")
+        if ((s.decks == null) != (was.decks == null)) DiagLog.add(if (s.decks != null) "dj: two decks" else "dj: Auto DJ has the decks")
         if (s.cantMix > was.cantMix) DiagLog.add("dj: ${s.cantMix} songs can't be mixed")
     }
 
+    /** The car's own word that it stands, as for videos; passenger mode does not lift it, and unknown counts as moving. */
+    internal var parked: () -> Boolean = { net.prototux.aare.host.CarRuntime.active?.ui?.videoParked == true }
+
+    /** The two decks, or null when the DJ is not on. They refuse everything unless [parked]. */
+    val desk: DjDesk? get() = playback?.desk
+
+    /** The car's word may have changed (it moves, its session began or ended): not parked, Auto DJ has the decks back. */
+    fun checkParked() { if (!parked()) desk?.close() }
+
     /** The service is going away. */
-    fun close() { playback?.release(); playback = null; _state.value = DjState() }
+    fun close() { unfollow(); unfollow = {}; playback?.release(); playback = null; _state.value = DjState() }
 
     /** Starts Auto DJ through the service (so that it may play on by itself), from the set source unless [source] says. */
     fun start(context: Context, source: String? = null) {

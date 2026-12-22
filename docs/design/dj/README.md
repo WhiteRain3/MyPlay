@@ -1,7 +1,7 @@
 # DJ: Auto DJ and two decks (design)
 
 Approved by the owner on 2026-12-22 ("Build both", through the dispatcher). The speed test is done
-([stretch/README.md](stretch/README.md)) and Auto DJ is built (see [Built so far](#built-so-far)); the two decks are not. The pictures are drawings, not screenshots. Figures marked *estimate* have
+([stretch/README.md](stretch/README.md)) and Auto DJ and the two decks are built (see [Built so far](#built-so-far)). The pictures below are drawings, not screenshots. Figures marked *estimate* have
 not been measured; stage 1 measures them.
 
 ## In short
@@ -310,7 +310,28 @@ needs none so far, and the interface leaves room for it.
 - **Left out:** the mix's place on the home's song ring. The clock now sits on that part of the ring and would hide it.
 - **Backup:** the order and the style; not the source or the folders, which belong to the phone.
 
-Still to do: the phone's page, the two decks, and trying it on a phone and in the car (nothing here has been).
+**Two decks, playable** (built 2026-12-22):
+
+| File | What |
+|---|---|
+| `TwoDecks` | The hand mixer over the same `Mixer`: play, cue, loops, sync, tempo, crossfader, filter, EQ; taking over from Auto DJ and giving back |
+| `DjDesk` | The decks for the screen, on the main thread; every command is refused unless the car is parked |
+| `ui/car/myplay/DecksUi.kt` | The screen, the knob's modes and stops, the song list |
+| `ui/car/ScreenKeys.kt`, `car/CarInputs.kt` | A screen on top may take Menu (`onMenu`) and play/pause, next, previous (`onMedia`) first; a ringing call still goes before it |
+
+- **Opening it:** pad up (or a tap on "Two decks") on Auto DJ's screen, while parked. What Auto DJ plays goes on without a gap.
+- **Parked:** the car's own word, as for videos (`CarUiState.videoParked`); no word counts as moving, and passenger mode lifts nothing. It is checked
+  where the screen is drawn, for every command, and when the car's word, its session or the screen changes (`Dj.checkParked`). The decks are gone
+  in the next frame, the notice shows for 5 s, and they do not come back by themselves at the next stop.
+- **Handing over:** both decks heard: the fade is finished within 16 beats, on the beat. One heard: it plays on, and the other song comes next. All paused: it stays paused.
+- **Sync:** a deck that starts takes the playing one's speed and begins on its next beat, bar on bar. Songs too far apart, or without a clear beat, have no Sync.
+- **A call or an alert** has the knob; the mode buttons make room for it.
+- **EQ** only takes away: Low, Mid and High go from off to normal, never above. The sub is never touched.
+- "Two decks: next knob mode" is a button action, for cars whose Menu does not reach MyPlay.
+
+Screenshots of both are in [built/](built/).
+
+Still to do: the phone's page, and trying it on a phone and in the car (nothing here has been).
 
 ## Left out
 

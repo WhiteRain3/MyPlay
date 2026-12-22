@@ -307,4 +307,52 @@ class CarInputsTest {
         settle()
         assertTrue(host.events.isEmpty())
     }
+
+    /** DJ-1: the screen on top has Menu and the media keys first; what it leaves goes its usual way, and a ringing call is before it. */
+    @Test fun theScreenOnTopHasMenuAndMediaFirst() {
+        val keys = net.prototux.aare.ui.car.ScreenKeys
+        val got = ArrayList<String>()
+        var takes = true
+        val screen = net.prototux.aare.ui.car.ScreenKeys.Screen("decks", pushesWait = true, onMenu = { got += "menu"; takes }, onMedia = { got += it.id; takes }) { _, _ -> true }
+        keys.add(screen)
+        try {
+            for (code in listOf(KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_NEXT, KeyEvent.KEYCODE_MEDIA_PREVIOUS)) { tap(code); settle() }
+            assertEquals(listOf("menu", "play_pause", "next", "previous"), got)
+            assertEquals(0, media.playPauses + media.nexts + media.previouses)
+            takes = false
+            for (code in listOf(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_NEXT)) { tap(code); settle() }
+            assertEquals(listOf(1, 1), listOf(media.playPauses, media.nexts))
+            takes = true
+            got.clear()
+            runtime.ui.call = net.prototux.aare.ui.car.CarCall(ringing = true, name = "Anna K.", sinceMs = 1L)
+            for (code in listOf(KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)) { tap(code); settle() }
+            assertTrue("$got", got.isEmpty())
+        } finally {
+            runtime.ui.call = null
+            keys.remove(screen)
+        }
+        tap(KeyEvent.KEYCODE_MEDIA_NEXT); settle()
+        assertEquals("gone: as before", 2, media.nexts)
+    }
+
+    /** DJ-1: two and three pushes of the knob are the decks' next and previous cue; one still reaches the screen as a push. */
+    @Test fun doubleAndTriplePushesReachTheScreenOnTop() {
+        val keys = net.prototux.aare.ui.car.ScreenKeys
+        val got = ArrayList<String>()
+        val screen = net.prototux.aare.ui.car.ScreenKeys.Screen("decks", pushesWait = true, onMedia = { got += it.id; true }) { _, _ -> true }
+        keys.add(screen)
+        try {
+            repeat(2) { tap(KeyEvent.KEYCODE_DPAD_CENTER); idle(60) }
+            settle()
+            assertEquals(listOf("next"), got)
+            repeat(3) { tap(KeyEvent.KEYCODE_DPAD_CENTER); idle(60) }
+            settle()
+            assertEquals(listOf("next", "previous"), got)
+            assertTrue("no push on the way: ${codes()}", host.events.isEmpty())
+            tap(KeyEvent.KEYCODE_DPAD_CENTER); settle()
+            assertEquals(2, got.size)
+            assertEquals(listOf(KeyEvent.KEYCODE_DPAD_CENTER), host.events.map { it.keyCode }.distinct())
+            assertEquals(0, media.nexts + media.previouses)
+        } finally { keys.remove(screen) }
+    }
 }

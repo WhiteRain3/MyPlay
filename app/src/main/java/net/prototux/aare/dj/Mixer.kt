@@ -55,6 +55,8 @@ class Deck internal constructor(private val rate: Int, block: Int) {
     /** The beat on the line, counting on through loops and jumps. */
     val beat: Double get() = tape.beat(ideal)
     val loopBeats: Int get() = tape.loopLength
+    /** Seconds into the song. */
+    val loopFrom: Double get() = tape.loopStart.toDouble() / rate
     /** Really sounding: playing, or still fading out. */
     internal val sounding: Boolean get() = song != null && (playing || open > 0f)
     /** How far, in seconds, the sound strays from [position] right now. */
@@ -112,6 +114,12 @@ class Deck internal constructor(private val rate: Int, block: Int) {
         val at = if (onBeat && g != null) Math.round(tape.nextBeat(soon.toDouble())) else soon
         tape.jump(at, place)
     }
+
+    /** A jump is still ahead, or only just behind. */
+    val jumping: Boolean get() = tape.jumpWaiting
+
+    /** In [frames] of the song, goes on from [to] seconds; the two decks need not be on a beat for it. */
+    internal fun jump(frames: Double, to: Double) = tape.jump(Math.round(ideal + frames), Math.round(to.coerceIn(0.0, duration) * rate))
 
     /** Loops [beats] beats from the beat now playing; false when they do not fit. */
     fun loop(beats: Int): Boolean {
@@ -197,6 +205,23 @@ class Mixer(val rate: Int) {
     private val one = FloatArray(2 * BLOCK)
     private val two = FloatArray(2 * BLOCK)
     private val limiter = Limiter(rate)
+
+    /** Gets each song's sound that is needed no more, to close it (which may take a moment: not here). */
+    var onDrop: (Pcm) -> Unit = { it.close() }
+    /** All that was handed in and not yet dropped. */
+    private val mine = ArrayList<Pcm>(4)
+
+    /** Takes over one use of [p]. */
+    internal fun own(p: Pcm) { if (mine.none { it === p }) mine += p }
+
+    /** Drops what is on no deck, except [a] and [b]. */
+    internal fun tidy(a: Pcm? = null, b: Pcm? = null) {
+        var i = mine.size
+        while (--i >= 0) {
+            val p = mine[i]
+            if (this.a.song?.pcm !== p && this.b.song?.pcm !== p && a !== p && b !== p) { mine.removeAt(i); onDrop(p) }
+        }
+    }
 
     private var leader: Deck? = null
     private var perBeat = 1.0

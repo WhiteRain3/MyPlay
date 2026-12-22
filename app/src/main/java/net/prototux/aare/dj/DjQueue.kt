@@ -1,6 +1,6 @@
 package net.prototux.aare.dj
 
-/** Which song comes after which: every song once before any comes again. Pure; one thread. */
+/** Which song comes after which: every song once before any comes again. Pure; any thread. */
 class DjQueue(private val songs: List<DjSong>, var lead: SongOrder.Lead, private val known: (DjSong) -> SongAnalysis?) {
     private val byId = songs.associateBy { it.id }
     private val left = LinkedHashSet(songs.map { it.id })
@@ -21,18 +21,37 @@ class DjQueue(private val songs: List<DjSong>, var lead: SongOrder.Lead, private
     }
 
     /** More is known about a song now. */
-    fun learned(s: DjSong) { facts.remove(s.id) }
+    @Synchronized fun learned(s: DjSong) { facts.remove(s.id) }
 
-    fun started(s: DjSong) {
+    @Synchronized fun started(s: DjSong) {
         if (now != null && now != s) last = now
         now = s
         left.remove(s.id)
     }
 
-    fun failed(s: DjSong) { bad += s.id; left.remove(s.id); if (last == s) last = null }
+    @Synchronized fun failed(s: DjSong) { bad += s.id; left.remove(s.id); if (last == s) last = null }
+
+    /** All that can be played, the best to go with [other] first; [query]: only those with it in the title or the artist. */
+    @Synchronized fun picks(other: DjSong?, query: String): List<DjPick> {
+        val to = other?.let(::facts)
+        val words = plain(query).split(' ').filter { it.isNotEmpty() }
+        val some = songs.filter { s -> s.id !in bad && s.id != other?.id && (words.isEmpty() || plain(s.title + " " + s.artist.orEmpty()).let { t -> words.all { it in t } }) }
+        val all = some.map { s ->
+            val f = facts(s)
+            val match = when {
+                to == null || to.bpm <= 0 || f.bpm <= 0 -> DjPick.Match.UNKNOWN
+                else -> {
+                    val by = kotlin.math.abs(to.bpm * BeatGrid.beatsPerBeat(f.bpm, to.bpm) / f.bpm - 1)
+                    if (by > Deck.MAX_CHANGE) DjPick.Match.NONE else if (by <= Deck.MAX_CHANGE / 2 && Keys.distance(to.key, f.key) <= 1) DjPick.Match.BEST else DjPick.Match.GOOD
+                }
+            }
+            DjPick(s, f.bpm.takeIf { it > 0 }, f.key, match) to if (to == null) 0.0 else SongOrder.cost(to, f, SongOrder.Lead.SMART)
+        }
+        return all.sortedBy { it.second }.map { it.first }
+    }
 
     /** The best song to follow, or null when none but the one playing can be played. */
-    fun next(): DjSong? {
+    @Synchronized fun next(): DjSong? {
         if (left.isEmpty()) songs.forEach { if (it.id !in bad && it != now) left += it.id }
         val pool = left.mapNotNull { byId[it] }
         return SongOrder.next(now?.let(::facts), pool.map(::facts), lead)?.let { byId[it.id] }
