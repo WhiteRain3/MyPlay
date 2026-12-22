@@ -396,7 +396,8 @@ private fun EngineShellThemed(
         val p = music.nowPlaying ?: return f to -1
         val pos = net.prototux.aare.lyrics.LyricsClock(p.positionMs, p.updatedAtMs, if (p.playing) 1f else 0f, p.playing, p.durationMs)
             .at(SystemClock.elapsedRealtime())
-        val i = if (f.lyrics.synced) net.prototux.aare.lyrics.Lrc.current(f.lyrics, pos, f.offsetMs)
+        // LS-1: the sound is heard later than the player's position by the route's delay.
+        val i = if (f.lyrics.synced) net.prototux.aare.lyrics.Lrc.current(f.lyrics, pos, f.offsetMs + net.prototux.aare.lyrics.LyricsSync.offsetMs(SystemClock.elapsedRealtime()))
             else net.prototux.aare.lyrics.Lrc.proportional(f.lyrics, pos, p.durationMs)
         return f to i
     }
@@ -409,7 +410,8 @@ private fun EngineShellThemed(
     }
     fun lyricsPushUp() {
         val (f, i) = lyricsNow()
-        val a = lyricsKnob.pushUp(f?.lyrics, i, f?.offsetMs ?: 0)
+        // LS-1: the seek lands where the line is heard: the route's delay after its time.
+        val a = lyricsKnob.pushUp(f?.lyrics, i, (f?.offsetMs ?: 0) + net.prototux.aare.lyrics.LyricsSync.offsetMs(SystemClock.elapsedRealtime()))
         if (a is net.prototux.aare.lyrics.LyricsKnob.Action.Seek && music.transport.canSeek) music.seekTo(a.ms)
     }
     var pendingSeek by remember { mutableStateOf<Long?>(null) }
@@ -1611,7 +1613,11 @@ internal fun homeLyricOf(state: net.prototux.aare.lyrics.LyricsState?, np: net.p
     val clock = net.prototux.aare.lyrics.LyricsClock(np.positionMs, np.updatedAtMs, if (np.playing) 1f else 0f, np.playing, np.durationMs)
     // `now` is read only inside the derived state, so the home (this function's caller) is
     // composed again only when the lines change, not on every tick.
-    val lines by remember(f, clock) { derivedStateOf { HomeLyrics.lines(f.lyrics, clock.at(now), f.offsetMs) } }
+    // LS-1: later by the route's delay (glided; its version read here, so a new estimate redraws).
+    val lines by remember(f, clock) { derivedStateOf {
+        net.prototux.aare.lyrics.LyricsSync.version
+        HomeLyrics.lines(f.lyrics, clock.at(now), f.offsetMs + net.prototux.aare.lyrics.LyricsSync.offsetMs(now))
+    } }
     return lines
 }
 

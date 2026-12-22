@@ -188,6 +188,9 @@ class CarSession(
         runtime.exitToCar = ::exitToCar
         // SB-1: the sub through AudiSub, its link held while this session lasts (nothing when AudiSub is absent).
         subLink = net.prototux.aare.sub.SubLink(context, runtime::subState).also { runtime.sub = it; it.start() }
+        // LS-1: the lyrics' delay, measured while the session lasts.
+        net.prototux.aare.lyrics.LyricsSync.load(settings)
+        main.postDelayed(syncCheck, SYNC_CHECK_MS)
         runtime.onTrip = { _, trip ->
             guidanceChanged(hosted = true, guiding = trip != null)
             navBridge?.update(trip)
@@ -399,6 +402,35 @@ class CarSession(
                 }
             }
         }
+    }
+
+    /**
+     * LS-1: once a second, where the music is heard and how late: over the car link, MyPlay's own lag to
+     * the car (measured) plus the head unit's share; else a Bluetooth device's default, or none on the
+     * phone. A route change goes in the log (a hash for a Bluetooth device, never its name).
+     */
+    private val syncCheck = object : Runnable {
+        override fun run() {
+            if (closed) return
+            val sync = net.prototux.aare.lyrics.LyricsSync
+            val media = audioOuts[AudioStreamType.AUDIO_STREAM_MEDIA]
+            val lag = media?.pipelineMs()
+            val before = sync.route
+            if (lag != null) {
+                sync.routeIs(sync.CAR)
+                sync.sample(lag + sync.CAR_FIXED_MS, SystemClock.elapsedRealtime())
+            } else if (media == null) sync.routeIs(localAudioRoute())
+            if (sync.route != before) DiagLog.add("lyrics sync: heard on ${sync.route}, ${sync.offsetMs(SystemClock.elapsedRealtime())} ms later")
+            main.postDelayed(this, SYNC_CHECK_MS)
+        }
+    }
+
+    /** LS-1: a Bluetooth A2DP output (its name hashed) or the phone itself. */
+    private fun localAudioRoute(): String {
+        val am = context.getSystemService(android.media.AudioManager::class.java) ?: return net.prototux.aare.lyrics.LyricsSync.PHONE
+        val bt = runCatching { am.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS) }.getOrNull()
+            ?.firstOrNull { it.type == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP }
+        return bt?.let { net.prototux.aare.lyrics.LyricsSync.bluetoothRoute(it.productName?.toString().orEmpty()) } ?: net.prototux.aare.lyrics.LyricsSync.PHONE
     }
 
     /** SB-1: AudiSub's link for this session, from [start] to the teardown. Main thread. */
@@ -872,6 +904,8 @@ class CarSession(
                 }
             }
         })
+        // LS-1: a new media stream to the car: the lyrics' delay is measured afresh.
+        if (channel.streamType == AudioStreamType.AUDIO_STREAM_MEDIA) out.onStreamStart = { main.post { net.prototux.aare.lyrics.LyricsSync.restart(SystemClock.elapsedRealtime()) } }
         audioOuts[channel.streamType] = out.also { it.start() }
     }
 
@@ -1087,6 +1121,9 @@ class CarSession(
         micRouter.shutdown()
         runtime.sub = null
         subLink?.stop(); subLink = null
+        main.removeCallbacks(syncCheck)
+        // LS-1: this drive's lyrics delay, for the log (numbers and the route kind only).
+        net.prototux.aare.lyrics.LyricsSync.let { DiagLog.add("lyrics sync: drive ended on ${it.route}, ${it.offsetMs(SystemClock.elapsedRealtime())} ms later") }
         teardownVideo()
         runtime.stop()
         CarData.reset(owner = this)
@@ -1129,6 +1166,8 @@ class CarSession(
     }.getOrNull()
 
     companion object {
+        /** LS-1: how often the lyrics' delay is sampled. */
+        private const val SYNC_CHECK_MS = 1_000L
         private const val TAG = "AareSession"
         private const val VIDEO_FOCUS_RETRY_MS = 3_000L
         private const val VIDEO_FOCUS_RETRIES = 3

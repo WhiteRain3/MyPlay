@@ -74,7 +74,8 @@ fun LyricsView(
         var now by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
         LaunchedEffect(clock) { while (true) { now = SystemClock.elapsedRealtime(); delay(TICK_MS) } }
         val pos = clock.at(now)
-        val current = if (f.lyrics.synced) Lrc.current(f.lyrics, pos, f.offsetMs) else Lrc.proportional(f.lyrics, pos, clock.durationMs)
+        // LS-1: later by the route's delay (glided).
+        val current = if (f.lyrics.synced) Lrc.current(f.lyrics, pos, f.offsetMs + LyricsSync.offsetMs(now)) else Lrc.proportional(f.lyrics, pos, clock.durationMs)
         val shown = knob.shown(current, SystemClock.uptimeMillis())
         val list = rememberLazyListState()
         BoxWithConstraints(Modifier.fillMaxSize()) {

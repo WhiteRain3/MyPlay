@@ -28,6 +28,7 @@ internal object MyPlayBackupKeys {
         "myplay_dial" to Type.STRING, // what the dial's pad directions and middle open (DE-1)
         "myplay_trip_time" to Type.STRING, // a route's time: time left, arrival or both (ET-1)
         "myplay_sub_indicator" to Type.BOOLEAN, // the sub's glyph by the clock, with AudiSub (SB-1)
+        "myplay_lyrics_sync" to Type.STRING, // the lyrics' delay corrections per route: car, phone or a hashed Bluetooth device (LS-1)
         "myplay_gesture_line" to Type.BOOLEAN, // the line after a button gesture (R6)
         "myplay_speed_source" to Type.STRING, // where the car screen's speed comes from (N3)
         "myplay_engine_preview" to Type.BOOLEAN, // MyPlay's own car screen (ORBIT) rather than an older layout (N10: on by default)
