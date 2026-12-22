@@ -91,12 +91,17 @@ class DjPlaybackTest {
         dj = DjPlayback(songs, store, decoder, output, focus, Handler(Looper.getMainLooper()), { SongOrder.Lead.LISTED }, MixStyle.QUICK, random = Random(1))
     }
 
-    @After fun tearDown() = dj.release()
+    /** The output drains at last: an audio thread waiting at it would never end, and keep its songs. */
+    @After fun tearDown() { dj.release(); output.until = 1e9 }
+
+    /** The output plays on slowly while a test waits, as a real one does. */
+    private var trickle = false
 
     private fun until(what: String, seconds: Int = 15, ok: () -> Boolean) {
         val end = System.nanoTime() + seconds * 1_000_000_000L
         while (!ok()) {
             assertTrue("never: $what (${dj.state})", System.nanoTime() < end)
+            if (trickle) output.until = maxOf(output.until, output.frames.toDouble() / DjPlayback.RATE + 0.05)
             shadowOf(Looper.getMainLooper()).idleFor(50, TimeUnit.MILLISECONDS)
             Thread.sleep(2)
         }
@@ -408,5 +413,216 @@ class DjPlaybackTest {
         assertFalse(dj.state.playing)
         focus.back()
         until("b") { dj.state.playing && dj.state.now?.song?.title == "b" }
+    }
+
+    // ---- the two decks ----
+
+    private var parked = true
+    private val decks get() = dj.state.decks!!
+    private fun byName(t: String) = library.first { it.title == t }
+
+    private fun opened() {
+        trickle = true
+        begun()
+        dj.desk.parked = { parked }
+        assertTrue(dj.desk.open())
+        until("open") { dj.state.decks?.a?.song != null }
+    }
+
+    @Test fun `two decks take over what plays, and only while parked`() {
+        begun()
+        dj.desk.parked = { false }
+        assertFalse(dj.desk.open())
+        assertNull(dj.state.decks)
+        opened()
+        assertEquals("a", decks.a.song!!.title)
+        assertEquals("the next song is on the other deck", "b", decks.b.song!!.title)
+        assertTrue(decks.a.playing && !decks.b.playing && dj.state.playing)
+        assertEquals("a", dj.state.now!!.song.title)
+        until("beats known") { decks.a.sure && decks.b.sure }
+        // Moving: every control is refused, whatever the screen says.
+        parked = false
+        dj.desk.fade(4); dj.desk.playPause(Side.B); dj.desk.load(Side.B, byName("c")); dj.desk.pick(Side.B); dj.desk.tempo(Side.A, 3); dj.desk.eq(Side.A, Band.LOW, -5)
+        dj.desk.browse(Side.B, "") { throw AssertionError("a list while moving") }
+        shadowOf(Looper.getMainLooper()).idleFor(500, TimeUnit.MILLISECONDS)
+        Thread.sleep(50)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(0.0, decks.fader, 0.0)
+        assertFalse(decks.b.playing || decks.b.waiting)
+        assertNull(decks.b.loading)
+        assertEquals(Side.A, decks.picked)
+        assertEquals(1f, decks.a.low, 0f)
+    }
+
+    @Test fun `mixing by hand, then driving off in the middle of it`() {
+        opened()
+        until("beats known") { decks.a.sure && decks.b.sure }
+        dj.desk.pick(Side.B)
+        dj.desk.playPause(Side.B)
+        until("waits for the beat") { decks.b.waiting || decks.b.playing }
+        until("both") { decks.a.playing && decks.b.playing && decks.locked }
+        dj.desk.fade(8)
+        until("faded") { decks.fader == 0.4 }
+        assertEquals("a", dj.state.now!!.song.title)
+        assertEquals(decks.a.bpm!!, decks.b.bpm!!, 0.4)
+        parked = false
+        dj.desk.close()
+        until("Auto DJ mixes on") { dj.state.decks == null && dj.state.mixing && dj.state.next?.song?.title == "b" }
+        assertTrue(dj.state.playing)
+        until("b alone, and another song fetched") { dj.state.now!!.song.title == "b" && !dj.state.mixing && dj.state.nextReady }
+        assertTrue(dj.state.playing)
+        assertEquals("a", dj.state.last!!.song.title)
+    }
+
+    @Test fun `a song put on by hand`() {
+        opened()
+        dj.desk.load(Side.B, byName("d"))
+        assertEquals("d", decks.b.loading?.title)
+        until("d") { decks.b.song?.title == "d" && decks.b.loading == null && decks.b.sure }
+        assertFalse("it waits for play", decks.b.playing)
+        broken += "c"
+        dj.desk.load(Side.B, byName("c"))
+        until("said") { decks.problem == DjProblem.NOTHING_PLAYS }
+        assertEquals("what was there stays", "d", decks.b.song!!.title)
+        full = true
+        dj.desk.load(Side.B, byName("b"))
+        until("said") { decks.problem == DjProblem.NO_SPACE }
+        // One deck plays: driving off, it plays on, and the other song comes next.
+        dj.desk.close()
+        until("next is d") { dj.state.nextReady && dj.state.next?.song?.title == "d" }
+        assertTrue(dj.state.playing && dj.state.now!!.song.title == "a")
+    }
+
+    @Test fun `everything paused by hand stays paused when driving off`() {
+        opened()
+        dj.desk.playPause(Side.A)
+        until("paused") { !dj.state.playing }
+        assertFalse("the sound is free for others", focus.held)
+        dj.desk.close()
+        until("back") { dj.state.decks == null && dj.state.next != null }
+        output.until = 1e9
+        val loud = output.loud
+        shadowOf(Looper.getMainLooper()).idleFor(2, TimeUnit.SECONDS)
+        Thread.sleep(100)
+        assertFalse(dj.state.playing)
+        assertEquals("not a sound", loud, output.loud)
+    }
+
+    @Test fun `a call holds both decks, and they go on`() {
+        opened()
+        focus.lost(true)
+        until("held") { !dj.state.playing }
+        focus.back()
+        until("on") { dj.state.playing && decks.a.playing }
+        focus.lost(false)
+        until("stopped") { !dj.state.playing }
+        focus.back()
+        shadowOf(Looper.getMainLooper()).idleFor(1, TimeUnit.SECONDS)
+        assertFalse(dj.state.playing)
+        // Play from the phone's notification: the picked deck.
+        dj.resume()
+        until("plays") { decks.a.playing }
+    }
+
+    @Test fun `the list - best match first, and found by name`() {
+        opened()
+        until("beats known") { decks.a.sure }
+        var list: List<DjPick>? = null
+        dj.desk.browse(Side.B, "") { list = it }
+        until("list") { list != null }
+        assertEquals(setOf("b", "c", "d"), list!!.map { it.song.title }.toSet())
+        assertTrue(list!!.all { it.match == DjPick.Match.BEST || it.match == DjPick.Match.GOOD })
+        list = null
+        dj.desk.browse(Side.B, "ARTIST  d") { list = it }
+        until("found") { list != null }
+        assertEquals(listOf("d"), list!!.map { it.song.title })
+        assertEquals("beyonce senor", plain("Beyoncé SEÑOR"))
+    }
+
+    @Test fun `songs worked by hand are freed as well`() {
+        counting { MemoryPcm(sound.getValue(it.title).sound) }
+        opened()
+        for (t in listOf("c", "d", "b")) { dj.desk.load(Side.B, byName(t)); until(t) { decks.b.song?.title == t && decks.b.loading == null } }
+        until("two decks, two songs") { held.size == 2 }
+        dj.desk.load(Side.B, byName("c"))
+        dj.desk.close() // on its way: not wanted any more
+        until("a and its next") { held.size == 2 && dj.state.nextReady }
+        dj.stop()
+        until("all freed") { held.isEmpty() }
+        assertFalse(late)
+    }
+
+    private class NoMedia : net.prototux.aare.media.MediaHub {
+        override val apps = kotlinx.coroutines.flow.MutableStateFlow<List<net.prototux.aare.media.MediaApp>>(emptyList())
+        override val playback = kotlinx.coroutines.flow.MutableStateFlow<net.prototux.aare.media.PlaybackInfo?>(null)
+        override fun select(app: net.prototux.aare.media.MediaApp) {}
+        override fun playPause() {}
+        override fun next() {}
+        override fun previous() {}
+        override fun pause() {}
+        @androidx.compose.runtime.Composable override fun Screen(app: net.prototux.aare.media.MediaApp, driving: Boolean, modifier: androidx.compose.ui.Modifier) {}
+        override fun release() {}
+    }
+
+    /** From the car's own word to the decks: moving, unknown, passenger mode, and the car gone. */
+    @Test fun `the car's word gates the decks`() {
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        val settings = net.prototux.aare.Settings(context)
+        fun car() = net.prototux.aare.host.CarRuntime(context, kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined + kotlinx.coroutines.Job()), settings, NoMedia(), ownsMedia = false, primary = true)
+        val car = car()
+        trickle = true
+        begun()
+        Dj.playback = dj
+        dj.desk.parked = { Dj.parked() }
+        try {
+            assertFalse("no car", dj.desk.open())
+            car.start()
+            assertFalse("no word from it", dj.desk.open())
+            settings.ignoreDriving = true
+            car.carDriving(true)
+            assertFalse("moving, passenger mode or not", dj.desk.open())
+            car.carDriving(false)
+            assertTrue(dj.desk.open())
+            until("open") { decks.a.song != null }
+            car.carDriving(true)
+            assertNull("at once", dj.state.decks)
+            until("on") { dj.state.playing && dj.state.nextReady }
+            car.carDriving(false)
+            assertNull("not back by themselves", dj.state.decks)
+            assertTrue(dj.desk.open())
+            until("open") { decks.a.song != null }
+            car.stop()
+            assertNull("the car is gone", dj.state.decks)
+            until("on") { dj.state.playing && dj.state.nextReady }
+        } finally {
+            car.stop()
+            settings.ignoreDriving = false
+            Dj.playback = null
+        }
+    }
+
+    /** Set on the phone while it plays: the next mix has it, without a new start. */
+    @Test fun `a style set on the phone counts from the next mix`() {
+        val settings = net.prototux.aare.Settings(androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>())
+        settings.djStyle = MixStyle.QUICK
+        Dj.followStyle(settings, dj)
+        try {
+            begun()
+            output.until = 2.0
+            until("planned") { dj.state.position > 1 && dj.state.untilMix > 0 }
+            val round = dj.state.now!!.number
+            val quick = dj.state.position + dj.state.untilMix
+            settings.djStyle = MixStyle.LONG
+            System.gc()
+            until("told") { dj.state.style == MixStyle.LONG }
+            output.until = 3.0
+            until("planned anew: a long mix starts earlier") { dj.state.position + dj.state.untilMix < quick - 1 }
+            assertEquals("the same song plays on", round, dj.state.now!!.number)
+        } finally {
+            Dj.close()
+        }
+        settings.djStyle = MixStyle.SMOOTH
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("let go of", MixStyle.LONG, dj.state.style)
     }
 }

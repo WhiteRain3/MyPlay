@@ -1964,16 +1964,13 @@ object OrbitSkin : MyPlaySkin {
 
     /** DJ: Auto DJ in ORBIT's round parts; the song playing in Music's violet, the next in Car's amber. */
     @Composable
-    override fun AutoDj(view: net.prototux.aare.ui.car.myplay.DjView, onPush: () -> Unit, onStyle: (net.prototux.aare.dj.MixStyle) -> Unit, modifier: Modifier) {
+    override fun djColours(): net.prototux.aare.ui.car.myplay.DjColours {
         val night = LocalSkinTokens.current.night
         val g = Orbit.glass(night)
-        Box(modifier) {
-            Scaled {
-                net.prototux.aare.ui.car.myplay.AutoDjFace(view, net.prototux.aare.ui.car.myplay.DjColours(g.text, g.secondary, g.track, g.glass, g.edge, g.halo,
-                    Orbit.accent(World.MUSIC, night), Orbit.accent(World.CAR, night), Orbit.onAccent(night)), cards = false, onPush, onStyle)
-            }
-        }
+        return net.prototux.aare.ui.car.myplay.DjColours(g.text, g.secondary, g.track, g.glass, g.edge, g.halo, Orbit.accent(World.MUSIC, night), Orbit.accent(World.CAR, night), Orbit.onAccent(night))
     }
+    override val djCards get() = false
+    @Composable override fun DjScaled(content: @Composable () -> Unit) = Scaled(content)
 
     /** SB-1: the sub's glyph as a small disc under the bell, as the bell is drawn. */
     @Composable
