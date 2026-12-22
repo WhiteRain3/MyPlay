@@ -88,6 +88,40 @@ object LyricsStripFit {
 const val LYRICS_STRIP_TAG = "home_lyrics_strip"
 
 /**
+ * LY-2 (the dispatcher): the glass over a map, pure. Opaque enough that both lines keep WCAG AA (4.5:1)
+ * over any map, white to black; the artwork's colour only as a light wash at the right end; the fade
+ * only in the margin before the accent bar, never under the words.
+ */
+object LyricsStripGlass {
+    /** The fade-in at the left edge, outside the bar and the text (they start 16 dp in). */
+    val FADE = 8.dp
+    const val WASH_ALPHA = 0.2f
+
+    fun glass(night: Boolean): Color = if (night) Color(0xF00B1318) else Color(0xF2F4F6FA)
+    fun line(night: Boolean): Color = if (night) Color(0xFFF2F4F8) else Color(0xFF0E121B)
+    fun next(night: Boolean): Color = if (night) Color(0xFFC4CBDB) else Color(0xFF3A4458)
+
+    /** The right end: the artwork's [top] colour lightly over the glass. */
+    fun washEnd(night: Boolean, top: Color): Color = top.copy(alpha = WASH_ALPHA).over(glass(night))
+
+    /** [this] composited over [under] (alpha kept from under). */
+    fun Color.over(under: Color): Color {
+        val a = alpha
+        return Color(red * a + under.red * (1 - a), green * a + under.green * (1 - a), blue * a + under.blue * (1 - a), under.alpha)
+    }
+
+    /** WCAG contrast of two opaque colours. */
+    fun contrast(a: Color, b: Color): Double {
+        fun lum(c: Color): Double {
+            fun ch(v: Float) = v.toDouble().let { if (it <= 0.03928) it / 12.92 else Math.pow((it + 0.055) / 1.055, 2.4) }
+            return 0.2126 * ch(c.red) + 0.7152 * ch(c.green) + 0.0722 * ch(c.blue)
+        }
+        val (x, y) = lum(a) to lum(b)
+        return (maxOf(x, y) + 0.05) / (minOf(x, y) + 0.05)
+    }
+}
+
+/**
  * LY-2: the strip, [width] wide and [height] high (the glyphs' height). In the artwork's colours, as the
  * card was; [glass]: over a map (Waze), a dark see-through glass like Waze's own bars, fading in on its
  * left edge, rather than a solid card.
@@ -98,14 +132,16 @@ fun LyricsStrip(card: HomeLyricCard, theme: LyricsTheme, width: Dp, height: Dp, 
     val target = remember(swatch, theme) { LyricsColours.of(swatch, theme) }
     val ease = tween<Color>(600)
     val accent by animateColorAsState(target.accent, ease, label = "strip accent")
-    val lineColour by animateColorAsState(if (glass) (if (night) Color(0xFFF2F4F8) else Color(0xFF0E121B)) else target.line, ease, label = "strip line")
-    val nextColour by animateColorAsState(if (glass) (if (night) Color(0xFFAAB3C8) else Color(0xFF3A4458)) else target.next, ease, label = "strip next")
+    val lineColour by animateColorAsState(if (glass) LyricsStripGlass.line(night) else target.line, ease, label = "strip line")
+    val nextColour by animateColorAsState(if (glass) LyricsStripGlass.next(night) else target.next, ease, label = "strip next")
     val top by animateColorAsState(target.top, ease, label = "strip top")
     val shape = RoundedCornerShape(18.dp)
-    val glassColour = if (night) Color(0xD90B1318) else Color(0xE6F4F6FA)
+    val glassColour = LyricsStripGlass.glass(night)
     val background = if (glass) {
-        // Waze's bars: dark see-through glass; the artwork's colour only as a faint wash from the right.
-        Brush.horizontalGradient(0f to glassColour.copy(alpha = 0f), 0.06f to glassColour, 0.75f to glassColour, 1f to top.copy(alpha = if (night) 0.9f else 0.35f).compositeOverGlass(glassColour))
+        // Waze's bars: glass under the whole text, fading in only in the margin before the bar; the artwork's
+        // colour as a light wash at the right end.
+        val fade = (LyricsStripGlass.FADE / width).coerceIn(0f, 0.2f)
+        Brush.horizontalGradient(0f to glassColour.copy(alpha = 0f), fade to glassColour, 0.75f to glassColour, 1f to LyricsStripGlass.washEnd(night, top))
     } else Brush.verticalGradient(listOf(target.top, target.bottom))
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
@@ -144,8 +180,3 @@ fun LyricsStrip(card: HomeLyricCard, theme: LyricsTheme, width: Dp, height: Dp, 
         }
     }
 }
-
-private fun Color.compositeOverGlass(glass: Color): Color = Color(androidx.core.graphics.ColorUtils.compositeColors(
-    android.graphics.Color.argb((alpha * 255).toInt(), (red * 255).toInt(), (green * 255).toInt(), (blue * 255).toInt()),
-    android.graphics.Color.argb((glass.alpha * 255).toInt(), (glass.red * 255).toInt(), (glass.green * 255).toInt(), (glass.blue * 255).toInt()),
-))
