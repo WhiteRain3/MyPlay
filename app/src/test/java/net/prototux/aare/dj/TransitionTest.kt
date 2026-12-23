@@ -199,6 +199,40 @@ class TransitionTest {
         assertEquals(listOf("b"), run(dj, 45.0).now)
     }
 
+    @Test fun `a slow phone has until the plain mix is due`() {
+        val dj = AutoDj(Mixer(rate))
+        val asks = ArrayList<AutoDj.Ask>()
+        dj.onAsk = { asks += it }
+        dj.start(a, 5.0)
+        dj.queue(b)
+        run(dj, 25.0)
+        assertFalse(dj.mixing)
+        assertEquals("still the same one", 1, asks.size)
+        dj.answer(asks[0], asks[0].find())
+        val r = run(dj, seconds(a) - 30)
+        assertTrue("${r.moves}", r.moves.size == 1 && r.moves[0] != null && r.moves[0] != Move.FADE)
+        assertEquals(0, dj.fellBack)
+    }
+
+    @Test fun `answers that always come too late count together, and it is noted`() {
+        val dj = AutoDj(Mixer(rate))
+        val asks = ArrayList<AutoDj.Ask>()
+        dj.onAsk = { asks += it }
+        dj.start(a, 5.0)
+        dj.queue(b)
+        dj.mixNow()
+        var began = Double.NaN
+        run(dj, 14.0) { t ->
+            if (dj.mixing && began.isNaN()) began = t
+            // Every 3 seconds, the answer to a question from long ago.
+            if (!dj.mixing && Math.round(t * 100) % 300 == 299L) dj.answer(asks.last(), TransitionPlanner(a.analysis!!, b.analysis!!, MixStyle.SMOOTH).plan(0.0, soon = true)!!.let { x ->
+                Transition(x.move, x.before, x.after, x.beatA, x.beatB, x.perBeat, x.speedFrom, x.speedTo, 0, 0, 1f, 1.0, x.entry, x.seconds, 0.0, "") })
+        }
+        assertTrue("${asks.size}", asks.size >= 4)
+        assertTrue("$began", began in 7.5..11.0)
+        assertEquals(1, dj.fellBack)
+    }
+
     @Test fun `with no answer at all it still mixes`() {
         for (no in listOf(true, false)) {
             val dj = AutoDj(Mixer(rate))

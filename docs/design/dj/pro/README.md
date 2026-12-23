@@ -111,8 +111,8 @@ Measured on one PC core. The phone figures are guesses, to be measured on the ph
 | Looking at a song of 4.6 minutes, without decoding | 1.6 s | 2.5 s | 5 to 10 s, only while charging |
 | Kept per song | 25 KB | 27 KB | same |
 | Mixing, during a blend | not measured again | 1.5% of a core | 3 to 6% of a core, only during blends |
-| Choosing the mix | next to nothing | 0.1 s, the first time 0.3 s | up to 1 s, once a song |
-| Choosing the next song | next to nothing | about 1 s (ten mixes tried) | 3 to 10 s in the background, once a song |
+| Choosing the mix | next to nothing | 3 ms, the first times more | well under 1 s, once a song |
+| Choosing the next song | next to nothing | under 0.1 s (ten mixes tried) | about 1 s in the background, once a song |
 
 - Choosing happens off the sound thread. Meanwhile the song plays on. If no answer comes within 8 seconds or the song runs out, it mixes as before.
 - Every song has to be looked at once more, at the next charge. Until then a song mixes the way it does today.
@@ -123,7 +123,7 @@ Measured on one PC core. The phone figures are guesses, to be measured on the ph
 2. **Moves and order**: the planner, the five moves, the set, the name on the screen, the push.
 3. **The rest**: mix points by hand, history and thumbs, hearing a mix on the phone, sets.
 
-## 6. What the phone's DJ pages get (proposal, being agreed with the phone worker)
+## 6. What the phone's DJ pages get
 
 All of it stays on the phone, out of backups, and without titles in logs. Songs go by the same nameless id as today.
 
@@ -134,10 +134,16 @@ All of it stays on the phone, out of backups, and without titles in logs. Songs 
 | Check progress | `DjCheckState` gains `checking` (id) and `lastChecked`; `DjCheck.checkNow(context)`, `stopNow()` | In 0.1.88 |
 | Parts and singing | `SongAnalysis.parts` (INTRO, VERSE, PEAK, BREAK, BUILD, OUTRO; in beats, `grid.timeAt` gives seconds) and `SongAnalysis.sung()` (spans in seconds). We can't tell a chorus from any other peak, so there is no CHORUS | Stage 1 |
 | Key as Camelot | `Keys.camelot(key)`, next to `Keys.name(key)` | Stage 1 |
-| The owner's fixes | `DjSongFix(tempoFactor, mixIn, mixOut, weight NEVER / NORMAL / MORE)`, `DjFixes.get / put`. The speed fix is applied where an analysis is read, so everything sees the same beats. Mix points move to the nearest bar | Speed and never: stage 1. More often: stage 2. Mix points: stage 3 |
-| History and thumbs | `DjHistory.recent(limit)`: `(id, time, from, to, move, beats, rating)`; `rate(id, UP / DOWN / NONE)`. The last 500 | Stage 3 |
-| Hearing a mix on the phone | `DjPreview.play(context, from, to)`, `stop()`, `state`: PREPARING, PLAYING, FAILED, or BUSY when Auto DJ is on or a car is connected (the car would get the sound) | Stage 3 |
-| Sets | `DjSets.plan(seed, profile, minutes, locked)`: list of `PlannedMix(from, to, move, beats, keyFrom, keyTo)`; `save`, `load`, `all` | Stage 3 |
+| The owner's fixes | `DjSongFix(tempoFactor, weight NEVER / NORMAL / MORE, mixIn, mixOut)`, `DjFixes.of(context).get / put`. The speed fix is applied where an analysis is read, so everything sees the same beats | Speed and never: stage 1. More often: stage 2. Mix points: stage 3 |
+| History and thumbs | `DjHistory.of(context)`: `recent(limit)` gives `DjMix(id, time, from, to, move, beats, rating)`, newest first; `rate(id, UP / DOWN / NONE)`; `clear()`. The last 500 | Stage 3 |
+| Hearing a mix on the phone | `DjPreview.play(context, fromSong, toSong)`, `stop()`, `state.what`: OFF, PREPARING, PLAYING, FAILED, or BUSY when Auto DJ is on or a car is connected (the car would get the sound). It stops by itself when either happens | Stage 3 |
+| Sets | `DjSets.plan(context, source, profile, minutes, locked, stop)` gives `DjPlan(songs, mixes, seconds)`; `again(context, songs)` for the owner's own order; `save`, `all`, `songs`, `delete`. Profiles: CHILL, STEADY, PARTY, BUILD_UP. A saved set is played with `Dj.start(context, set.playId)`, or is chosen as the source, and keeps its own order | Stage 3 |
+
+**Mix points**: the bar nearest to `mixIn` is where the song takes the lead when it comes in; the one nearest to `mixOut` is where it
+gives the lead to the next. A push doesn't wait for `mixOut`. A point that can't be kept is passed over.
+
+**Sets**: `locked` says which song must come at which place, counted from 0; the first song is `0 to id`. The planner sees locked songs
+coming and leads up to them. The real mix can differ a little from the planned one. Planning 20 songs from 203 took under 1 second on the PC.
 
 How thumbs count: a thumb down makes that same change between those two songs unlikely, and leans a little against that kind of
 move everywhere; a thumb up does the opposite. The lean is limited, so a few taps can't switch a move off. Fixes always win.
@@ -145,7 +151,7 @@ move everywhere; a thumb up does the opposite. The lean is limited, so a few tap
 ## 7. Not known
 
 - How whole sets sound: only the examples were listened to.
-- How long the choosing takes on the phone.
+- How long the choosing takes on the phone. On the PC a pair now takes 3 ms on one core.
 - Pop, hip-hop and live recordings: the test music is game music, electronic and rock.
 - How a wrong beat or key shows. A sure-looking wrong beat would make a blend sound bad.
 

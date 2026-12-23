@@ -126,9 +126,11 @@ internal class Hands {
 /**
  * Chooses how and where to go from one song into the next: it tries every move of every length at
  * every place that a DJ would think of, counts what a listener would mind in each, and takes the
- * least. Pure.
+ * least. The owner's mix points count above all that, where they can be kept. Pure.
+ *
+ * [lean]: how much more or less a move costs by the owner's thumbs.
  */
-class TransitionPlanner(private val a: SongAnalysis, private val b: SongAnalysis, private val style: MixStyle) {
+class TransitionPlanner(private val a: SongAnalysis, private val b: SongAnalysis, private val style: MixStyle, private val lean: Map<Move, Double> = emptyMap()) {
     private val ga = a.grid!!
     private val gb = b.grid!!
     private val ba = a.bars
@@ -152,17 +154,31 @@ class TransitionPlanner(private val a: SongAnalysis, private val b: SongAnalysis
         val perBeat = BeatGrid.beatsPerBeat(gb.bpm, ga.bpm)
         // What a's speed must become for b to play at its own.
         val to = gb.bpm / (ga.bpm * perBeat)
-        val outs = outs(from, soon)
-        val ins = ins()
+        // The owner's own places; when one can't be kept (it has gone by, say), as if there were none.
+        val out = if (soon) null else a.mixOut?.let { Place(bar(ga, it), 0.0, "by hand") }?.takeIf { it.beat <= endA + 1 }
+        val into = b.mixIn?.let { Place(bar(gb, it), 0.0, "by hand") }?.takeIf { it.beat in 0..(endB - BeatGrid.BAR_BEATS * LEAST).toInt() }
+        for ((o, i) in listOf(out to into, null to into, null to null).distinct())
+            best(from, speedA, soon, last, only, perBeat, to, if (o != null) listOf(o) else outs(from, soon), if (i != null) listOf(i) else ins())?.let { return it }
+        return null
+    }
+
+    private fun bar(g: BeatGrid, seconds: Double) = g.nextBar(g.timeAt(g.beatAt(seconds) - BeatGrid.BAR_BEATS / 2.0))
+
+    private fun best(from: Double, speedA: Double, soon: Boolean, last: Move?, only: Move?, perBeat: Double, to: Double, outs: List<Place>, ins: List<Place>): Transition? {
         var best: Transition? = null
         for (move in Move.entries) {
             if (move == Move.FADE || only != null && move != only) continue
             val locks = move != Move.ECHO_OUT && move != Move.CUT
             if (locks && (abs(to - 1) > Deck.MAX_CHANGE || abs(speedA / to - 1) > Deck.MAX_CHANGE)) continue
+            val least = LEAST_COST.getValue(move) + (lean[move] ?: 0.0) + (if (move == last) 0.4 else 0.0)
             for ((before, after) in lengths(move, soon)) for (o in outs) {
                 val start = o.beat - before
                 if (ga.timeAt(start) < from) continue
-                for (i in ins) weigh(move, before, after, o, i, perBeat, speedA, to, soon, last, from)?.let { if (it.cost < (best?.cost ?: 1e9)) best = it }
+                for (i in ins) {
+                    // Most can't win any more, whatever the rest comes to.
+                    if (o.cost + i.cost + least >= (best?.cost ?: 1e9)) continue
+                    weigh(move, before, after, o, i, perBeat, speedA, to, soon, last, from)?.let { if (it.cost < (best?.cost ?: 1e9)) best = it }
+                }
             }
         }
         return best
@@ -302,7 +318,7 @@ class TransitionPlanner(private val a: SongAnalysis, private val b: SongAnalysis
         }
         // Nothing to stop short, once the song has already died away.
         if (!locks) cost += 0.25 * (heard(a, o.beat, -2..-1).let { level(a) - a.loudness - it } - 3).coerceIn(0.0, 8.0) + (if (endA - o.beat < 16) 1.0 else 0.0)
-        cost += cVoices + cKey + cPull + cGap + cFall + cMove + cStyle + (if (move == last) 0.4 else 0.0)
+        cost += cVoices + cKey + cPull + cGap + cFall + cMove + cStyle + (if (move == last) 0.4 else 0.0) + (lean[move] ?: 0.0)
         val start = ga.timeAt(o.beat - before)
         val beat = 60 / ga.bpm
         val entry = when {
@@ -340,6 +356,8 @@ class TransitionPlanner(private val a: SongAnalysis, private val b: SongAnalysis
         const val PRE = 0.012
         /** A mix asked for has its handover within so many seconds, where there is a place. */
         private const val SOON = 14
+        /** What a move costs at the very least, besides its places: see cMove and cStyle. */
+        private val LEAST_COST = mapOf(Move.BASS_SWAP to 0.3, Move.FILTER to 0.35, Move.LONG to 0.1, Move.ECHO_OUT to 2.2 - 0.6, Move.CUT to 1.9 - 0.5 - 0.6)
         /** Songs of fewer bars are only faded. */
         const val LEAST = 8
     }

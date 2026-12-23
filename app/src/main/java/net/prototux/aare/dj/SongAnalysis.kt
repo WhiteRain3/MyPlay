@@ -35,6 +35,9 @@ class SongAnalysis(
     val parts: List<Part> = emptyList(),
     /** [energy] before it is rounded: most songs lie close together, and a set needs to tell them apart. */
     val drive: Float = energy.toFloat(),
+    /** Where the owner wants it mixed in and out, in seconds. Not part of what was found, and not saved with it. */
+    val mixIn: Double? = null,
+    val mixOut: Double? = null,
 ) {
     data class Cue(val kind: Kind, val time: Double) {
         enum class Kind { FIRST_BEAT, FULL, BREAK, OUTRO }
@@ -44,7 +47,10 @@ class SongAnalysis(
     fun cue(kind: Cue.Kind): Double? = cues.firstOrNull { it.kind == kind }?.time
 
     /** The same song with its grid put right by hand; then it is trusted. The bars and parts went by the old grid and are left out. */
-    fun withGrid(g: BeatGrid) = SongAnalysis(duration, start, end, g, 1f, key, energy, loudness, cues, wave, drive = drive)
+    fun withGrid(g: BeatGrid) = SongAnalysis(duration, start, end, g, 1f, key, energy, loudness, cues, wave, drive = drive, mixIn = mixIn, mixOut = mixOut)
+
+    /** With the owner's mix points. */
+    fun mixedAt(from: Double?, to: Double?) = if (from == null && to == null) this else SongAnalysis(duration, start, end, grid, confidence, key, energy, loudness, cues, wave, bars, parts, drive, from, to)
 
     /** Counted twice ([factor] 2) or half (0.5) as fast; the same song in every other way. */
     fun atTempo(factor: Double): SongAnalysis {
@@ -58,7 +64,7 @@ class SongAnalysis(
             fun to(beat: Int) = b.beat(Math.round((g.beatAt(grid.timeAt(beat)) - b.first) / BeatGrid.BAR_BEATS).toInt().coerceIn(0, b.count))
             Part(p.kind, to(p.beat), to(p.end) - to(p.beat), p.energy).takeIf { it.beats > 0 }
         }
-        return SongAnalysis(duration, start, end, g, confidence, key, energy, loudness, cues, wave, b, p, drive)
+        return SongAnalysis(duration, start, end, g, confidence, key, energy, loudness, cues, wave, b, p, drive, mixIn, mixOut)
     }
 
     /** Where somebody seems to sing, or a lead moves like a voice, in seconds; an estimate, bar by bar. */

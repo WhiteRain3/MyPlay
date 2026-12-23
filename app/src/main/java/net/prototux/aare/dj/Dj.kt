@@ -61,6 +61,7 @@ object Dj {
         // Counts and kinds only: never a title, a file or a folder.
         if (s.problem != null && s.problem != was.problem) DiagLog.add("dj: ${s.problem.name.lowercase()}")
         if (s.mixing != was.mixing) DiagLog.add(if (s.mixing) "dj: mix starts (${s.style.name.lowercase()})" else "dj: mix over")
+        if (s.fellBack > was.fellBack) DiagLog.add("dj: fell back to the plain mix (${s.fellBack} so far)")
         if ((s.decks == null) != (was.decks == null)) DiagLog.add(if (s.decks != null) "dj: two decks" else "dj: Auto DJ has the decks")
         if (s.cantMix > was.cantMix) DiagLog.add("dj: ${s.cantMix} songs can't be mixed")
     }

@@ -4,7 +4,8 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlin.random.Random
 
 /** Which song comes after which: every song once before any comes again. Pure; any thread, but [next] takes its time. */
-class DjQueue(private val songs: List<DjSong>, var lead: SongOrder.Lead, private val weight: (DjSong) -> DjSongFix.Weight = { DjSongFix.Weight.NORMAL }, private val known: (DjSong) -> SongAnalysis?) {
+class DjQueue(private val songs: List<DjSong>, var lead: SongOrder.Lead, private val weight: (DjSong) -> DjSongFix.Weight = { DjSongFix.Weight.NORMAL },
+    private val taste: () -> DjTaste = { DjTaste.NONE }, private val known: (DjSong) -> SongAnalysis?) {
     private val byId = songs.associateBy { it.id }
     /** All that Auto DJ may choose; the owner's own hand may choose any. */
     private val wanted = songs.filter { weight(it) != DjSongFix.Weight.NEVER }.ifEmpty { songs }
@@ -81,7 +82,8 @@ class DjQueue(private val songs: List<DjSong>, var lead: SongOrder.Lead, private
         }
         val open = HashMap<String, SongAnalysis?>()
         fun all(id: String) = open.getOrPut(id) { byId[id]?.let(known)?.takeIf { it.sure } }
-        val set = SetPlanner(by) { a, b ->
+        val liked = taste()
+        val set = SetPlanner(by, liking = liked::of) { a, b ->
             asked[a.id to b.id] ?: run {
                 val x = all(a.id)
                 val y = all(b.id)
