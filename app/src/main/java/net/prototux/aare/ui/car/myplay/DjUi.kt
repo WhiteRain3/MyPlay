@@ -50,6 +50,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -67,6 +68,7 @@ import net.prototux.aare.dj.Dj
 import net.prototux.aare.dj.DjProblem
 import net.prototux.aare.dj.DjState
 import net.prototux.aare.dj.MixStyle
+import net.prototux.aare.dj.Move
 import net.prototux.aare.ui.car.ScreenKeyHandler
 import net.prototux.aare.ui.car.carFocusHighlight
 
@@ -108,6 +110,9 @@ data class DjView(
     val mixing: Float?,
     val style: MixStyle,
     val problem: DjProblem?,
+    /** The mix now running or coming, and how many bars it takes where that says something; null: not known yet. */
+    val move: Move? = null,
+    val bars: Int? = null,
 ) {
     class Song(val title: String, val art: ByteArray?) {
         override fun equals(other: Any?) = other is Song && other.title == title && other.art === art
@@ -142,6 +147,7 @@ data class DjView(
                 mixAt = markOf(s),
                 mixing = if (s.mixing) s.progress.toFloat() else null,
                 style = s.style, problem = s.problem,
+                move = s.move, bars = (s.moveBeats / 4).takeIf { it > 0 && (s.move == Move.BASS_SWAP || s.move == Move.FILTER || s.move == Move.LONG) },
             )
         }
 
@@ -240,6 +246,15 @@ private fun styleName(s: MixStyle) = when (s) {
     MixStyle.LONG -> R.string.myplay_dj_long
 }
 
+internal fun moveName(m: Move) = when (m) {
+    Move.BASS_SWAP -> R.string.myplay_dj_bass_swap
+    Move.FILTER -> R.string.myplay_dj_filter_blend
+    Move.LONG -> R.string.myplay_dj_long_blend
+    Move.ECHO_OUT -> R.string.myplay_dj_echo_out
+    Move.CUT -> R.string.myplay_dj_quick_cut
+    Move.FADE -> R.string.myplay_dj_fade
+}
+
 /** The screen at 1280x720, in round parts or (with [cards]) in square ones. */
 @Composable
 fun AutoDjFace(view: DjView, c: DjColours, cards: Boolean, onPush: () -> Unit, onStyle: (MixStyle) -> Unit) {
@@ -284,9 +299,10 @@ private fun Middle(view: DjView, c: DjColours, cards: Boolean, onPush: () -> Uni
     val time = view.seconds?.let(DjView::clock)
     val full = view.problem == DjProblem.NO_SPACE && view.to == null
     val (big, small) = when (view.middle) {
-        DjView.Middle.TO_MIX -> time to stringResource(R.string.myplay_dj_to_mix)
+        DjView.Middle.TO_MIX -> time to (view.move?.let { stringResource(R.string.myplay_dj_to_move, stringResource(moveName(it)).lowercase()) } ?: stringResource(R.string.myplay_dj_to_mix))
         DjView.Middle.TO_END -> time to stringResource(if (full) R.string.myplay_dj_storage_full else R.string.myplay_dj_to_end)
-        DjView.Middle.MIXING -> stringResource(R.string.myplay_dj_mixing) to time?.let { stringResource(R.string.myplay_dj_left, it) }
+        DjView.Middle.MIXING -> stringResource(view.move?.let(::moveName) ?: R.string.myplay_dj_mixing) to
+            (view.bars?.let { pluralStringResource(R.plurals.myplay_dj_bars, it, it) } ?: time?.let { stringResource(R.string.myplay_dj_left, it) })
         DjView.Middle.SOON -> stringResource(R.string.myplay_dj_soon) to null
         DjView.Middle.LOADING -> stringResource(R.string.myplay_dj_loading) to null
         else -> stringResource(R.string.myplay_dj_paused) to stringResource(R.string.myplay_dj_push_play)
@@ -312,7 +328,7 @@ private fun Middle(view: DjView, c: DjColours, cards: Boolean, onPush: () -> Uni
             }
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            if (big != null) Text(big, style = TextStyle(fontSize = if (numbers) 62.sp else 42.sp, lineHeight = if (numbers) 62.sp else 48.sp, fontWeight = FontWeight.ExtraBold, color = c.text), maxLines = 1)
+            if (big != null) Text(big, style = TextStyle(fontSize = if (numbers) 62.sp else if (view.middle == DjView.Middle.MIXING && view.move != null) 34.sp else 42.sp, lineHeight = if (numbers) 62.sp else 48.sp, fontWeight = FontWeight.ExtraBold, color = c.text), maxLines = 1)
             if (small != null) Text(small, style = TextStyle(fontSize = 26.sp, lineHeight = 32.sp, color = c.dim), maxLines = 1)
         }
     }

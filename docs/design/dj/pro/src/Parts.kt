@@ -1,0 +1,10 @@
+// PC test tool, not app code. Prints a song's parts and bars. Uses pcm() and an() of Render.kt.
+package net.prototux.aare.dj
+import java.io.*
+fun main(a:Array<String>){File(a[0]).readLines().parallelStream().forEach{f->try{val x=pcm(f);val t=System.nanoTime();val s=an(x);val ms=(System.nanoTime()-t)/1000000;val g=s.grid!!
+ val b=StringBuilder("## %s %.1f bpm c%.2f %s %s e%d %.1fdB %.0fs (%dms)\n".format(f.substringAfterLast("/"),g.bpm,s.confidence,if(g.steady)"steady" else "bent",Keys.name(s.key),s.energy,s.loudness,s.duration,ms))
+ for(p in s.parts){val i=s.bars.at(p.beat);val r=i until i+p.beats/4;b.append("   %5.0fs %3d bars %-5s e%-2d lvl %5.1f low %5.1f busy %.2f tune %.2f voice %.2f\n".format(g.timeAt(p.beat),p.beats/4,p.kind,p.energy,r.map{s.bars.level(it)}.average(),r.map{s.bars.low(it)}.average(),r.map{s.bars.busy(it)}.average(),r.map{s.bars.tune(it)}.average(),r.map{s.bars.voice(it)}.average()))}
+ if(a.size>1){File(a[1]+"/"+f.substringAfterLast("/")+".csv").printWriter().use{w->for(k in 0 until s.bars.count)w.println("%.3f %.3f %.4f".format(g.timeAt(s.bars.beat(k)),g.timeAt(s.bars.beat(k)+4),s.bars.voice(k)))}}
+ synchronized(System.out){println(b)}}catch(e:Throwable){println("bad $f $e");e.printStackTrace(System.out)}}}
+object Table{@JvmStatic fun main(a:Array<String>){for(f in a){val s=an(pcm(f));val g=s.grid!!;println(f.substringAfterLast("/")+" bpm ${g.bpm} phrase ${g.phrase} first ${s.bars.first}");for(k in 0 until s.bars.count){val p=s.parts.firstOrNull{it.beat==s.bars.beat(k)};println("%3d %6.1fs low %5.1f mid %5.1f high %5.1f busy %.2f tune %.2f voice %.2f %s".format(k,g.timeAt(s.bars.beat(k)),s.bars.low(k),s.bars.mid(k),s.bars.high(k),s.bars.busy(k),s.bars.tune(k),s.bars.voice(k),p?.let{"<- ${it.kind} ${it.beats/4} e${it.energy}"}?:""))}}}}
+object Beats{@JvmStatic fun main(a:Array<String>){for(f in a){val s=an(pcm(f));val g=s.grid!!;File("bt/"+f.substringAfterLast("/")+".txt").printWriter().use{w->for(k in 0 until g.beatAt(s.end).toInt())w.println(g.timeAt(k))}}}}

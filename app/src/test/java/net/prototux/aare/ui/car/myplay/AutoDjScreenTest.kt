@@ -41,6 +41,7 @@ import net.prototux.aare.dj.DjProblem
 import net.prototux.aare.dj.DjSong
 import net.prototux.aare.dj.DjState
 import net.prototux.aare.dj.MixStyle
+import net.prototux.aare.dj.Move
 import net.prototux.aare.dj.Turn
 import net.prototux.aare.ui.car.CarCall
 import net.prototux.aare.ui.car.CarLayout
@@ -138,6 +139,30 @@ class AutoDjScreenTest {
         rule.onNodeWithTag(AUTO_DJ_TAG).assertDoesNotExist()
         assertNull(ScreenKeys.top)
         assertEquals("the music goes on", 3, asked.size)
+    }
+
+    @Test fun `the move is named, and nothing more`() {
+        show(playing.copy(move = Move.FILTER, moveBeats = 24))
+        rule.onNodeWithText("to filter blend").assertExists()
+        shot("move-coming")
+        rule.runOnIdle { flow.value = mixing.copy(move = Move.BASS_SWAP, moveBeats = 48) }
+        rule.waitForIdle()
+        rule.onNodeWithText("Bass swap").assertExists()
+        rule.onNodeWithText("12 bars").assertExists()
+        shot("move-running")
+        rule.runOnIdle { flow.value = mixing.copy(move = Move.ECHO_OUT, moveBeats = 12) }
+        rule.waitForIdle()
+        rule.onNodeWithText("Echo out").assertExists()
+        rule.onNodeWithText("0:06 left").assertExists()
+        rule.runOnIdle { flow.value = mixing.copy(move = null) }
+        rule.waitForIdle()
+        rule.onNodeWithText("Mixing").assertExists()
+    }
+
+    @Test fun `the move on DECK`() {
+        show(mixing.copy(move = Move.FILTER, moveBeats = 32), night = false, deck = true)
+        rule.onNodeWithText("Filter blend").assertExists()
+        shot("move-running-deck")
     }
 
     @Test fun `opening it starts the music, only when it is off`() {

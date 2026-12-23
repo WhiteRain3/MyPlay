@@ -205,6 +205,13 @@ class Mixer(val rate: Int) {
     private val one = FloatArray(2 * BLOCK)
     private val two = FloatArray(2 * BLOCK)
     private val limiter = Limiter(rate)
+    /** The echo a song is left with, how much goes into it, and from which deck. */
+    private val echo = Echo(rate)
+    internal var send = 0f
+    private var sender: Deck? = null
+
+    /** Readies the echo for [from], its repeats [seconds] apart. */
+    internal fun echoOf(from: Deck, seconds: Double) { sender = from; send = 0f; echo.reset((seconds * rate).toInt()) }
 
     /** Gets each song's sound that is needed no more, to close it (which may take a moment: not here). */
     var onDrop: (Pcm) -> Unit = { it.close() }
@@ -260,10 +267,13 @@ class Mixer(val rate: Int) {
             if (y) each?.invoke(follow, two, k)
             val o = 2 * (at + done)
             for (i in 0 until 2 * k) out[o + i] = (if (x) one[i] else 0f) + (if (y) two[i] else 0f)
-            if (o == 0) limiter.run(out, k) else {
-                System.arraycopy(out, o, one, 0, 2 * k)
-                limiter.run(one, k)
-                System.arraycopy(one, 0, out, o, 2 * k)
+            val heard = if (sender === lead) (if (x) one else null) else if (y) two else null
+            if (o == 0) { echo.run(heard, out, k, send); limiter.run(out, k) } else {
+                val into = if (heard === one) two else one
+                System.arraycopy(out, o, into, 0, 2 * k)
+                echo.run(heard, into, k, send)
+                limiter.run(into, k)
+                System.arraycopy(into, 0, out, o, 2 * k)
             }
             done += k
         }

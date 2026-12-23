@@ -122,6 +122,16 @@ class DjPlaybackTest {
         assertNotEquals("d", heard[4])
     }
 
+    @Test fun `mixes made are remembered, by nameless ids`() {
+        begun()
+        output.until = 1e9
+        until("three mixes") { store.history.recent().size >= 3 }
+        val l = store.history.recent().asReversed()
+        assertEquals(library.take(3).map { it.id }, l.take(3).map { it.from })
+        assertEquals(library.drop(1).map { it.id }, l.take(3).map { it.to })
+        assertTrue(l.all { it.time > 0 && it.rating == DjMix.Rating.NONE })
+    }
+
     @Test fun `mix now, and the last song comes back`() {
         begun()
         assertEquals("b", dj.state.next!!.song.title)
@@ -169,6 +179,17 @@ class DjPlaybackTest {
         focus.refuse = true
         dj.resume()
         assertFalse(dj.state.playing)
+    }
+
+    @Test fun `songs marked never are left out`() {
+        val b = library[1]
+        store.fixes.put(b.id, DjSongFix(weight = DjSongFix.Weight.NEVER))
+        val q = DjQueue(library, SongOrder.Lead.LISTED, { store.fixes.get(it.id).weight }) { null }
+        q.started(library[0])
+        assertEquals(library[2], q.next())
+        repeat(40) { assertNotEquals(b, q.any(Random(it))) }
+        assertTrue("by hand it can be chosen", q.picks(null, "").any { it.song == b })
+        assertEquals("all of them never: then they are all there is", library[0], DjQueue(library, SongOrder.Lead.LISTED, { DjSongFix.Weight.NEVER }) { null }.next())
     }
 
     @Test fun `songs that do not play are passed over and remembered`() {
@@ -330,6 +351,26 @@ class DjPlaybackTest {
         assertTrue(DjCheck.work(library.take(1), fresh, decoder) { false })
         assertTrue(fresh.has(library[0].id))
         DjCheck.running(false)
+    }
+
+    @Test fun `a check asked for takes over from the one at the charger`() {
+        val t = CheckTurns()
+        assertTrue(t.join(false))
+        t.begin(false)
+        assertFalse(t.givesWay(false))
+        assertTrue(t.join(true))
+        assertTrue(t.givesWay(false))
+        assertFalse(t.givesWay(true))
+        val asked = Thread { t.begin(true) }.apply { start() }
+        Thread.sleep(50)
+        assertTrue("waits for the other", asked.isAlive)
+        t.end(false)
+        asked.join(5000)
+        assertFalse(asked.isAlive)
+        assertFalse("the charger's one stays away meanwhile", t.join(false))
+        t.end(true)
+        assertTrue(t.join(false))
+        t.end(false)
     }
 
     @Test fun `check now asks Android for it at once, and stops`() {

@@ -875,4 +875,134 @@
     <string name="next_dj_songs_loading_help" translatable="false">Reading your songs…</string>
     <string name="next_dj_songs_none_help" translatable="false">No songs here</string>
     <string name="next_dj_short_songs_help" translatable="false">Songs under 45 seconds aren\'t listed: too short to mix</string>
+    <!-- DJ-APP stage 2: one song -->
+    <string name="next_dj_song_label" translatable="false">Song</string>
+    <string name="next_dj_song_pick_help" translatable="false">Pick a song in Your songs</string>
+    <string name="next_dj_wave_help" translatable="false">The song\'s sound, coloured by its parts</string>
+    <string name="next_dj_part_intro_label" translatable="false">Intro</string>
+    <string name="next_dj_part_verse_label" translatable="false">Verse</string>
+    <string name="next_dj_part_peak_label" translatable="false">Peak</string>
+    <string name="next_dj_part_break_label" translatable="false">Break</string>
+    <string name="next_dj_part_build_label" translatable="false">Build</string>
+    <string name="next_dj_part_outro_label" translatable="false">Outro</string>
+    <string name="next_dj_sung_label" translatable="false">Singing (estimate)</string>
+    <string name="next_dj_parts_later_help" translatable="false">Its parts show after the next check</string>
+    <string name="next_dj_not_checked_help" translatable="false">Not checked yet</string>
+    <string name="next_dj_tile_bpm_label" translatable="false">BPM</string>
+    <string name="next_dj_tile_key_label" translatable="false">Key</string>
+    <string name="next_dj_tile_energy_label" translatable="false">Energy</string>
+    <string name="next_dj_tile_lufs_label" translatable="false">LUFS</string>
+    <string name="next_dj_fixes_label" translatable="false">Put it right</string>
+    <string name="next_dj_tempo_label" translatable="false">Tempo</string>
+    <string name="next_dj_tempo_help" translatable="false">Heard at half or double speed? Fix it here</string>
+    <string name="next_dj_tempo_found_label" translatable="false">As found: %1$d</string>
+    <string name="next_dj_tempo_double_label" translatable="false">Double: %1$d</string>
+    <string name="next_dj_tempo_half_label" translatable="false">Half: %1$d</string>
+    <string name="next_dj_often_label" translatable="false">How often</string>
+    <string name="next_dj_often_help" translatable="false">More often, normal, or never in Auto DJ</string>
+    <string name="next_dj_often_info" translatable="false">More often: chosen before others, and it may come again after 20 other songs. Never: left out from the next start of Auto DJ, though you can still pick it by hand on the two decks. If every song is set to Never, Auto DJ plays them all.</string>
+    <string name="next_dj_often_normal_label" translatable="false">Normal</string>
+    <string name="next_dj_often_never_label" translatable="false">Never</string>
+    <!-- DJ-APP stage 5: mix history, and hearing a mix on the phone -->
+    <string name="next_dj_history_label" translatable="false">Mix history</string>
+    <string name="next_dj_history_help" translatable="false">What played, and how each mix went</string>
+    <string name="next_dj_history_empty_help" translatable="false">No mixes yet: they show here after Auto DJ plays</string>
+    <string name="next_dj_song_gone_label" translatable="false">A song no longer here</string>
+    <string name="next_dj_today_label" translatable="false">Today</string>
+    <string name="next_dj_yesterday_label" translatable="false">Yesterday</string>
+    <string name="next_dj_thumb_up_label" translatable="false">Good mix</string>
+    <string name="next_dj_thumb_down_label" translatable="false">Bad mix</string>
+    <string name="next_dj_thumbs_help" translatable="false">Your thumbs stay on this phone and shape later mixes</string>
+    <string name="next_dj_clear_history_label" translatable="false">Clear mix history</string>
+    <string name="next_dj_clear_history_help" translatable="false">Your thumbs go too, so mixes stop leaning on them</string>
+    <string name="next_dj_clear_button_label" translatable="false">Clear</string>
+    <string name="next_dj_ok_button_label" translatable="false">OK</string>
+    <string name="next_dj_move_bass_swap_label" translatable="false">Bass swap</string>
+    <string name="next_dj_move_filter_label" translatable="false">Filter blend</string>
+    <string name="next_dj_move_long_label" translatable="false">Long blend</string>
+    <string name="next_dj_move_echo_label" translatable="false">Echo out</string>
+    <string name="next_dj_move_cut_label" translatable="false">Quick cut</string>
+    <string name="next_dj_move_fade_label" translatable="false">Fade</string>
+    <plurals name="next_dj_bars_help" translatable="false">
+        <item quantity="one">%1$d bar</item>
+        <item quantity="other">%1$d bars</item>
+    </plurals>
+    <plurals name="next_dj_beats_help" translatable="false">
+        <item quantity="one">%1$d beat</item>
+        <item quantity="other">%1$d beats</item>
+    </plurals>
+    <string name="next_dj_preview_preparing_label" translatable="false">Getting the two ready…</string>
+    <string name="next_dj_preview_wait_help" translatable="false">this can take a while</string>
+    <string name="next_dj_preview_playing_label" translatable="false">Playing on the phone</string>
+    <string name="next_dj_preview_busy_label" translatable="false">Not now</string>
+    <string name="next_dj_preview_busy_help" translatable="false">Not while Auto DJ plays or a car is connected</string>
+    <string name="next_dj_preview_failed_label" translatable="false">Can\'t play this mix</string>
+    <string name="next_dj_preview_failed_help" translatable="false">A song can\'t be read, or there\'s no room or sound</string>
+    <string name="next_dj_often_more_label" translatable="false">More often</string>
+    <string name="next_dj_mix_in_label" translatable="false">Mix in from</string>
+    <string name="next_dj_mix_in_help" translatable="false">Where it takes over when it comes in</string>
+    <string name="next_dj_mix_out_label" translatable="false">Mix out from</string>
+    <string name="next_dj_mix_out_help" translatable="false">Where it hands over to the next song</string>
+    <string name="next_dj_mix_points_info" translatable="false">The nearest bar counts. A point the mix can\'t keep is passed over, and pushing Next on the car doesn\'t wait for it.</string>
+    <string name="next_dj_point_found_label" translatable="false">As found</string>
+    <string name="next_dj_point_part_label" translatable="false">%1$s at %2$s</string>
+    <string name="next_dj_point_at_label" translatable="false">At %1$s</string>
+    <!-- DJ-APP stage 4: sets -->
+    <string name="next_dj_sets_label" translatable="false">Sets</string>
+    <string name="next_dj_set_label" translatable="false">Set</string>
+    <string name="next_dj_sets_row_help" translatable="false">Songs planned in order, ready for the car</string>
+    <string name="next_dj_sets_empty_help" translatable="false">No sets yet: plan one with New set</string>
+    <string name="next_dj_sets_help" translatable="false">A set can also be chosen as the music to play</string>
+    <string name="next_dj_new_set_label" translatable="false">New set</string>
+    <string name="next_dj_play_button_label" translatable="false">Play</string>
+    <string name="next_dj_a_set_label" translatable="false">A set</string>
+    <string name="next_dj_set_source_label" translatable="false">Set: %1$s</string>
+    <plurals name="next_dj_set_songs_help" translatable="false">
+        <item quantity="one">%1$d song</item>
+        <item quantity="other">%1$d songs</item>
+    </plurals>
+    <string name="next_dj_set_minutes_help" translatable="false">%1$d min</string>
+    <plurals name="next_dj_set_hours_label" translatable="false">
+        <item quantity="one">%1$d hour</item>
+        <item quantity="other">%1$d hours</item>
+    </plurals>
+    <string name="next_dj_set_first_label" translatable="false">Start with</string>
+    <string name="next_dj_set_any_label" translatable="false">Any song</string>
+    <string name="next_dj_profile_chill_label" translatable="false">Chill drive</string>
+    <string name="next_dj_profile_steady_label" translatable="false">Steady</string>
+    <string name="next_dj_profile_party_label" translatable="false">Party</string>
+    <string name="next_dj_profile_build_label" translatable="false">Build-up</string>
+    <string name="next_dj_plan_button_label" translatable="false">Plan a set</string>
+    <string name="next_dj_plan_again_button_label" translatable="false">Plan again</string>
+    <string name="next_dj_planning_help" translatable="false">Planning…</string>
+    <string name="next_dj_plan_nothing_help" translatable="false">Nothing to plan from yet: check your songs first</string>
+    <string name="next_dj_locks_help" translatable="false">A lock keeps a song in its place when you plan again</string>
+    <string name="next_dj_mix_later_help" translatable="false">Worked out when it plays</string>
+    <string name="next_dj_hear_label" translatable="false">Hear this change</string>
+    <string name="next_dj_move_up_label" translatable="false">Move up</string>
+    <string name="next_dj_move_down_label" translatable="false">Move down</string>
+    <string name="next_dj_lock_label" translatable="false">Lock in place</string>
+    <string name="next_dj_unlock_label" translatable="false">Unlock</string>
+    <string name="next_dj_save_set_label" translatable="false">Save set</string>
+    <string name="next_dj_set_name_label" translatable="false">Name</string>
+    <string name="next_dj_save_button_label" translatable="false">Save</string>
+    <string name="next_dj_set_real_help" translatable="false">The real mixes can differ a little from the plan</string>
+    <string name="next_dj_delete_set_label" translatable="false">Delete set</string>
+    <string name="next_dj_delete_set_help" translatable="false">The songs stay; only this order goes</string>
+    <string name="next_dj_delete_button_label" translatable="false">Delete</string>
+    <!-- DJ-APP follow-ups: energy curve, hearing from a song, numbers -->
+    <string name="next_dj_energy_curve_help" translatable="false">The set\'s energy from song to song</string>
+    <string name="next_dj_hear_into_label" translatable="false">Hear it mixed into</string>
+    <string name="next_dj_hear_into_help" translatable="false">Plays the change on the phone: use headphones</string>
+    <string name="next_dj_hear_pick_label" translatable="false">Pick a song</string>
+    <string name="next_dj_stats_label" translatable="false">Your music in numbers</string>
+    <string name="next_dj_stats_empty_help" translatable="false">Numbers show once songs are checked</string>
+    <string name="next_dj_stats_bpm_label" translatable="false">Speed (BPM)</string>
+    <string name="next_dj_stats_keys_label" translatable="false">Keys (Camelot wheel)</string>
+    <string name="next_dj_stats_keys_help" translatable="false">Neighbours on the wheel mix well into each other</string>
+    <string name="next_dj_stats_most_label" translatable="false">Mixed most</string>
+    <plurals name="next_dj_stats_mixes_label" translatable="false">
+        <item quantity="one">%1$d mix</item>
+        <item quantity="other">%1$d mixes</item>
+    </plurals>
 </resources>

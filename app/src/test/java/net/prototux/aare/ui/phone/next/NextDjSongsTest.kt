@@ -44,9 +44,9 @@ class NextDjSongsTest {
     private fun waitFor(t: String) = rule.waitUntil(5_000) { rule.onAllNodes(hasText(t)).fetchSemanticsNodes().isNotEmpty() }
 
     @Test fun eachSongSaysWhereItStands() {
-        rule.setContent { NextDjSongsPage({ all }, MutableStateFlow(DjCheckState()), { _, _ -> }) }
+        rule.setDjContent { NextDjSongsPage({ all }, MutableStateFlow(DjCheckState()), { _, _ -> }) }
         waitFor("Overpass")
-        rule.onNodeWithText("Kite District · 126 BPM · Am · energy 8").assertExists()
+        rule.onNodeWithText("Kite District · 126 BPM · 8A · energy 8").assertExists()
         rule.onNodeWithText("No clear beat: it plays, faded in and out").assertExists()
         rule.onNodeWithText("Protected file: the phone can't open it").assertExists()
         rule.onNodeWithText("Over 20 minutes: too long to prepare").assertExists()
@@ -55,7 +55,7 @@ class NextDjSongsTest {
 
     @Test fun theCantMixFilterTryAgainAndHide() {
         val retried = mutableListOf<String>()
-        rule.setContent { NextDjSongsPage({ all }, MutableStateFlow(DjCheckState()), { _, id -> retried += id }) }
+        rule.setDjContent { NextDjSongsPage({ all }, MutableStateFlow(DjCheckState()), { _, id -> retried += id }) }
         waitFor("Can't mix 3")
         rule.onNodeWithText("Can't mix 3").performClick()
         rule.waitForIdle()
@@ -78,7 +78,7 @@ class NextDjSongsTest {
     }
 
     @Test fun searchByTitleOrArtist() {
-        rule.setContent { NextDjSongsPage({ all }, MutableStateFlow(DjCheckState()), { _, _ -> }) }
+        rule.setDjContent { NextDjSongsPage({ all }, MutableStateFlow(DjCheckState()), { _, _ -> }) }
         waitFor("Overpass")
         rule.onNodeWithTag("dj-search").performTextInput("juno")
         rule.waitForIdle()

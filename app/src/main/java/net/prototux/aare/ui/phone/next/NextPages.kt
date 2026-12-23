@@ -57,6 +57,11 @@ object NextPages {
         "apps/audiobooks" to R.string.next_books_label,
         "apps/dj" to R.string.next_dj_label,
         "apps/dj/songs" to R.string.next_dj_songs_label,
+        "apps/dj/song" to R.string.next_dj_song_label,
+        "apps/dj/history" to R.string.next_dj_history_label,
+        "apps/dj/sets" to R.string.next_dj_sets_label,
+        "apps/dj/set" to R.string.next_dj_set_label,
+        "apps/dj/stats" to R.string.next_dj_stats_label,
         "apps/browser" to R.string.next_apps_browser_label,
         "more" to R.string.next_tab_more_label,
         "more/updates" to R.string.next_more_updates_label,
@@ -118,6 +123,11 @@ fun NextPage(route: String) {
         "apps/audiobooks" -> NextBooksPage()
         "apps/dj" -> NextDjPage()
         "apps/dj/songs" -> NextDjSongsPage()
+        "apps/dj/song" -> NextDjSongPage()
+        "apps/dj/history" -> NextDjHistoryPage()
+        "apps/dj/sets" -> NextDjSetsPage()
+        "apps/dj/set" -> NextDjSetPage()
+        "apps/dj/stats" -> NextDjStatsPage()
         "apps/browser" -> NextBrowserPage()
         "more" -> NextMoreRoot()
         "more/cars" -> NextCarsPage()

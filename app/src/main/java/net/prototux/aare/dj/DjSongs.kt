@@ -22,12 +22,18 @@ data class DjSong(val uri: Uri, val title: String, val artist: String?, val seco
     }
 }
 
-/** Something to play from: all music, a folder of the phone's music, or a folder picked by the owner. */
+/** Something to play from: all music, a folder of the phone's music, a folder picked by the owner, or a set made on the phone. */
 data class DjSource(val id: String, val name: String?, val songs: Int) {
     companion object {
         const val ALL = "all"
         const val FOLDER = "folder:"
         const val PICKED = "picked:"
+        /** A set saved on the phone: played in its own order. */
+        const val SET = "set:"
+
+        /** Whether [source] needs no permission: all of it lies in a picked folder. */
+        internal fun free(source: String, store: AnalysisStore): Boolean =
+            source.startsWith(PICKED) || source.startsWith(SET) && store.sets.get(source.removePrefix(SET))?.source?.startsWith(PICKED) == true
     }
 }
 
@@ -86,6 +92,10 @@ class PhoneSongs(private val context: Context) : DjSongs {
     }
 
     override fun songs(source: String): List<DjSong> = when {
+        source.startsWith(DjSource.SET) -> Dj.store(context).sets.get(source.removePrefix(DjSource.SET))?.let { set ->
+            val by = (if (set.source.startsWith(DjSource.SET)) emptyList() else songs(set.source)).associateBy { it.id }
+            set.songs.mapNotNull(by::get)
+        }.orEmpty()
         source.startsWith(DjSource.PICKED) -> tree(Uri.parse(source.removePrefix(DjSource.PICKED)))
         source.startsWith(DjSource.FOLDER) -> source.removePrefix(DjSource.FOLDER).let { f -> rows().filter { it.folder == f }.map { it.song } }
         else -> rows().map { it.song }

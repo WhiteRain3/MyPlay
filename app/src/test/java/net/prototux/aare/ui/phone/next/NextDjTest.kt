@@ -46,7 +46,7 @@ class NextDjTest {
     }
 
     private fun show(songs: DjSongs = FakeSongs(), state: DjCheckState = DjCheckState(), refreshed: MutableList<String>? = null) {
-        rule.setContent { NextDjPage(songs, MutableStateFlow(state), { refreshed?.add(settings.djSource) }, {}, {}) }
+        rule.setDjContent { NextDjPage(songs, MutableStateFlow(state), { refreshed?.add(settings.djSource) }, {}, {}) }
     }
 
     @Test fun theStatusLineCountsWhatIsChecked() {
@@ -66,7 +66,7 @@ class NextDjTest {
     @Test fun checkNowAndStop() {
         val asked = mutableListOf<String>()
         val flow = MutableStateFlow(DjCheckState(known = true, ready = 2, toCheck = 3))
-        rule.setContent { NextDjPage(FakeSongs(), flow, {}, { asked += "now" }, { asked += "stop" }) }
+        rule.setDjContent { NextDjPage(FakeSongs(), flow, {}, { asked += "now" }, { asked += "stop" }) }
         rule.onNodeWithText("Check now").performClick()
         assertEquals(listOf("now"), asked)
         // Running because asked: Stop; running because the phone charges: neither.
@@ -138,6 +138,16 @@ class NextDjTest {
         rule.waitForIdle()
         assertTrue(settings.prefs.getStringSet(KEY_DJ_FOLDERS, null).orEmpty().isEmpty())
         assertEquals(DjSource.ALL, settings.djSource)
+    }
+
+    @Test fun aSavedSetCanBeTheMusicToPlay() {
+        val set = net.prototux.aare.dj.DjSet("7", "Friday drive", DjSource.ALL, listOf("a", "b"), 600.0)
+        rule.setDjContent { NextDjPage(FakeSongs(), MutableStateFlow(DjCheckState()), {}, {}, {}, { listOf(set) }) }
+        rule.onNode(hasText("Music to play") and hasClickAction()).performClick()
+        rule.waitUntil(5_000) { rule.onAllNodesWithTextCount("Set: Friday drive (2)") > 0 }
+        rule.onNodeWithText("Set: Friday drive (2)").performClick()
+        rule.waitForIdle()
+        assertEquals(set.playId, settings.djSource)
     }
 
     @Test fun pureRules() {
