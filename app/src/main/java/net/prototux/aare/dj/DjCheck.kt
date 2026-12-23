@@ -79,7 +79,18 @@ object DjCheck {
     }
 
     /** The app starts: if the DJ was ever used, songs still to be looked at (or new since) are, at the next charge. */
-    fun wake(context: Context) { if (File(context.noBackupFilesDir, "dj").isDirectory) schedule(context.applicationContext) }
+    fun wake(context: Context) {
+        if (!File(context.noBackupFilesDir, "dj").isDirectory) return
+        // Nothing runs yet: a notice still there is from a run that was killed.
+        DjCheckNotice(context.applicationContext).gone()
+        schedule(context.applicationContext)
+    }
+
+    /** What [work] says; false when it fails, so that it is tried again, after longer and longer waits. */
+    internal fun attempt(work: () -> Boolean): Boolean = try { work() } catch (e: Exception) {
+        DiagLog.add("dj check: failed (${e.javaClass.simpleName})")
+        false
+    }
 
     internal fun count(songs: List<DjSong>, store: AnalysisStore, allowed: Boolean = true) {
         var ready = 0
@@ -241,13 +252,13 @@ class DjCheckService : JobService() {
             val threads = if (Runtime.getRuntime().availableProcessors() >= 6) 2 else 1
             var was = 0
             val done = try {
-                runCatching {
+                DjCheck.attempt {
                     val songs = PhoneSongs(app).songs(Settings(app).djSource)
                     val store = Dj.store(app)
                     DjCheck.count(songs, store)
                     was = DjCheck.state.value.toCheck
                     // Nothing to do is nothing to tell.
-                    if (DjCheck.order(songs, store).isEmpty()) return@runCatching true
+                    if (DjCheck.order(songs, store).isEmpty()) return@attempt true
                     DiagLog.add("dj check: started ${if (asked) "by hand" else "on charge"} ($was of ${songs.size} to go, $threads at a time)")
                     val note = DjCheckNotice(app)
                     note.show(DjCheck.state.value)
@@ -255,7 +266,7 @@ class DjCheckService : JobService() {
                     try {
                         DjCheck.work(songs, store, Dj.listener(app), threads, listOfNotNull(Dj.state.value.next?.song?.id, Dj.state.value.now?.song?.id), { took -> if (!asked && busy()) took else 0 }, stop)
                     } finally { runBlocking { told.cancelAndJoin() }; note.gone() }
-                }.getOrElse { DiagLog.add("dj check: failed (${it.javaClass.simpleName})"); true }
+                }
             } finally {
                 DjCheck.running(false)
                 turns.end(asked)
@@ -309,7 +320,7 @@ internal class DjCheckNotice(private val app: Context) {
     fun show(s: DjCheckState) { runCatching { nm?.notify(ID, build(s)) } }
     fun gone() { runCatching { nm?.cancel(ID) } }
 
-    private companion object {
+    internal companion object {
         const val CHANNEL = "dj_check"
         const val ID = 0x0D3
     }

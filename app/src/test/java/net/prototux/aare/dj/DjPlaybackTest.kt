@@ -15,6 +15,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -417,6 +418,18 @@ class DjPlaybackTest {
         fresh.markBad(bad.id, CantMix.PROTECTED)
         val l = DjCheck.order(listOf(again, never, old, new, bad, liked, newer, done, next), fresh, listOf(next.id), now)
         assertEquals(listOf("next", "newer", "new", "liked", "old", "never", "again"), l.map { it.title })
+    }
+
+    @Test fun `a notice left by a run that was killed goes when the app starts, and a failed run is tried again`() {
+        val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
+        val notices = shadowOf(app.getSystemService(android.app.NotificationManager::class.java))
+        File(app.noBackupFilesDir, "dj").mkdirs()
+        DjCheckNotice(app).show(DjCheckState(known = true, ready = 3, toCheck = 5))
+        assertNotNull(notices.getNotification(DjCheckNotice.ID))
+        DjCheck.wake(app)
+        assertNull(notices.getNotification(DjCheckNotice.ID))
+        assertFalse(DjCheck.attempt { error("no") })
+        assertTrue(DjCheck.attempt { true })
     }
 
     @Test fun `two at a time find the same, and stop at once`() {
