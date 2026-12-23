@@ -332,6 +332,26 @@ class DjPlaybackTest {
         DjCheck.running(false)
     }
 
+    @Test fun `a check asked for takes over from the one at the charger`() {
+        val t = CheckTurns()
+        assertTrue(t.join(false))
+        t.begin(false)
+        assertFalse(t.givesWay(false))
+        assertTrue(t.join(true))
+        assertTrue(t.givesWay(false))
+        assertFalse(t.givesWay(true))
+        val asked = Thread { t.begin(true) }.apply { start() }
+        Thread.sleep(50)
+        assertTrue("waits for the other", asked.isAlive)
+        t.end(false)
+        asked.join(5000)
+        assertFalse(asked.isAlive)
+        assertFalse("the charger's one stays away meanwhile", t.join(false))
+        t.end(true)
+        assertTrue(t.join(false))
+        t.end(false)
+    }
+
     @Test fun `check now asks Android for it at once, and stops`() {
         val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
         val jobs = app.getSystemService(android.app.job.JobScheduler::class.java)

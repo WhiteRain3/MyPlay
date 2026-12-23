@@ -11,7 +11,9 @@ import android.os.PowerManager
 import android.os.Process
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
+import java.util.concurrent.Semaphore
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -51,8 +53,9 @@ object DjCheck {
     }
 
     internal fun count(songs: List<DjSong>, store: AnalysisStore, allowed: Boolean = true) {
-        val ready = songs.count { store.has(it.id) }
-        val bad = songs.count { !store.has(it.id) && store.why(it.id) != null }
+        var ready = 0
+        var bad = 0
+        for (s in songs) if (store.has(s.id)) ready++ else if (store.why(s.id) != null) bad++
         _state.update { it.copy(known = true, ready = ready, cantMix = bad, toCheck = songs.size - ready - bad, allowed = allowed, lastChecked = store.lastLooked) }
     }
 
@@ -60,7 +63,7 @@ object DjCheck {
 
     /**
      * Looks at the songs now, charging or not, until all are done, the phone gets warm or [stopNow]. Android may
-     * break it off when the app is left; what remains waits for the charger. Nothing happens when it already runs.
+     * break it off when the app is left; what remains waits for the charger. It takes over from a check that runs because the phone charges.
      */
     fun checkNow(context: Context) {
         val app = context.applicationContext
@@ -117,17 +120,18 @@ class DjCheckService : JobService() {
     override fun onStartJob(params: JobParameters): Boolean {
         val app = applicationContext
         val asked = params.jobId == DjCheck.NOW
-        // The other one is at it. What it leaves over, it leaves to the next charge.
-        if (!busy.compareAndSet(false, true)) return false
+        // What the one asked for leaves over, it leaves to the next charge.
+        if (!turns.join(asked)) return false
         val stopped = AtomicBoolean().also { stops[params.jobId] = it }
         Thread({
             Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND)
+            turns.begin(asked)
             DjCheck.running(true, asked)
             val done = try {
-                runCatching { DjCheck.work(PhoneSongs(app).songs(Settings(app).djSource), Dj.store(app), Dj.decoder(app)) { stopped.get() || hot() } }.getOrDefault(true)
+                runCatching { DjCheck.work(PhoneSongs(app).songs(Settings(app).djSource), Dj.store(app), Dj.decoder(app)) { stopped.get() || turns.givesWay(asked) || hot() } }.getOrDefault(true)
             } finally {
                 DjCheck.running(false)
-                busy.set(false)
+                turns.end(asked)
             }
             DiagLog.add("dj: looked at songs, ${if (done) "done" else "more later"} (${DjCheck.state.value.ready} ready, ${DjCheck.state.value.toCheck} to go)")
             // Asked for, and too warm or no room: not again by itself, but at the next charge.
@@ -147,5 +151,22 @@ class DjCheckService : JobService() {
         return params.jobId != DjCheck.NOW
     }
 
-    private companion object { val busy = AtomicBoolean() }
+    private companion object { val turns = CheckTurns() }
+}
+
+/** One look at a time, and the one asked for goes before the one that runs because the phone charges. */
+internal class CheckTurns {
+    private val turn = Semaphore(1)
+    /** How many were asked for and wait or run. */
+    private val wanted = AtomicInteger()
+
+    /** False: not now. After true come [begin], perhaps a wait, and [end]. */
+    fun join(asked: Boolean): Boolean = if (asked) { wanted.incrementAndGet(); true } else wanted.get() == 0 && turn.tryAcquire()
+
+    /** Waits until the other one has let go, which it does within its song. */
+    fun begin(asked: Boolean) { if (asked) turn.acquireUninterruptibly() }
+
+    fun givesWay(asked: Boolean) = !asked && wanted.get() > 0
+
+    fun end(asked: Boolean) { if (asked) wanted.decrementAndGet(); turn.release() }
 }
