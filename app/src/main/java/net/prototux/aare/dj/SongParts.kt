@@ -135,7 +135,7 @@ class Drop(val beat: Int,
  * right for mixing: two leads clash as two voices do.
  */
 internal class VoiceFinder {
-    private val fft = Fft(SIZE)
+    private val fft = RealFft(SIZE)
     private val win = hann(SIZE)
     private val re = FloatArray(SIZE)
     private val im = FloatArray(SIZE)
@@ -154,8 +154,7 @@ internal class VoiceFinder {
 
     /** [ring] holds the last [SIZE] samples from [from] on. */
     fun hear(ring: FloatArray, from: Int) {
-        for (i in 0 until SIZE) { re[i] = ring[from + i] * win[i]; im[i] = 0f }
-        fft.run(re, im)
+        fft.run(ring, from, win, re, im)
         val a = LOW - AROUND - 1
         val b = min(SIZE / 2 - 1, HIGH + AROUND + 1)
         var top = 0f
@@ -206,47 +205,16 @@ internal class VoiceFinder {
 }
 
 /** Puts together the bars and the parts of a song from what [SongAnalyzer] gathered. */
-internal class PartFinder(private val slow: Floats, private val flux: Floats, private val moving: Floats, private val grid: BeatGrid, start: Double, end: Double) {
+internal class PartFinder(grid: BeatGrid, start: Double, end: Double, bar: (Double, Double) -> DoubleArray) {
+    /** From what [SongAnalyzer] gathered. */
+    constructor(slow: Floats, flux: Floats, moving: Floats, grid: BeatGrid, start: Double, end: Double) :
+        this(grid, start, end, Gathered(slow, flux, moving)::bar)
+
     private val firstBeat = grid.nextBar(start - 0.05)
     private val n = max(0, floor((grid.beatAt(end) - firstBeat) / 4 + 0.25).toInt())
-    private val width = SongAnalyzer.SLOW_VALUES
 
     /** What one bar holds: low, mid, high (dB), busy, tune, voice, 12 notes. */
-    private val raw = Array(n) { bar(it) }
-
-    private fun moment(t: Double, hop: Int, late: Int) = ((t * SongAnalyzer.RATE + late) / hop - 1).roundToInt()
-
-    /** Hands [f] the moments [a]..[b] seconds, when moment i is at (i+1)*[hop] - [late] samples. */
-    private inline fun over(a: Double, b: Double, hop: Int, late: Int, size: Int, f: (Int) -> Unit) {
-        val i0 = moment(a, hop, late).coerceIn(0, max(0, size - 1))
-        for (i in i0 until max(i0 + 1, moment(b, hop, late)).coerceAtMost(size)) f(i)
-    }
-
-    private fun bar(k: Int): DoubleArray {
-        val a = grid.timeAt(firstBeat + 4 * k)
-        val b = grid.timeAt(firstBeat + 4 * k + 4)
-        val out = DoubleArray(18)
-        val s = DoubleArray(width)
-        var c = 0
-        over(a, b, SongAnalyzer.SLOW_HOP, SongAnalyzer.COARSE / 2, slow.size / width) { i -> for (v in 0 until width) s[v] += slow.a[i * width + v].toDouble(); c++ }
-        for (v in 0 until width) s[v] /= max(1, c).toDouble()
-        for (v in 0..2) out[v] = max(Bars.SILENT, 10 * log10(s[12 + v] + 1e-8))
-        var hit = 0.0
-        c = 0
-        over(a, b, SongAnalyzer.HOP, 175, flux.size) { i -> hit += flux.a[i]; c++ }
-        out[3] = (hit / max(1, c) / 0.25).coerceIn(0.0, 1.0)
-        var notes = 0.0
-        var top = 1e-9
-        for (v in 0 until 12) { notes += s[v] * s[v]; top = max(top, s[v]) }
-        out[4] = (notes / (s[13] + s[14] * 0.5 + 1e-7) / 2).coerceIn(0.0, 1.0)
-        // The liveliest quarter of the bar: words have gaps between them.
-        val m = ArrayList<Float>()
-        over(a, b, VoiceFinder.HOP, VoiceFinder.SIZE / 2 + VoiceFinder.HOP, moving.size) { i -> m += moving.a[i] }
-        m.sort()
-        out[5] = if (m.isEmpty()) 0.0 else m[(m.size * 3 / 4).coerceAtMost(m.size - 1)].toDouble()
-        for (v in 0 until 12) out[6 + v] = s[v] / top
-        return out
-    }
+    private val raw = Array(n) { bar(grid.timeAt(firstBeat + 4 * it), grid.timeAt(firstBeat + 4 * it + 4)) }
 
     /** The raw voice figure of each bar, evened out over its neighbours; for fitting. */
     val voice = DoubleArray(n) { k ->
@@ -346,4 +314,85 @@ internal class PartFinder(private val slow: Floats, private val flux: Floats, pr
     }
 
     companion object { private const val CUT = 7.0 }
+}
+
+private class Gathered(private val slow: Floats, private val flux: Floats, private val moving: Floats) {
+    private val width = SongAnalyzer.SLOW_VALUES
+
+    private fun moment(t: Double, hop: Int, late: Int) = ((t * SongAnalyzer.RATE + late) / hop - 1).roundToInt()
+
+    /** Hands [f] the moments [a]..[b] seconds, when moment i is at (i+1)*[hop] - [late] samples. */
+    private inline fun over(a: Double, b: Double, hop: Int, late: Int, size: Int, f: (Int) -> Unit) {
+        val i0 = moment(a, hop, late).coerceIn(0, max(0, size - 1))
+        for (i in i0 until max(i0 + 1, moment(b, hop, late)).coerceAtMost(size)) f(i)
+    }
+
+    /** What sounds between [a] and [b] seconds. */
+    fun bar(a: Double, b: Double): DoubleArray {
+        val out = DoubleArray(18)
+        val s = DoubleArray(width)
+        var c = 0
+        over(a, b, SongAnalyzer.SLOW_HOP, SongAnalyzer.COARSE / 2, slow.size / width) { i -> for (v in 0 until width) s[v] += slow.a[i * width + v].toDouble(); c++ }
+        for (v in 0 until width) s[v] /= max(1, c).toDouble()
+        for (v in 0..2) out[v] = max(Bars.SILENT, 10 * log10(s[12 + v] + 1e-8))
+        var hit = 0.0
+        c = 0
+        over(a, b, SongAnalyzer.HOP, 175, flux.size) { i -> hit += flux.a[i]; c++ }
+        out[3] = (hit / max(1, c) / 0.25).coerceIn(0.0, 1.0)
+        var notes = 0.0
+        var top = 1e-9
+        for (v in 0 until 12) { notes += s[v] * s[v]; top = max(top, s[v]) }
+        out[4] = (notes / (s[13] + s[14] * 0.5 + 1e-7) / 2).coerceIn(0.0, 1.0)
+        // The liveliest quarter of the bar: words have gaps between them.
+        val m = ArrayList<Float>()
+        over(a, b, VoiceFinder.HOP, VoiceFinder.SIZE / 2 + VoiceFinder.HOP, moving.size) { i -> m += moving.a[i] }
+        m.sort()
+        out[5] = if (m.isEmpty()) 0.0 else m[(m.size * 3 / 4).coerceAtMost(m.size - 1)].toDouble()
+        for (v in 0 until 12) out[6 + v] = s[v] / top
+        return out
+    }
+}
+
+/**
+ * The bars and parts of a song looked at before there were any, worked out from its drawing: how loud it is and how
+ * loud its bass is, 50 times a second. Close to what listening again finds, in a moment instead of seconds. Nobody can
+ * tell from it whether there is singing.
+ */
+internal class DrawnBars(private val wave: ByteArray) {
+    fun bar(a: Double, b: Double): DoubleArray {
+        val n = wave.size / 2
+        val i0 = (a * SongAnalysis.WAVE_RATE).toInt().coerceIn(0, max(0, n - 1))
+        val i1 = max(i0 + 1, (b * SongAnalysis.WAVE_RATE).toInt()).coerceAtMost(n)
+        var all = 0.0
+        var low = 0.0
+        var rise = 0.0
+        for (i in i0 until i1) {
+            val p = at(2 * i)
+            val l = at(2 * i + 1)
+            all += p * p
+            low += l * l
+            if (i > 0) rise += max(0.0, p - at(2 * i - 2)) + max(0.0, l - at(2 * i - 1))
+        }
+        val c = max(1, i1 - i0)
+        val out = DoubleArray(18)
+        out[0] = db(low / c) + LOW
+        out[1] = db(max(all - low, 0.05 * all) / c) + MID
+        out[2] = out[1] + HIGH
+        out[3] = (rise / c / (sqrt(all / c) + 0.02) * BUSY).coerceIn(0.0, 1.0)
+        out[4] = 0.75
+        // One bar in five, as in songs on average.
+        out[5] = VoiceFinder.EVEN - 1.4 * VoiceFinder.WIDTH
+        return out
+    }
+
+    private fun at(i: Int) = (wave[i].toInt() and 255) / 255.0
+    private fun db(p: Double) = max(Bars.SILENT, 10 * log10(p + 1e-8))
+
+    private companion object {
+        // What brings these figures to the size of the heard ones, on average over 200 songs.
+        const val LOW = -0.4
+        const val MID = -6.6
+        const val HIGH = -12.3
+        const val BUSY = 1.97
+    }
 }

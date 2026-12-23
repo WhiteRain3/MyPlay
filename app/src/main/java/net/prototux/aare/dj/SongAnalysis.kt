@@ -147,7 +147,11 @@ class SongAnalysis(
             val loudness = readFloat()
             val cues = List(readByte().toInt()) { Cue(Cue.Kind.entries[readByte().toInt()], readDouble()) }
             val wave = if (!whole) ByteArray(0) else ByteArray(readInt().also { require(it in 0..size) }).also { readFully(it) }
-            if (!whole || version == PLAIN) return SongAnalysis(duration, start, end, grid, confidence, key, energy, loudness, cues, wave, drive = drive)
+            if (!whole) return SongAnalysis(duration, start, end, grid, confidence, key, energy, loudness, cues, wave, drive = drive)
+            if (version == PLAIN) {
+                val find = grid?.let { PartFinder(it, start, end, DrawnBars(wave)::bar) }
+                return SongAnalysis(duration, start, end, grid, confidence, key, energy, loudness, cues, wave, find?.bars ?: Bars.NONE, find?.parts() ?: emptyList(), drive)
+            }
             val bars = Bars.read(this)
             val parts = List(readInt().also { require(it in 0..size) }) { Part(Part.Kind.entries[readByte().toInt()], readInt(), readInt(), readByte().toInt()) }
             SongAnalysis(duration, start, end, grid, confidence, key, energy, loudness, cues, wave, bars, parts, drive)
