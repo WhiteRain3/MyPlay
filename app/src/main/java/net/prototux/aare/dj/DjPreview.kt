@@ -3,6 +3,8 @@ package net.prototux.aare.dj
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlin.math.max
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -113,11 +115,15 @@ internal class MixPreview(
             val plan = dj.plan ?: return false
             val whole = dj.untilMix + plan.seconds + AFTER
             if (gone()) return true
+            // Not a sound before it may be heard.
+            val asked = CountDownLatch(1)
             main.post {
-                if (gone()) return@post
+                if (gone()) return@post asked.countDown()
                 if (!focus.take({ if (!gone()) stop() }, {})) { run++; over(); set(state.copy(what = DjPreviewState.What.FAILED)) }
                 else set(state.copy(what = DjPreviewState.What.PLAYING, move = t?.move ?: Move.FADE, beats = t?.beats ?: 0))
+                asked.countDown()
             }
+            while (!asked.await(50, TimeUnit.MILLISECONDS)) if (gone()) return true
             val block = FloatArray(2 * Mixer.BLOCK)
             var n = 0L
             val total = (whole * rate).toLong()

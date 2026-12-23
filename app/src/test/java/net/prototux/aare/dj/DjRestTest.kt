@@ -183,8 +183,9 @@ class DjRestTest {
     private var busy = false
     private var lose: (Boolean) -> Unit = {}
     private var held = false
+    private var refuse = false
     private val focus = object : DjFocus {
-        override fun take(lost: (Boolean) -> Unit, back: () -> Unit): Boolean { lose = lost; held = true; return true }
+        override fun take(lost: (Boolean) -> Unit, back: () -> Unit): Boolean { if (refuse) return false; lose = lost; held = true; return true }
         override fun leave() { held = false }
     }
     private val said = ArrayList<DjPreviewState>()
@@ -231,6 +232,13 @@ class DjRestTest {
         until("failed") { what == DjPreviewState.What.FAILED }
         assertEquals(0, used.get())
         bad = false
+        refuse = true
+        said.clear()
+        p.play(pair[0], pair[1], MixStyle.SMOOTH)
+        until("refused") { what == DjPreviewState.What.FAILED }
+        until("let go") { used.get() == 0 }
+        assertEquals("not a sound", 0, frames)
+        refuse = false
         slow = true
         fun playing() { p.play(pair[0], pair[1], MixStyle.SMOOTH); until("plays") { what == DjPreviewState.What.PLAYING && held } }
         playing()
