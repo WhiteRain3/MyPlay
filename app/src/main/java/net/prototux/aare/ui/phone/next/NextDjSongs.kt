@@ -104,7 +104,7 @@ internal fun djFactsLine(e: DjEntry, bpmWord: (Int) -> String, energyWord: (Int)
     listOfNotNull(
         e.song.artist?.takeIf { it.isNotBlank() },
         e.facts?.bpm?.takeIf { e.facts.sure }?.let { bpmWord(Math.round(it).toInt()) },
-        e.facts?.let { Keys.name(it.key) },
+        e.facts?.let { Keys.camelot(it.key) ?: Keys.name(it.key) },
         e.facts?.energy?.takeIf { it in 1..10 }?.let(energyWord),
     ).joinToString(" · ")
 
@@ -193,13 +193,15 @@ private fun DjSongRow(e: DjEntry, isHidden: Boolean, tryAgain: () -> Unit, hide:
     val ctx = LocalContext.current
     val bad = e.status == DjEntry.Status.CANT_MIX
     val fade = djFadeOnly(e)
+    val nav = LocalNextNavigator.current
     val help = when {
         bad -> stringResource(djReasonRes(e.why ?: CantMix.UNKNOWN))
         fade -> stringResource(R.string.next_dj_fade_only_help)
+        // Looked at again after an update: what was known still shows until then.
         else -> djFactsLine(e, { ctx.getString(R.string.next_dj_bpm_label, it) }, { ctx.getString(R.string.next_dj_energy_label, it) })
     }
     NextRow(e.song.title, icon = Icons.Outlined.MusicNote, disc = if (bad) DiscTone.WARN else DiscTone.PLAIN,
-        note = help.takeIf { it.isNotEmpty() }?.let { RowNote.Help(it) }) {
+        note = help.takeIf { it.isNotEmpty() }?.let { RowNote.Help(it) }, onClick = { DjPicked.entry = e; nav.open("apps/dj/song") }) {
         when {
             isHidden -> NextButton(stringResource(R.string.next_dj_show_again_button_label), { hide(false) }, kind = ButtonKind.GHOST, small = true)
             bad && djCanRetry(e.why) -> NextButton(stringResource(R.string.next_dj_try_again_button_label), tryAgain, kind = ButtonKind.GHOST, small = true)

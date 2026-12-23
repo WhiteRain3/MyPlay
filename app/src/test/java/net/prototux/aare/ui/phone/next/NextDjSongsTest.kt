@@ -46,7 +46,7 @@ class NextDjSongsTest {
     @Test fun eachSongSaysWhereItStands() {
         rule.setContent { NextDjSongsPage({ all }, MutableStateFlow(DjCheckState()), { _, _ -> }) }
         waitFor("Overpass")
-        rule.onNodeWithText("Kite District · 126 BPM · Am · energy 8").assertExists()
+        rule.onNodeWithText("Kite District · 126 BPM · 8A · energy 8").assertExists()
         rule.onNodeWithText("No clear beat: it plays, faded in and out").assertExists()
         rule.onNodeWithText("Protected file: the phone can't open it").assertExists()
         rule.onNodeWithText("Over 20 minutes: too long to prepare").assertExists()

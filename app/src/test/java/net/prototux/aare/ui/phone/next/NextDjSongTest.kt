@@ -1,0 +1,84 @@
+package net.prototux.aare.ui.phone.next
+
+import android.net.Uri
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import net.prototux.aare.dj.BeatGrid
+import net.prototux.aare.dj.CantMix
+import net.prototux.aare.dj.DjEntry
+import net.prototux.aare.dj.DjFacts
+import net.prototux.aare.dj.DjSong
+import net.prototux.aare.dj.DjSongFix
+import net.prototux.aare.dj.Part
+import net.prototux.aare.dj.SongAnalysis
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/** DJ-APP stage 2: one song's picture, its numbers and the owner's fixes. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], qualifiers = "w412dp-h2400dp-xxhdpi")
+class NextDjSongTest {
+    @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
+
+    private val song = DjSong(Uri.parse("content://media/1"), "Harbour Lights", "The Night Shift", 240.0, "1")
+    private val entry = DjEntry(song, DjEntry.Status.READY, facts = DjFacts(120.0, true, 21, 7, -9f, 240.0))
+    // 120 BPM from 0 s: 480 beats in 240 s.
+    private val grid = BeatGrid(doubleArrayOf(0.0, 240.0), 480, 4, 16)
+    private val analysis = SongAnalysis(240.0, 0.0, 240.0, grid, 0.9f, 21, 7, -9f, emptyList(), ByteArray(240 * 50 * 2) { 120 },
+        parts = listOf(Part(Part.Kind.INTRO, 0, 32, 3), Part(Part.Kind.PEAK, 32, 64, 9)))
+
+    private fun waitFor(t: String) = rule.waitUntil(5_000) { rule.onAllNodes(hasText(t)).fetchSemanticsNodes().isNotEmpty() }
+
+    @Test fun theNumbersAndParts() {
+        rule.setContent { NextDjSongPage(entry, { _, _ -> analysis }, { _, _ -> DjSongFix() }, { _, _, _ -> }) }
+        waitFor("8A")
+        rule.onNodeWithText("Harbour Lights").assertExists()
+        rule.onNodeWithText("The Night Shift · 4:00").assertExists()
+        rule.onNodeWithText("120").assertExists()
+        rule.onNodeWithText("Am").assertExists()
+        rule.onNodeWithText("−9").assertExists()
+        rule.onNodeWithText("Intro").assertExists()
+        rule.onNodeWithText("Peak").assertExists()
+    }
+
+    @Test fun tempoAndNeverAreSaved() {
+        val saved = mutableListOf<DjSongFix>()
+        rule.setContent { NextDjSongPage(entry, { _, _ -> analysis }, { _, _ -> saved.lastOrNull() ?: DjSongFix() }, { _, _, f -> saved += f }) }
+        waitFor("Tempo")
+        rule.onNode(hasText("Tempo") and hasClickAction()).performClick()
+        rule.onNodeWithText("Double: 240").performClick()
+        rule.waitUntil(5_000) { saved.isNotEmpty() }
+        assertEquals(2.0, saved.last().tempoFactor, 0.0)
+        rule.onNode(hasText("How often") and hasClickAction()).performClick()
+        rule.onNodeWithText("Never").performClick()
+        rule.waitUntil(5_000) { saved.last().weight == DjSongFix.Weight.NEVER }
+        // "More often" isn't offered yet: it does nothing until stage 2.
+        rule.onNodeWithText("More often").assertDoesNotExist()
+    }
+
+    @Test fun noSongPicked() {
+        rule.setContent { NextDjSongPage(null) }
+        rule.onNodeWithText("Pick a song in Your songs").assertExists()
+    }
+
+    @Test fun aSongThatCantBeMixedSaysWhy() {
+        rule.setContent { NextDjSongPage(DjEntry(song, DjEntry.Status.CANT_MIX, CantMix.PROTECTED), { _, _ -> null }, { _, _ -> DjSongFix() }, { _, _, _ -> }) }
+        rule.onNodeWithText("Protected file: the phone can't open it").assertExists()
+        rule.onNodeWithText("Tempo").assertDoesNotExist()
+    }
+
+    @Test fun pureRules() {
+        assertEquals(listOf(DjSpan(Part.Kind.INTRO, 0.0, 16.0), DjSpan(Part.Kind.PEAK, 16.0, 48.0)), djSpans(analysis))
+        assertEquals("5:48", djClock(348.4))
+        assertEquals("0:00", djClock(-1.0))
+        assertEquals(62.0, djFoundBpm(124.0, 2.0), 0.0)
+    }
+}

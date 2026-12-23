@@ -875,4 +875,32 @@
     <string name="next_dj_songs_loading_help" translatable="false">Reading your songs…</string>
     <string name="next_dj_songs_none_help" translatable="false">No songs here</string>
     <string name="next_dj_short_songs_help" translatable="false">Songs under 45 seconds aren\'t listed: too short to mix</string>
+    <!-- DJ-APP stage 2: one song -->
+    <string name="next_dj_song_label" translatable="false">Song</string>
+    <string name="next_dj_song_pick_help" translatable="false">Pick a song in Your songs</string>
+    <string name="next_dj_wave_help" translatable="false">The song\'s sound, coloured by its parts</string>
+    <string name="next_dj_part_intro_label" translatable="false">Intro</string>
+    <string name="next_dj_part_verse_label" translatable="false">Verse</string>
+    <string name="next_dj_part_peak_label" translatable="false">Peak</string>
+    <string name="next_dj_part_break_label" translatable="false">Break</string>
+    <string name="next_dj_part_build_label" translatable="false">Build</string>
+    <string name="next_dj_part_outro_label" translatable="false">Outro</string>
+    <string name="next_dj_sung_label" translatable="false">Singing (estimate)</string>
+    <string name="next_dj_parts_later_help" translatable="false">Its parts show after the next check</string>
+    <string name="next_dj_not_checked_help" translatable="false">Not checked yet</string>
+    <string name="next_dj_tile_bpm_label" translatable="false">BPM</string>
+    <string name="next_dj_tile_key_label" translatable="false">Key</string>
+    <string name="next_dj_tile_energy_label" translatable="false">Energy</string>
+    <string name="next_dj_tile_lufs_label" translatable="false">LUFS</string>
+    <string name="next_dj_fixes_label" translatable="false">Put it right</string>
+    <string name="next_dj_tempo_label" translatable="false">Tempo</string>
+    <string name="next_dj_tempo_help" translatable="false">Heard at half or double speed? Fix it here</string>
+    <string name="next_dj_tempo_found_label" translatable="false">As found: %1$d</string>
+    <string name="next_dj_tempo_double_label" translatable="false">Double: %1$d</string>
+    <string name="next_dj_tempo_half_label" translatable="false">Half: %1$d</string>
+    <string name="next_dj_often_label" translatable="false">How often</string>
+    <string name="next_dj_often_help" translatable="false">Never leaves it out of Auto DJ</string>
+    <string name="next_dj_often_info" translatable="false">Counts from the next start of Auto DJ. You can still pick the song by hand on the two decks. If every song is set to Never, Auto DJ plays them all.</string>
+    <string name="next_dj_often_normal_label" translatable="false">Normal</string>
+    <string name="next_dj_often_never_label" translatable="false">Never</string>
 </resources>

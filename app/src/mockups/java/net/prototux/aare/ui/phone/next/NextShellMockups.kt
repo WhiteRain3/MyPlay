@@ -248,6 +248,21 @@ class NextShellMockups {
         )
         Page("apps/dj/songs") { NextDjSongsPage({ list }, kotlinx.coroutines.flow.MutableStateFlow(net.prototux.aare.dj.DjCheckState()), { _, _ -> }) }
     }
+    @Test fun appsDjSong() = paparazzi.snapshot {
+        val song = net.prototux.aare.dj.DjSong(android.net.Uri.parse("content://media/1"), "Harbour Lights", "The Night Shift", 348.0, "1")
+        val entry = net.prototux.aare.dj.DjEntry(song, net.prototux.aare.dj.DjEntry.Status.READY, facts = net.prototux.aare.dj.DjFacts(124.0, true, 21, 7, -9f, 348.0))
+        val beats = (348.0 * 124 / 60).toInt()
+        val grid = net.prototux.aare.dj.BeatGrid(doubleArrayOf(0.0, 348.0), beats, 4, 16)
+        // A made-up loudness line: quiet intro, verses, two peaks, a break and an outro.
+        val wave = ByteArray(348 * 50 * 2) { i -> val t = i / 100.0; (60 + 50 * kotlin.math.sin(t * 2.3) * kotlin.math.sin(t * 0.11) + if (t in 90.0..150.0 || t in 220.0..300.0) 80 else 30).toInt().coerceIn(0, 255).toByte() }
+        fun b(s: Double) = (s * 124 / 60).toInt() / 4 * 4
+        val P = net.prototux.aare.dj.Part.Kind.entries
+        val parts = listOf(0.0 to 0, 30.0 to 1, 90.0 to 2, 150.0 to 3, 180.0 to 4, 220.0 to 2, 300.0 to 5, 348.0 to -1).zipWithNext { (s, k), (e, _) ->
+            net.prototux.aare.dj.Part(P[k], b(s), b(e) - b(s), 5)
+        }
+        val a = net.prototux.aare.dj.SongAnalysis(348.0, 0.0, 348.0, grid, 0.9f, 21, 7, -9f, emptyList(), wave, parts = parts)
+        Page("apps/dj/song") { NextDjSongPage(entry, { _, _ -> a }, { _, _ -> net.prototux.aare.dj.DjSongFix() }, { _, _, _ -> }) }
+    }
     @Test fun appsDjNoMusic() = paparazzi.snapshot { Page("apps/dj") { NextDjPage(MockDjSongs(false), refresh = {}) } }
     @Test fun moreProblemsNone() = paparazzi.snapshot { Page("more/diagnostics/problems") { NextProblemsPage(MockProblems(0)) } }
     @Test fun moreProblemsOpen() = paparazzi.snapshot {
