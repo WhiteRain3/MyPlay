@@ -64,6 +64,23 @@ class NextDjSongTest {
         rule.onNodeWithText("More often").assertDoesNotExist()
     }
 
+    @Test fun singingIsShownAsAnEstimate() {
+        // Bars 4 to 11 sung (byte 5 of each bar), the rest not.
+        val bars = net.prototux.aare.dj.Bars(0, ByteArray(120 * net.prototux.aare.dj.Bars.WIDTH) { i ->
+            if (i % net.prototux.aare.dj.Bars.WIDTH == 5 && i / net.prototux.aare.dj.Bars.WIDTH in 4..11) 255.toByte() else 0
+        })
+        val sung = SongAnalysis(240.0, 0.0, 240.0, grid, 0.9f, 21, 7, -9f, emptyList(), ByteArray(240 * 50 * 2) { 120 }, bars, analysis.parts)
+        assertEquals(listOf(8.0..24.0), sung.sung())
+        rule.setContent { NextDjSongPage(entry, { _, _ -> sung }, { _, _ -> DjSongFix() }, { _, _, _ -> }) }
+        waitFor("Singing (estimate)")
+    }
+
+    @Test fun noSingingNoLegend() {
+        rule.setContent { NextDjSongPage(entry, { _, _ -> analysis }, { _, _ -> DjSongFix() }, { _, _, _ -> }) }
+        waitFor("Intro")
+        rule.onNodeWithText("Singing (estimate)").assertDoesNotExist()
+    }
+
     @Test fun noSongPicked() {
         rule.setContent { NextDjSongPage(null) }
         rule.onNodeWithText("Pick a song in Your songs").assertExists()

@@ -260,7 +260,14 @@ class NextShellMockups {
         val parts = listOf(0.0 to 0, 30.0 to 1, 90.0 to 2, 150.0 to 3, 180.0 to 4, 220.0 to 2, 300.0 to 5, 348.0 to -1).zipWithNext { (s, k), (e, _) ->
             net.prototux.aare.dj.Part(P[k], b(s), b(e) - b(s), 5)
         }
-        val a = net.prototux.aare.dj.SongAnalysis(348.0, 0.0, 348.0, grid, 0.9f, 21, 7, -9f, emptyList(), wave, parts = parts)
+        // Singing in the verses and the peaks, bar by bar (byte 5 of each bar is the voice).
+        val barCount = beats / 4
+        val bars = net.prototux.aare.dj.Bars(0, ByteArray(barCount * net.prototux.aare.dj.Bars.WIDTH) { i ->
+            val bar = i / net.prototux.aare.dj.Bars.WIDTH
+            val t = bar * 4 * 60.0 / 124
+            if (i % net.prototux.aare.dj.Bars.WIDTH == 5 && (t in 34.0..85.0 || t in 95.0..145.0 || t in 225.0..290.0)) 255.toByte() else 0
+        })
+        val a = net.prototux.aare.dj.SongAnalysis(348.0, 0.0, 348.0, grid, 0.9f, 21, 7, -9f, emptyList(), wave, bars, parts)
         Page("apps/dj/song") { NextDjSongPage(entry, { _, _ -> a }, { _, _ -> net.prototux.aare.dj.DjSongFix() }, { _, _, _ -> }) }
     }
     @Test fun appsDjNoMusic() = paparazzi.snapshot { Page("apps/dj") { NextDjPage(MockDjSongs(false), refresh = {}) } }
