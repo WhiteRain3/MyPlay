@@ -24,6 +24,7 @@ import androidx.compose.material.icons.outlined.Album
 import androidx.compose.material.icons.outlined.CreateNewFolder
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.GraphicEq
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.LibraryMusic
 import androidx.compose.material.icons.outlined.Shuffle
@@ -140,6 +141,9 @@ fun NextDjPage(
                 NextValueRow(stringResource(R.string.next_dj_songs_label), if (state.known) state.total.toString() else null, Icons.AutoMirrored.Outlined.QueueMusic,
                     note = RowNote.Help(if (state.cantMix > 0) pluralStringResource(R.plurals.next_dj_songs_why_help, state.cantMix, state.cantMix)
                         else stringResource(R.string.next_dj_songs_help))) { nav.open("apps/dj/songs") }
+                NextDivider()
+                NextValueRow(stringResource(R.string.next_dj_history_label), null, Icons.Outlined.History,
+                    note = RowNote.Help(stringResource(R.string.next_dj_history_help))) { nav.open("apps/dj/history") }
             }
             Spacer(Modifier.height(12.dp))
         }

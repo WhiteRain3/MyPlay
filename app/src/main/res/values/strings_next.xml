@@ -903,4 +903,39 @@
     <string name="next_dj_often_info" translatable="false">Counts from the next start of Auto DJ. You can still pick the song by hand on the two decks. If every song is set to Never, Auto DJ plays them all.</string>
     <string name="next_dj_often_normal_label" translatable="false">Normal</string>
     <string name="next_dj_often_never_label" translatable="false">Never</string>
+    <!-- DJ-APP stage 5: mix history, and hearing a mix on the phone -->
+    <string name="next_dj_history_label" translatable="false">Mix history</string>
+    <string name="next_dj_history_help" translatable="false">What played, and how each mix went</string>
+    <string name="next_dj_history_empty_help" translatable="false">No mixes yet: they show here after Auto DJ plays</string>
+    <string name="next_dj_song_gone_label" translatable="false">A song no longer here</string>
+    <string name="next_dj_today_label" translatable="false">Today</string>
+    <string name="next_dj_yesterday_label" translatable="false">Yesterday</string>
+    <string name="next_dj_thumb_up_label" translatable="false">Good mix</string>
+    <string name="next_dj_thumb_down_label" translatable="false">Bad mix</string>
+    <string name="next_dj_thumbs_help" translatable="false">Your thumbs stay on this phone and shape later mixes</string>
+    <string name="next_dj_clear_history_label" translatable="false">Clear mix history</string>
+    <string name="next_dj_clear_history_help" translatable="false">Your thumbs go too, so mixes stop leaning on them</string>
+    <string name="next_dj_clear_button_label" translatable="false">Clear</string>
+    <string name="next_dj_ok_button_label" translatable="false">OK</string>
+    <string name="next_dj_move_bass_swap_label" translatable="false">Bass swap</string>
+    <string name="next_dj_move_filter_label" translatable="false">Filter blend</string>
+    <string name="next_dj_move_long_label" translatable="false">Long blend</string>
+    <string name="next_dj_move_echo_label" translatable="false">Echo out</string>
+    <string name="next_dj_move_cut_label" translatable="false">Quick cut</string>
+    <string name="next_dj_move_fade_label" translatable="false">Fade</string>
+    <plurals name="next_dj_bars_help" translatable="false">
+        <item quantity="one">%1$d bar</item>
+        <item quantity="other">%1$d bars</item>
+    </plurals>
+    <plurals name="next_dj_beats_help" translatable="false">
+        <item quantity="one">%1$d beat</item>
+        <item quantity="other">%1$d beats</item>
+    </plurals>
+    <string name="next_dj_preview_preparing_label" translatable="false">Getting the two ready…</string>
+    <string name="next_dj_preview_wait_help" translatable="false">this can take a while</string>
+    <string name="next_dj_preview_playing_label" translatable="false">Playing on the phone</string>
+    <string name="next_dj_preview_busy_label" translatable="false">Not now</string>
+    <string name="next_dj_preview_busy_help" translatable="false">Not while Auto DJ plays or a car is connected</string>
+    <string name="next_dj_preview_failed_label" translatable="false">Can\'t play this mix</string>
+    <string name="next_dj_preview_failed_help" translatable="false">A song can\'t be read, or there\'s no room or sound</string>
 </resources>
