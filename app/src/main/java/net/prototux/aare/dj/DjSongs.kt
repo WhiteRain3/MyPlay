@@ -19,6 +19,9 @@ data class DjSong(val uri: Uri, val title: String, val artist: String?, val seco
     /** When the file last changed, as clock time in ms: about when it came to the phone. Media files say seconds, picked ones ms. */
     val changed: Long get() = (stamp.substringBefore('/').toLongOrNull() ?: 0).let { if (it < 100_000_000_000) it * 1000 else it }
 
+    /** It came to the phone within the last month. */
+    fun isNew(now: Long = System.currentTimeMillis()): Boolean = now - changed in 0..30L * 24 * 60 * 60_000
+
     /** Names the song in the queue and its analysis on disk, without saying what it is. */
     val id: String by lazy {
         MessageDigest.getInstance("SHA-256").digest("$uri|$stamp".toByteArray()).take(16).joinToString("") { "%02x".format(it) }

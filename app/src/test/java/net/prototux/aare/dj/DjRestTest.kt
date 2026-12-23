@@ -103,10 +103,10 @@ class DjRestTest {
         assertNotEquals(first, SetPlanner(liking = taste::of).next(all.take(1), all.drop(1)))
         assertEquals("the other way round is another change", 0.0, taste.of(first.id, all[0].id), 0.0)
         assertEquals("when nothing else is left it comes all the same", first, SetPlanner(liking = taste::of).next(all.take(1), listOf(first)))
-        assertTrue(taste.moves.getValue(Move.CUT) in 0.05..0.2)
+        assertTrue(taste.lean().move(Move.CUT) in 0.05..0.2)
         repeat(200) { store.history.add(1, "x", "y", Move.CUT, 1) }
         store.history.recent().forEach { store.history.rate(it.id, DjMix.Rating.DOWN) }
-        assertTrue(store.history.taste().moves.getValue(Move.CUT) in 0.5..DjTaste.MOST)
+        assertTrue(store.history.taste().lean().cost(Move.CUT, 1, Spot.BAR) in 0.4..DjTaste.MOST)
     }
 
     @Test fun `a set goes the way its profile says, and lasts about as long as asked`() {

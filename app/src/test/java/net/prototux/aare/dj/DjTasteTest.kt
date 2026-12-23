@@ -1,0 +1,168 @@
+package net.prototux.aare.dj
+
+import android.net.Uri
+import java.io.File
+import kotlin.math.abs
+import kotlin.math.exp
+import kotlin.random.Random
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+/** What Auto DJ learns from thumbs, tried on made-up owners with a taste of their own. */
+@RunWith(RobolectricTestRunner::class)
+class DjTasteTest {
+    @get:Rule val temp = TemporaryFolder()
+
+    private class Way(val move: Move, val beats: Int, val spot: Spot)
+    private val ways = listOf(Way(Move.DROP, 16, Spot.DROP), Way(Move.BASS_SWAP, 16, Spot.PHRASE), Way(Move.BASS_SWAP, 32, Spot.OUTRO), Way(Move.BASS_SWAP, 64, Spot.OUTRO),
+        Way(Move.FILTER, 24, Spot.PHRASE), Way(Move.FILTER, 48, Spot.OUTRO), Way(Move.LONG, 96, Spot.OUTRO), Way(Move.LONG, 64, Spot.PHRASE), Way(Move.ECHO_OUT, 12, Spot.PHRASE), Way(Move.CUT, 1, Spot.BAR))
+
+    /** An owner: how much they like each way to mix, in the end as a chance of a thumb up. */
+    private class Owner(val likes: Map<String, Double>) {
+        fun of(w: Way) = (likes[Traits.move(w.move)] ?: 0.0) + (Traits.length(w.move, w.beats)?.let { likes[it] } ?: 0.0) + (likes[Traits.spot(w.spot)] ?: 0.0)
+        fun up(w: Way, r: Random) = r.nextDouble() < 1 / (1 + exp(-of(w)))
+    }
+    private val fan = Owner(mapOf(Traits.move(Move.DROP) to 2.5, Traits.move(Move.BASS_SWAP) to 1.5, Traits.move(Move.ECHO_OUT) to -2.5, Traits.move(Move.LONG) to -1.0, Traits.LONG to -1.5, Traits.SHORT to 1.0))
+    private val dreamer = Owner(mapOf(Traits.move(Move.LONG) to 2.5, Traits.LONG to 1.5, Traits.move(Move.CUT) to -2.5, Traits.SHORT to -1.5, Traits.move(Move.DROP) to -1.0))
+
+    private fun traits(w: Way) = buildMap {
+        put(Traits.ANY, 1.0); put(Traits.move(w.move), 1.0); Traits.length(w.move, w.beats)?.let { put(it, 1.0) }
+        if (w.spot != Spot.DROP) put(Traits.spot(w.spot), 1.0)
+    }
+
+    /**
+     * Lets [owner] rate [thumbs] mixes. As in the car, what fits is chance ([poor]: how much worse each way happens to be this time)
+     * and the way that costs least is taken. The mean liking of what was played, for each quarter.
+     */
+    private fun evenings(owner: Owner, thumbs: Int, seed: Int, learns: Boolean = true): Pair<DjTaste, List<Double>> {
+        val r = Random(seed)
+        val said = ArrayList<Thumb>()
+        val got = ArrayList<Double>()
+        repeat(thumbs) { n ->
+            val lean = if (learns) DjTaste.of(said, now = n * 1000L).lean(r) else Lean.NONE
+            val w = ways.minBy { r.nextDouble() * 1.5 + lean.cost(it.move, it.beats, it.spot) }
+            got += owner.of(w)
+            said += Thumb("mix:$n", n * 1000L, owner.up(w, r), 1.0, traits(w))
+        }
+        return DjTaste.of(said, now = thumbs * 1000L) to got.chunked(thumbs / 4).map { it.average() }
+    }
+
+    @Test fun `forty thumbs are enough to play more of what is liked`() {
+        for (owner in listOf(fan, dreamer)) {
+            val runs = (1..20).map { evenings(owner, 40, it) }
+            val plain = (1..20).map { evenings(owner, 40, it, learns = false).second.last() }.average()
+            val first = runs.map { it.second.first() }.average()
+            val last = runs.map { it.second.last() }.average()
+            println("liking of what was played: first ten $first, last ten $last, without learning $plain")
+            assertTrue("$first, $last, $plain", last > first + 0.3 && last > plain + 0.6)
+            // The best way really costs less than the worst, in nearly every run.
+            val best = ways.maxBy(owner::of)
+            val worst = ways.minBy(owner::of)
+            assertTrue(runs.count { (t, _) -> t.lean().run { cost(best.move, best.beats, best.spot) < cost(worst.move, worst.beats, worst.spot) } } >= 19)
+        }
+    }
+
+    @Test fun `never further than the limit, however many thumbs, and voices never sought`() {
+        val said = List(500) { Thumb("mix:$it", 0, true, 1.0, traits(ways[8]) + (Traits.VOICES to 1.0)) } + List(500) { Thumb("mix:x$it", 0, false, 1.0, traits(ways[0])) }
+        val t = DjTaste.of(said, now = 0)
+        for (lean in listOf(t.lean()) + List(50) { t.lean(Random(it)) }) for (w in ways) {
+            assertTrue(abs(lean.cost(w.move, w.beats, w.spot)) <= DjTaste.MOST)
+            assertTrue(lean.cost(w.move, w.beats, w.spot) >= lean.least(w.move))
+            assertTrue(lean.voices(1.0) >= 0)
+        }
+    }
+
+    @Test fun `it tries things, less and less as it knows`() {
+        fun spread(t: DjTaste) = List(300) { t.lean(Random(it)).move(Move.BASS_SWAP) }.let { l -> l.map { abs(it - l.average()) }.average() }
+        val none = spread(DjTaste.NONE)
+        val many = spread(DjTaste.of(List(80) { Thumb("mix:$it", 0, it % 3 != 0, 1.0, traits(ways[1 + it % 3])) }, now = 0))
+        assertTrue("$none, $many", none in 0.03..0.2 && many < 0.7 * none)
+        assertEquals("a plan or a sample is not the place to try things", 0.0, DjTaste.NONE.lean().move(Move.CUT), 0.0)
+    }
+
+    @Test fun `what was said long ago counts less`() {
+        val day = 24 * 60 * 60_000L
+        val said = List(10) { Thumb("mix:$it", 0, false, 1.0, traits(ways[9])) }
+        fun cut(days: Int) = DjTaste.of(said, now = days * day).lean().move(Move.CUT)
+        assertTrue(cut(0) > cut(120) && cut(120) > cut(480) && cut(480) > 0)
+    }
+
+    private fun song(t: String, artist: String = "x") = DjSong(Uri.parse("content://t/$t"), t, artist, 200.0, "1/1")
+
+    @Test fun `songs with a thumb come more often or less, and undoing leaves no trace`() {
+        val h = DjHistory(File(temp.root, "history"))
+        val a = song("a"); val b = song("b", "y"); val c = song("c", "z")
+        assertEquals(0.0, h.taste().song(a.id, a.artist), 0.0)
+        h.rateSong(a, DjMix.Rating.UP)
+        h.rateSong(b, DjMix.Rating.DOWN)
+        val t = h.taste()
+        assertTrue(t.song(a.id, a.artist) < -0.5 && t.likes(a.id))
+        assertTrue(t.song(b.id, b.artist) > 1.2 && !t.likes(b.id))
+        assertEquals(0.0, t.song(c.id, c.artist), 1e-9)
+        assertTrue("its artist a little", t.song("other", "Y") in 0.05..0.4)
+        assertEquals(1 to 1, h.learned().run { moreOften to lessOften })
+        // A new song's counts a bit more.
+        h.rateSong(b, DjMix.Rating.DOWN, new = true)
+        assertTrue(h.taste().song(b.id, b.artist) > t.song(b.id, b.artist))
+        h.rateSong(a, DjMix.Rating.NONE); h.rateSong(b, DjMix.Rating.NONE)
+        assertEquals(0.0, h.taste().song(b.id, b.artist), 0.0)
+        assertTrue(h.ratedSongs().isEmpty())
+    }
+
+    @Test fun `it is said in plain sight, and forgotten when asked`() {
+        val h = DjHistory(File(temp.root, "history"))
+        val how = Traits.of(Move.DROP, 16)
+        repeat(4) { h.rate(h.add(it.toLong(), "a$it", "b$it", Move.DROP, 16, how), DjMix.Rating.UP) }
+        repeat(4) { h.rate(h.add(it.toLong(), "c$it", "d$it", Move.ECHO_OUT, 12), DjMix.Rating.DOWN) }
+        h.notAfter("p", "q")
+        val l = h.learned()
+        assertEquals(8, l.thumbs)
+        assertEquals("they were all short, too", setOf(Habit.DROP_SWAP, Habit.SHORT_MIXES), l.likes.map { it.habit }.toSet())
+        assertEquals(listOf(Habit.ECHO_OUT), l.dislikes.map { it.habit })
+        assertTrue(l.likes.all { it.strength in 0f..1f })
+        assertTrue(h.taste().of("p", "q") > 5)
+        // Read again from the phone's storage, the same.
+        assertEquals(l, DjHistory(File(temp.root, "history")).learned())
+        h.unlearn()
+        assertEquals(DjLearned(0, emptyList(), emptyList(), 0, 0), h.learned())
+        assertEquals("what was played stays", 8, h.recent().size)
+        assertEquals(0.0, h.taste().of("p", "q"), 0.0)
+    }
+
+    @Test fun `thumbs from before there was learning count`() {
+        File(temp.root, "history").writeText("5 ${System.currentTimeMillis()} a b CUT 1 DOWN\n6 ${System.currentTimeMillis()} b c FILTER 32 NONE\n")
+        val h = DjHistory(File(temp.root, "history"))
+        assertEquals(1, h.learned().thumbs)
+        assertTrue(h.taste().lean().move(Move.CUT) > 0.05)
+        h.rate(5, DjMix.Rating.NONE)
+        assertEquals(0, h.learned().thumbs)
+    }
+
+    @Test fun `a song is new once`() {
+        val h = DjHistory(File(temp.root, "history"))
+        h.add(1, "a", "b", Move.CUT, 1)
+        fun heard() = DjHeard(File(temp.root, "heard")) { h.recent() }
+        assertFalse("in the history already", heard().first("b"))
+        assertTrue(heard().first("c"))
+        assertFalse(heard().first("c"))
+        assertEquals(setOf("a", "b", "c"), heard().all())
+    }
+
+    @Test fun `new songs are worked in now and then`() {
+        val all = List(60) { song("s$it", "artist $it") }
+        val new = all.takeLast(8).map { it.id }.toSet()
+        fun early(fresh: Set<String>): Int {
+            val q = DjQueue(all, SongOrder.Lead.SMART, fresh = fresh) { null }
+            q.started(all[0])
+            return (1..20).count { val s = q.next()!!; q.started(s); s.id in new }
+        }
+        println("new ones in 20 songs: ${early(emptySet())} without, ${early(new)} with")
+        assertTrue(early(new) in 3..6 && early(new) > early(emptySet()))
+    }
+}

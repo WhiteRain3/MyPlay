@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -65,7 +66,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import net.prototux.aare.R
 import net.prototux.aare.dj.Dj
+import net.prototux.aare.dj.DjPick
 import net.prototux.aare.dj.DjProblem
+import net.prototux.aare.dj.DjSong
 import net.prototux.aare.dj.DjState
 import net.prototux.aare.dj.MixPlace
 import net.prototux.aare.dj.MixStyle
@@ -82,6 +85,14 @@ interface DjControls {
     fun mixNow()
     /** One style longer (1) or shorter (-1). */
     fun turnStyle(step: Int)
+    /** Thumb up or down for the mix or the song; the same again soon takes it back. */
+    fun thumb(up: Boolean) {}
+    /** Of the songs offered: this one next; not this one. */
+    fun choose(id: String) {}
+    fun notThis(id: String) {}
+    /** Any song next, and the songs to choose it from. */
+    fun playNext(song: DjSong) {}
+    fun browseNext(query: String, got: (List<DjPick>) -> Unit) {}
     /** The two decks; null where there are none. */
     val decks: DeckControls? get() = null
 
@@ -91,6 +102,11 @@ interface DjControls {
         override fun playPause() = Dj.playPause()
         override fun mixNow() = Dj.mixNow()
         override fun turnStyle(step: Int) = Dj.turnStyle(context, step)
+        override fun thumb(up: Boolean) = Dj.thumb(up)
+        override fun choose(id: String) = Dj.choose(id)
+        override fun notThis(id: String) = Dj.notThis(id)
+        override fun playNext(song: DjSong) { Dj.playNext(song) }
+        override fun browseNext(query: String, got: (List<DjPick>) -> Unit) = Dj.browse(query, got)
         override val decks get() = DeckControls.Real
     }
 }
@@ -119,6 +135,8 @@ data class DjView(
     val place: MixPlace? = null,
     /** The mix is only a simple one, and why. */
     val simple: Simple? = null,
+    /** The song now playing has never been played before, nor rated. */
+    val new: Boolean = false,
 ) {
     class Song(val title: String, val art: ByteArray?) {
         override fun equals(other: Any?) = other is Song && other.title == title && other.art === art
@@ -155,7 +173,7 @@ data class DjView(
                 mixing = if (s.mixing) s.progress.toFloat() else null,
                 style = s.style, problem = s.problem,
                 move = s.move, bars = (s.moveBeats / 4).takeIf { it > 0 && (s.move == Move.BASS_SWAP || s.move == Move.FILTER || s.move == Move.LONG) },
-                place = s.place, simple = s.simple,
+                place = s.place, simple = s.simple, new = s.new && !over,
             )
         }
 
@@ -175,11 +193,12 @@ data class DjColours(
 
 /**
  * Auto DJ's screen over the home, with the car's controls while it [holds] them: a turn is the mix style, a push
- * mixes at the next good place, a second one on the next bar (or it plays, when paused), Back and Menu close it and the music goes on. While [parked], pad up opens the two
- * decks; the moment it is not, Auto DJ has them back. [picture]: only drawn. [refocus]: gives the engine the keys again; [onDecks]: whether the two decks have the screen.
+ * mixes at the next good place, a second one on the next bar (or it plays, when paused), Back and Menu close it and the music goes on. Pad up and down are the thumbs,
+ * right is Next up. While [parked], pad left opens the two decks; the moment it is not, Auto DJ has them back. [picture]: only drawn. [refocus]: gives the engine the keys again; [onDecks]: whether the two decks have the screen;
+ * [onList]: whether Next up shows.
  */
 @Composable
-internal fun AutoDjLayer(skin: MyPlaySkin, holds: Boolean, picture: Boolean, parked: Boolean, onDecks: (Boolean) -> Unit, refocus: () -> Unit, onClose: () -> Unit, modifier: Modifier) {
+internal fun AutoDjLayer(skin: MyPlaySkin, holds: Boolean, picture: Boolean, parked: Boolean, onDecks: (Boolean) -> Unit, onList: (Boolean) -> Unit, refocus: () -> Unit, onClose: () -> Unit, modifier: Modifier) {
     val dj = djControls()
     val state by dj.state.collectAsState()
     val latest by rememberUpdatedState(state)
@@ -207,21 +226,33 @@ internal fun AutoDjLayer(skin: MyPlaySkin, holds: Boolean, picture: Boolean, par
         dj.decks?.let { DecksLayer(skin, decks, it, holds, picture, refocus, onBack = { shown[0] = false; it.close() }, modifier) }
         return
     }
+    var choosing by remember { mutableStateOf(false) }
+    val canChoose = state.on && state.now != null
+    if (choosing && canChoose) {
+        DisposableEffect(Unit) { onList(true); onDispose { onList(false) } }
+        NextUpLayer(skin, state, dj, holds && !picture, parked, refocus, onDone = { choosing = false }, modifier)
+        return
+    }
     val canOpen = parked && dj.decks != null && state.on && state.now != null
     ScreenKeyHandler("auto dj", enabled = holds && !picture, onBack = onClose) { key, shift ->
         when (key) {
             Key.Tab -> { dj.turnStyle(if (shift) -1 else 1); true }
             Key.Enter, Key.DirectionCenter, Key.NumPadEnter -> { push(); true }
-            Key.DirectionUp -> { if (canOpen) dj.decks?.open(); true }
+            Key.DirectionUp -> { dj.thumb(true); true }
+            Key.DirectionDown -> { dj.thumb(false); true }
+            Key.DirectionLeft -> { if (canOpen) dj.decks?.open(); true }
+            Key.DirectionRight -> { if (canChoose) choosing = true; true }
             else -> false
         }
     }
     val view = DjView.of(state)
     // An alert or a call uses the bottom's middle: the style (which cannot be turned then) makes room.
-    androidx.compose.runtime.CompositionLocalProvider(LocalDjStyleShown provides holds) {
+    androidx.compose.runtime.CompositionLocalProvider(LocalDjStyleShown provides (holds && state.thumbed == null), LocalDjNextUp provides { if (canChoose) choosing = true }) {
         skin.AutoDj(view, ::push, { to -> dj.turnStyle(to.ordinal - latest.style.ordinal) }, modifier.testTag(AUTO_DJ_TAG))
     }
     val c = skin.djColours()
+    // In the place of the style, which the thumbs are not about; an alert or a call has it first.
+    if (holds) state.thumbed?.let { t -> skin.DjScaled { Box(Modifier.fillMaxSize()) { ThumbNote(t, c, skin.djCards) } } }
     if (canOpen || gone) skin.DjScaled {
         Box(Modifier.fillMaxSize()) {
             val shape = if (skin.djCards) RoundedCornerShape(14.dp) else CircleShape
@@ -235,12 +266,13 @@ internal fun AutoDjLayer(skin: MyPlaySkin, holds: Boolean, picture: Boolean, par
                 Modifier.align(Alignment.TopCenter).padding(top = 64.dp).offset(x = 15.dp).height(64.dp).carFocusHighlight(shape).clip(shape).background(c.glass).border(2.dp, c.edge, shape)
                     .testTag(DECKS_OPEN_TAG).pointerInput(Unit) { detectTapGestures { dj.decks?.open() } }.padding(horizontal = 30.dp),
                 contentAlignment = Alignment.Center,
-            ) { Text("▴  " + stringResource(R.string.myplay_decks_open), style = TextStyle(fontSize = 27.sp, fontWeight = FontWeight.SemiBold, color = c.text), maxLines = 1) }
+            ) { Text("◂  " + stringResource(R.string.myplay_decks_open), style = TextStyle(fontSize = 27.sp, fontWeight = FontWeight.SemiBold, color = c.text), maxLines = 1) }
         }
     }
 }
 
 internal val LocalDjStyleShown = staticCompositionLocalOf { true }
+internal val LocalDjNextUp = staticCompositionLocalOf<() -> Unit> { {} }
 
 const val AUTO_DJ_TAG = "auto_dj"
 const val DECKS_OPEN_TAG = "auto_dj_decks"
@@ -270,9 +302,9 @@ fun AutoDjFace(view: DjView, c: DjColours, cards: Boolean, onPush: () -> Unit, o
     Box(Modifier.fillMaxSize()) {
         if (view.middle == DjView.Middle.PROBLEM) { Problem(view.problem, c, cards, onPush, Modifier.align(Alignment.Center)); return@Box }
         Row(Modifier.align(Alignment.TopCenter).offset(x = 15.dp, y = if (cards) 248.dp else 236.dp), verticalAlignment = Alignment.Top) {
-            Side(view.from, R.string.myplay_dj_now, c.now, bright = view.mixing == null || view.mixing < 0.5f, c, cards)
+            Side(view.from, R.string.myplay_dj_now, c.now, bright = view.mixing == null || view.mixing < 0.5f, c, cards, new = view.new)
             Middle(view, c, cards, onPush)
-            Side(view.to, R.string.myplay_dj_next, c.next, bright = view.mixing != null && view.mixing >= 0.5f, c, cards)
+            Side(view.to, R.string.myplay_dj_next, c.next, bright = view.mixing != null && view.mixing >= 0.5f, c, cards, onTap = LocalDjNextUp.current)
         }
         if (LocalDjStyleShown.current) Styles(view.style, c, cards, onStyle, Modifier.align(Alignment.BottomCenter).padding(bottom = if (cards) 40.dp else 56.dp).offset(x = 15.dp))
     }
@@ -281,11 +313,17 @@ fun AutoDjFace(view: DjView, c: DjColours, cards: Boolean, onPush: () -> Unit, o
 private fun TextStyle.over(colour: Color, halo: Color) = copy(color = colour, shadow = Shadow(halo, Offset.Zero, 14f))
 
 @Composable
-private fun Side(song: DjView.Song?, label: Int, accent: Color, bright: Boolean, c: DjColours, cards: Boolean) {
+private fun Side(song: DjView.Song?, label: Int, accent: Color, bright: Boolean, c: DjColours, cards: Boolean, new: Boolean = false, onTap: (() -> Unit)? = null) {
     val shape = if (cards) RoundedCornerShape(14.dp) else CircleShape
     Column(Modifier.width(250.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(stringResource(label), style = TextStyle(fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold).over(accent, c.halo), maxLines = 1)
-        Box(Modifier.padding(top = 12.dp).size(236.dp).clip(shape).background(c.glass).border(2.dp, c.edge, shape), contentAlignment = Alignment.Center) {
+        Row(Modifier.height(28.dp), verticalAlignment = Alignment.CenterVertically) {
+            val small = TextStyle(fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold).over(accent, c.halo)
+            Text(stringResource(label), style = small, maxLines = 1)
+            if (new) NewChip(c)
+            // Pad right leads there.
+            if (onTap != null) Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, Modifier.size(28.dp), tint = accent)
+        }
+        Box(Modifier.padding(top = 12.dp).size(236.dp).let { m -> if (onTap != null) m.pointerInput(Unit) { detectTapGestures { onTap() } } else m }.clip(shape).background(c.glass).border(2.dp, c.edge, shape), contentAlignment = Alignment.Center) {
             if (cards) Box(Modifier.align(Alignment.TopCenter).height(7.dp).width(236.dp).background(accent))
             val art = rememberArt(song?.art)
             val face = Modifier.size(if (cards) 204.dp else 208.dp).clip(if (cards) RoundedCornerShape(8.dp) else CircleShape)

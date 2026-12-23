@@ -41,7 +41,7 @@ class AutoDj(private val mixer: Mixer) {
 
     /** A move to be found, which takes too long for the audio thread. */
     class Ask internal constructor(internal val number: Int, private val a: SongAnalysis, private val b: SongAnalysis, private val style: MixStyle,
-        private val from: Double, private val speed: Double, private val soon: Soon, private val last: Move?, private val lean: Map<Move, Double>) {
+        private val from: Double, private val speed: Double, private val soon: Soon, private val last: Move?, private val lean: Lean) {
         /** Any thread. Null when none will do. */
         fun find(): Transition? = runCatching { TransitionPlanner(a, b, style, lean).plan(from, speed, soon, last) }.getOrNull()
     }
@@ -62,7 +62,7 @@ class AutoDj(private val mixer: Mixer) {
     private var takes = 0.3
     private var mover: Mover? = null
     /** What the owner's thumbs say of each move. Counts from the next one looked for. */
-    var lean: Map<Move, Double> = emptyMap()
+    var lean: Lean = Lean.NONE
     /** The move made last, so that they vary. */
     private var last: Move? = null
 
@@ -127,6 +127,8 @@ class AutoDj(private val mixer: Mixer) {
         song?.let(::own)
         if (mixing) return tidy()
         next = song
+        // Asked for with a song that is no longer wanted: it has to be asked for again.
+        if (song == null) soon = Soon.NO
         if (song != null && playing && lead.ended) start(song) else replan()
         tidy()
     }

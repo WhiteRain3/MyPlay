@@ -289,6 +289,17 @@
     <string name="myplay_dj_echo_out" translatable="false">Echo out</string>
     <string name="myplay_dj_quick_cut" translatable="false">Quick cut</string>
     <string name="myplay_dj_drop_swap" translatable="false">Drop swap</string>
+    <string name="myplay_dj_next_up" translatable="false">Next up</string>
+    <string name="myplay_dj_not_this" translatable="false">not this one</string>
+    <string name="myplay_dj_planned" translatable="false">PLANNED</string>
+    <string name="myplay_dj_looking" translatable="false">Looking for songs</string>
+    <string name="myplay_dj_all_songs" translatable="false">All songs</string>
+    <string name="myplay_dj_new" translatable="false">NEW</string>
+    <string name="myplay_dj_mix_noted" translatable="false">%1$s noted</string>
+    <string name="myplay_dj_mix_less" translatable="false">%1$s: less often</string>
+    <string name="myplay_dj_song_more" translatable="false">Song: more often</string>
+    <string name="myplay_dj_song_less" translatable="false">Song: less often</string>
+    <string name="myplay_dj_taken_back" translatable="false">Taken back</string>
     <string name="myplay_dj_simple" translatable="false">Simple mix</string>
     <string name="myplay_dj_not_checked" translatable="false">not checked yet</string>
     <string name="myplay_dj_no_beat" translatable="false">no clear beat</string>

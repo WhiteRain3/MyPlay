@@ -16,7 +16,7 @@ class SetPlanner(
     private val lead: SongOrder.Lead = SongOrder.Lead.SMART,
     private val shape: Shape = Shape.EVENING,
     /** What the owner's thumbs say of a change from one song to another: above 0 against it. */
-    private val liking: (String, String) -> Double = { _, _ -> 0.0 },
+    private val liking: (SongOrder.Song, SongOrder.Song) -> Double = { _, _ -> 0.0 },
     private val blends: ((SongOrder.Song, SongOrder.Song) -> Double?)? = null,
 ) {
     /** How wild the nth song of a set should be ([curve], 0..1), how much that [counts], and how many [peaks] may follow each other. */
@@ -28,6 +28,10 @@ class SetPlanner(
 
     /** The best of [left] to come after [played] (in order, the one playing last); null when none is left. */
     fun next(played: List<SongOrder.Song>, left: List<SongOrder.Song>): SongOrder.Song? = plan(played, left, 1).firstOrNull()
+
+    /** The [count] best to come after [played], the best first. */
+    fun few(played: List<SongOrder.Song>, left: List<SongOrder.Song>, count: Int): List<SongOrder.Song> =
+        if (left.isEmpty()) emptyList() else if (lead == SongOrder.Lead.LISTED) left.take(count) else Pool(played, left, emptyMap()).few(emptyList()).take(count).map { left[it] }
 
     /** The next [count] songs. [fixed]: ids that must come at these places, counted from 0. */
     fun plan(played: List<SongOrder.Song>, left: List<SongOrder.Song>, count: Int, fixed: Map<Int, String> = emptyMap()): List<SongOrder.Song> {
@@ -82,6 +86,11 @@ class SetPlanner(
 
         fun best(chosen: List<Int>): Int {
             fixed[chosen.size]?.takeIf { it !in chosen }?.let { return it }
+            return few(chosen).first()
+        }
+
+        /** The likeliest ones to come next, the best first. */
+        fun few(chosen: List<Int>): List<Int> {
             val way = chosen.toIntArray()
             val from = earlier(way, 1)
             return steps(Way(way, 0.0), FIRSTS).map { first ->
@@ -89,7 +98,7 @@ class SetPlanner(
                 // What was a guess for the rest of the way is asked for the very next change.
                 val sure = if (from < 0 || stops(from, i) == 1.0) null else really(all[from], all[i])
                 i to ahead(first) + if (sure == null) 0.0 else NO_BLEND * (sure - stops(from, i))
-            }.minBy { it.second }.first
+            }.sortedBy { it.second }.map { it.first }
         }
 
         /** The [count] cheapest ways to go one song on; of those that cost the same, the ones listed first. */
@@ -138,7 +147,7 @@ class SetPlanner(
             if (all[b].more) c -= MORE
             val a = earlier(way, 1)
             if (a < 0) return c
-            c += liking(all[a].id, all[b].id)
+            c += liking(all[a], all[b])
             val v = pull(a, b)
             val far = min(4.0, Keys.distance(all[a].key, all[b].key))
             if (lead == SongOrder.Lead.SPEED) c += if (v.isNaN()) 8.0 else 5 * min(3.0, v / Deck.MAX_CHANGE)
@@ -152,7 +161,7 @@ class SetPlanner(
         private const val MORE = 1.2
 
         /** What the mix between two songs is worth: 1 when the old one has to be stopped short, 0 when they blend, less for a drop swap. */
-        fun worth(m: Move): Double = if (m == Move.ECHO_OUT) 1.0 else if (m == Move.DROP) -0.25 else 0.0
+        fun worth(m: Move, lean: Lean = Lean.NONE): Double = (if (m == Move.ECHO_OUT) 1.0 else if (m == Move.DROP) -0.25 else 0.0) + 0.35 * lean.move(m)
 
         /** What it costs that two songs can't be blended. */
         private const val NO_BLEND = 3.2

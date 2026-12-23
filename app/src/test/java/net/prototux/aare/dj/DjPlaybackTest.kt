@@ -139,6 +139,66 @@ class DjPlaybackTest {
         assertTrue(l.all { it.time > 0 && it.rating == DjMix.Rating.NONE })
     }
 
+    private fun thumbs() = store.history.recent().map { it.rating }
+
+    @Test fun `a thumb is for the mix while it runs and a while after, then for the song, and can be taken back`() {
+        begun()
+        assertTrue("never heard before", dj.state.new || run { until("new") { dj.state.new }; true })
+        dj.thumb(true)
+        assertEquals(Thumbed(up = true, move = null), dj.state.thumbed)
+        assertFalse("rated: not new any more", dj.state.new)
+        until("kept") { store.history.ratedSongs() == mapOf(library[0].id to DjMix.Rating.UP) }
+        dj.thumb(true)
+        assertTrue(dj.state.thumbed!!.undone)
+        until("taken back") { store.history.ratedSongs().isEmpty() }
+        until("gone from the screen") { dj.state.thumbed == null }
+        // Into the mix, before the next song has the lead.
+        output.until = 1e9
+        until("a mix") { dj.state.mixing }
+        output.until = output.frames.toDouble() / DjPlayback.RATE
+        if (dj.state.next != null) assertTrue(store.history.recent().isEmpty())
+        dj.thumb(false)
+        assertNotNull(dj.state.thumbed!!.move)
+        output.until = 1e9
+        until("it is kept with its thumb") { thumbs().lastOrNull() == DjMix.Rating.DOWN }
+        assertTrue("the song has none", store.history.ratedSongs().isEmpty())
+        val m = store.history.recent().last()
+        assertEquals(1.0, m.traits.getValue(Traits.move(m.move)), 0.0)
+        assertEquals(DjTaste.of(emptyList()).learned().thumbs + 1, store.history.learned().thumbs)
+    }
+
+    @Test fun `next up - others to choose from, not this one, and any song at all`() {
+        begun()
+        until("offers") { dj.state.upNext.size == 3 }
+        assertEquals(listOf("b", "c", "d"), dj.state.upNext.map { it.song.title })
+        assertEquals(listOf(true, false, false), dj.state.upNext.map { it.planned })
+        assertEquals(124.0, dj.state.upNext[1].bpm!!, 0.1)
+        dj.choose(library[2].id)
+        until("c is next") { dj.state.next?.song?.title == "c" && dj.state.nextReady }
+        until("offers again") { dj.state.upNext.firstOrNull()?.song?.title == "c" }
+        dj.notThis(library[2].id)
+        until("another is next") { dj.state.nextReady && dj.state.next?.song?.title != "c" }
+        until("kept") { store.history.taste().of(library[0].id, library[2].id) > 5 }
+        until("offers without it") { dj.state.upNext.isNotEmpty() }
+        assertFalse(dj.state.upNext.any { it.song.title == "c" })
+        assertTrue(dj.playNext(library[3]))
+        until("d is next") { dj.state.next?.song?.title == "d" && dj.state.nextReady }
+        assertFalse("it plays already", dj.playNext(library[0]))
+        output.until = 1e9
+        until("d plays") { dj.state.now?.song?.title == "d" }
+    }
+
+    @Test fun `chosen after a push, it is mixed at a good place and not cut`() {
+        begun()
+        output.until = 3.0
+        until("a few seconds in") { dj.state.position > 2.5 }
+        dj.mixNow()
+        dj.playNext(library[2])
+        until("c is ready") { dj.state.nextReady && dj.state.next?.song?.title == "c" }
+        until("the countdown") { !dj.state.untilOver.isNaN() }
+        assertEquals(MixPlace.PHRASE, dj.state.place)
+    }
+
     @Test fun `mix now, and the last song comes back`() {
         begun()
         assertEquals("b", dj.state.next!!.song.title)
@@ -386,6 +446,9 @@ class DjPlaybackTest {
         val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
         val jobs = app.getSystemService(android.app.job.JobScheduler::class.java)
         DjCheck.checkNow(app)
+        assertEquals(DjCheckNowService::class.java.name, shadowOf(app).nextStartedService.component!!.className)
+        // Where that may not run, as a job.
+        DjCheck.asJob(app)
         val j = jobs.getPendingJob(DjCheck.NOW)!!
         assertFalse(j.isRequireCharging)
         assertEquals(0, j.maxExecutionDelayMillis)
@@ -429,6 +492,7 @@ class DjPlaybackTest {
         DjCheck.wake(app)
         assertNull(notices.getNotification(DjCheckNotice.ID))
         assertFalse(DjCheck.attempt { error("no") })
+        assertFalse("no memory left", DjCheck.attempt { throw OutOfMemoryError() })
         assertTrue(DjCheck.attempt { true })
     }
 

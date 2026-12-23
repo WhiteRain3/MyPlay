@@ -44,7 +44,9 @@ import net.prototux.aare.dj.MixPlace
 import net.prototux.aare.dj.MixStyle
 import net.prototux.aare.dj.Move
 import net.prototux.aare.dj.Simple
+import net.prototux.aare.dj.Thumbed
 import net.prototux.aare.dj.Turn
+import net.prototux.aare.dj.UpNext
 import net.prototux.aare.ui.car.CarCall
 import net.prototux.aare.ui.car.CarLayout
 import net.prototux.aare.ui.car.CarNotice
@@ -81,6 +83,11 @@ class AutoDjScreenTest {
         override fun playPause() { asked += "playPause" }
         override fun mixNow() { asked += "mix" }
         override fun turnStyle(step: Int) { asked += "style:$step" }
+        override fun thumb(up: Boolean) { asked += if (up) "up" else "down" }
+        override fun choose(id: String) { asked += "choose:" + flow.value.upNext.first { it.song.id == id }.song.title }
+        override fun notThis(id: String) { flow.value = flow.value.copy(upNext = flow.value.upNext.filter { it.song.id != id }); asked += "not" }
+        override fun playNext(song: DjSong) { asked += "play:" + song.title }
+        override fun browseNext(query: String, got: (List<net.prototux.aare.dj.DjPick>) -> Unit) = got(listOf(net.prototux.aare.dj.DjPick(song("Far Away"), 120.0, 3, net.prototux.aare.dj.DjPick.Match.GOOD)))
     }
 
     private fun song(t: String) = DjSong(Uri.parse("content://x/$t"), t, "", 240.0, "1")
@@ -191,6 +198,88 @@ class AutoDjScreenTest {
         rule.runOnIdle { flow.value = mixing.copy(simple = Simple.NO_BEAT) }
         rule.waitForIdle()
         rule.onNodeWithText("no clear beat").assertExists()
+    }
+
+    private val offered = playing.copy(move = Move.DROP, upNext = listOf("Glass Harbour" to Move.DROP, "Copper Sky" to Move.BASS_SWAP, "Low Tide" to Move.FILTER, "Paper Lanterns by the Long River" to null, "Northbound" to Move.CUT)
+        .mapIndexed { i, (t, m) -> UpNext(if (i == 0) second.song else song(t), 120.0, 3 * i, m, planned = i == 0) })
+
+    @Test fun `the pad is the thumbs, and says what they were for`() {
+        show(playing.copy(new = true), withRoute = true)
+        rule.onNodeWithTag(DJ_NEW_TAG).assertExists()
+        shot("new-song")
+        engine.performKeyInput { pressKey(Key.DirectionUp); pressKey(Key.DirectionDown) }
+        assertEquals(listOf("up", "down"), asked)
+        rule.runOnIdle { flow.value = playing.copy(thumbed = Thumbed(up = false, move = null)) }
+        rule.waitForIdle()
+        rule.onNodeWithText("Song: less often").assertExists()
+        rule.onNodeWithTag(DJ_NEW_TAG).assertDoesNotExist()
+        shot("thumb-song")
+        rule.runOnIdle { flow.value = mixing.copy(move = Move.BASS_SWAP, moveBeats = 32, thumbed = Thumbed(up = true, move = Move.BASS_SWAP)) }
+        rule.waitForIdle()
+        rule.onNodeWithText("Bass swap noted").assertExists()
+        shot("thumb-mix")
+        rule.runOnIdle { flow.value = mixing.copy(thumbed = Thumbed(up = true, move = Move.BASS_SWAP, undone = true)) }
+        rule.waitForIdle()
+        rule.onNodeWithText("Taken back").assertExists()
+    }
+
+    @Test fun `next up - turn chooses, push takes it, down is not this one, Back leaves`() {
+        val state = show(offered, withRoute = true)
+        engine.performKeyInput { pressKey(Key.DirectionRight) }
+        rule.waitForIdle()
+        rule.onNodeWithTag(djNextTag(0)).assertIsSelected()
+        engine.performKeyInput { pressKey(Key.Tab) }
+        rule.waitForIdle()
+        shot("next-up")
+        rule.onNodeWithTag(DJ_ALL_TAG).assertDoesNotExist()
+        engine.performKeyInput { pressKey(Key.DirectionDown) }
+        rule.waitForIdle()
+        rule.onNodeWithText("Copper Sky").assertDoesNotExist()
+        rule.onNodeWithTag(djNextTag(1)).assertIsSelected()
+        engine.performKeyInput { pressKey(Key.DirectionCenter) }
+        rule.waitForIdle()
+        assertEquals(listOf("not", "choose:Low Tide"), asked)
+        rule.onNodeWithTag(DJ_NEXT_TAG).assertDoesNotExist()
+        engine.performKeyInput { pressKey(Key.DirectionRight) }
+        rule.waitForIdle()
+        rule.runOnIdle { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        rule.waitForIdle()
+        rule.onNodeWithTag(DJ_NEXT_TAG).assertDoesNotExist()
+        assertTrue("Back only leaves the list", state.djOpen)
+    }
+
+    @Test fun `next up on DECK, by touch, and with nothing found yet`() {
+        show(offered, deck = true, withRoute = true)
+        engine.performKeyInput { pressKey(Key.DirectionRight) }
+        rule.waitForIdle()
+        shot("next-up-deck")
+        rule.onNodeWithTag(djNextTag(4)).performClick()
+        assertEquals(listOf("choose:Northbound"), asked)
+        rule.runOnIdle { flow.value = playing.copy(next = null) }
+        engine.performKeyInput { pressKey(Key.DirectionRight) }
+        rule.waitForIdle()
+        rule.onNodeWithText("Looking for songs").assertExists()
+        engine.performKeyInput { pressKey(Key.DirectionCenter); pressKey(Key.DirectionDown) }
+        assertEquals(1, asked.size)
+    }
+
+    @Test fun `parked, next up leads to all songs, and moving off closes them`() {
+        val state = show(offered, withRoute = true)
+        rule.runOnIdle { state.videoParked = true }
+        engine.performKeyInput { pressKey(Key.DirectionRight) }
+        rule.waitForIdle()
+        engine.performKeyInput { repeat(5) { pressKey(Key.Tab) } }
+        rule.waitForIdle()
+        rule.onNodeWithTag(DJ_ALL_TAG).assertIsSelected()
+        shot("next-up-parked")
+        engine.performKeyInput { pressKey(Key.DirectionCenter) }
+        rule.waitForIdle()
+        rule.onNodeWithText("Far Away").assertExists()
+        rule.runOnIdle { state.videoParked = false }
+        rule.waitForIdle()
+        rule.onNodeWithText("Far Away").assertDoesNotExist()
+        rule.onNodeWithTag(DJ_ALL_TAG).assertDoesNotExist()
+        rule.onNodeWithTag(djNextTag(4)).assertExists()
     }
 
     @Test fun `the move on DECK`() {
