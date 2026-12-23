@@ -154,7 +154,9 @@ internal object MixCurve {
 /** Chooses which song comes next. Pure. */
 object SongOrder {
     /** What is known of a song for choosing: [bpm] 0, [key] -1 or [energy] 0 where it is not known. */
-    data class Song(val id: String, val artist: String?, val bpm: Double, val key: Int, val energy: Int, val drive: Double = energy.toDouble())
+    data class Song(val id: String, val artist: String?, val bpm: Double, val key: Int, val energy: Int, val drive: Double = energy.toDouble(),
+        /** The owner wants to hear it more often. */
+        val more: Boolean = false)
 
     enum class Lead { LISTED, SMART, SPEED, KEY, ENERGY }
 

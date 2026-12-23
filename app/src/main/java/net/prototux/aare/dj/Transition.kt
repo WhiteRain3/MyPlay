@@ -190,7 +190,7 @@ class TransitionPlanner(private val a: SongAnalysis, private val b: SongAnalysis
                 var c = 0.0
                 val why = StringBuilder()
                 if (into == 0 || beat == p.end) why.append(p.kind) else { c += if (into % 32 == 0) 0.4 else 0.9; why.append("${into / 4} bars into ${p.kind}") }
-                if (soon) c += 0.12 * (t - from) else {
+                if (soon) c += 0.3 * (t - from) else {
                     // The song should have been heard: leaving before two thirds costs more and more.
                     val heard = (beat - ba.first) / length
                     c += 9 * max(0.0, 0.68 - heard)
@@ -206,10 +206,10 @@ class TransitionPlanner(private val a: SongAnalysis, private val b: SongAnalysis
                 out += Place(beat, c, why.toString())
             }
         }
-        return if (soon) out.filter { ga.timeAt(it.beat) - from < 24 }.ifEmpty { soonest(from) } else out
+        return if (soon) out.filter { ga.timeAt(it.beat) - from < SOON }.ifEmpty { soonest(from) } else out
     }
 
-    private fun soonest(from: Double) = (0..4).map { ga.nextBar(from) + 4 * it }.filter { it <= endA }.map { Place(it, 0.5 + 0.12 * (ga.timeAt(it) - from), "next bar") }
+    private fun soonest(from: Double) = (0..4).map { ga.nextBar(from) + 4 * it }.filter { it <= endA }.map { Place(it, 0.5 + 0.3 * (ga.timeAt(it) - from), "next bar") }
 
     /** Where b may take the lead: where a part begins, or every eighth bar into the long ones. */
     private fun ins(): List<Place> {
@@ -281,7 +281,7 @@ class TransitionPlanner(private val a: SongAnalysis, private val b: SongAnalysis
         val cVoices = 1.6 * voices
         val cKey = clash * far * (if (move == Move.FILTER) 0.16 else 0.24)
         val cPull = if (locks) (pull / 0.03) * (pull / 0.03) * 0.28 else 0.0
-        val cGap = 0.35 * gap
+        val cGap = 0.6 * gap
         val ea = a.parts.lastOrNull { it.beat < o.beat }?.energy ?: a.energy
         val eb = b.parts.lastOrNull { it.beat <= i.beat }?.energy ?: b.energy
         val apart = abs(a.energy - b.energy)
@@ -338,6 +338,8 @@ class TransitionPlanner(private val a: SongAnalysis, private val b: SongAnalysis
         const val LOOP = 16
         /** A song dropped in starts this many seconds early, so the deck is open when the drum hits. */
         const val PRE = 0.012
+        /** A mix asked for has its handover within so many seconds, where there is a place. */
+        private const val SOON = 14
         /** Songs of fewer bars are only faded. */
         const val LEAST = 8
     }

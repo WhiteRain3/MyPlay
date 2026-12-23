@@ -282,6 +282,17 @@
     <string name="myplay_dj_to_end" translatable="false">to the end</string>
     <string name="myplay_dj_mixing" translatable="false">Mixing</string>
     <string name="myplay_dj_left" translatable="false">%1$s left</string>
+    <string name="myplay_dj_to_move" translatable="false">to %1$s</string>
+    <string name="myplay_dj_bass_swap" translatable="false">Bass swap</string>
+    <string name="myplay_dj_filter_blend" translatable="false">Filter blend</string>
+    <string name="myplay_dj_long_blend" translatable="false">Long blend</string>
+    <string name="myplay_dj_echo_out" translatable="false">Echo out</string>
+    <string name="myplay_dj_quick_cut" translatable="false">Quick cut</string>
+    <string name="myplay_dj_fade" translatable="false">Fade</string>
+    <plurals name="myplay_dj_bars" translatable="false">
+        <item quantity="one">%1$d bar</item>
+        <item quantity="other">%1$d bars</item>
+    </plurals>
     <string name="myplay_dj_soon" translatable="false">Mix soon</string>
     <string name="myplay_dj_loading" translatable="false">Loading</string>
     <string name="myplay_dj_paused" translatable="false">Paused</string>

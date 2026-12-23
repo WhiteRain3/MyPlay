@@ -87,6 +87,17 @@ class SetPlannerTest {
         assertTrue("${(System.nanoTime() - t) / 1e9} s", System.nanoTime() - t < 8e9)
     }
 
+    @Test fun `songs wanted more often come sooner, and again`() {
+        val songs = List(60) { DjSong(Uri.parse("content://t/$it"), "$it", "artist $it", 200.0, "1") }
+        val q = DjQueue(songs, SongOrder.Lead.SMART, { if (it.title == "50") DjSongFix.Weight.MORE else DjSongFix.Weight.NORMAL }) { null }
+        q.started(songs[0])
+        val heard = List(55) { q.next()!!.also(q::started).title }
+        val at = heard.indices.filter { heard[it] == "50" }
+        assertTrue("$at", at.size in 2..3 && at[0] < 5)
+        assertTrue("$at", at.zipWithNext().all { (a, b) -> b - a > 20 })
+        assertEquals("the others once", heard.size - at.size, heard.filter { it != "50" }.toSet().size)
+    }
+
     @Test fun `the queue plays every song once before any comes again, and knows who was heard`() {
         val songs = List(12) { DjSong(Uri.parse("content://t/$it"), "$it", "artist ${it % 4}", 200.0, "1") }
         val q = DjQueue(songs, SongOrder.Lead.SMART) { null }

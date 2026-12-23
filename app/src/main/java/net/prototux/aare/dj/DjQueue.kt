@@ -4,10 +4,11 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlin.random.Random
 
 /** Which song comes after which: every song once before any comes again. Pure; any thread, but [next] takes its time. */
-class DjQueue(private val songs: List<DjSong>, var lead: SongOrder.Lead, private val never: (DjSong) -> Boolean = { false }, private val known: (DjSong) -> SongAnalysis?) {
+class DjQueue(private val songs: List<DjSong>, var lead: SongOrder.Lead, private val weight: (DjSong) -> DjSongFix.Weight = { DjSongFix.Weight.NORMAL }, private val known: (DjSong) -> SongAnalysis?) {
     private val byId = songs.associateBy { it.id }
     /** All that Auto DJ may choose; the owner's own hand may choose any. */
-    private val wanted = songs.filterNot(never).ifEmpty { songs }
+    private val wanted = songs.filter { weight(it) != DjSongFix.Weight.NEVER }.ifEmpty { songs }
+    private val more = songs.filter { weight(it) == DjSongFix.Weight.MORE }.map { it.id }.toSet()
     private val left = LinkedHashSet(wanted.map { it.id })
     private val bad = HashSet<String>()
     private val facts = HashMap<String, SongOrder.Song>()
@@ -25,7 +26,7 @@ class DjQueue(private val songs: List<DjSong>, var lead: SongOrder.Lead, private
 
     private fun facts(s: DjSong): SongOrder.Song = facts.getOrPut(s.id) {
         val a = known(s)
-        SongOrder.Song(s.id, s.artist, if (a != null && a.sure) a.grid!!.bpm else 0.0, a?.key ?: -1, a?.energy ?: 0, a?.drive?.toDouble() ?: 0.0)
+        SongOrder.Song(s.id, s.artist, if (a != null && a.sure) a.grid!!.bpm else 0.0, a?.key ?: -1, a?.energy ?: 0, a?.drive?.toDouble() ?: 0.0, s.id in more)
     }
 
     /** More is known about a song now. */
@@ -73,6 +74,8 @@ class DjQueue(private val songs: List<DjSong>, var lead: SongOrder.Lead, private
         synchronized(this) {
             if (left.isEmpty()) wanted.forEach { if (it.id !in bad && it != now) left += it.id }
             before = played.mapNotNull { byId[it] }.map(::facts)
+            // Those wanted more often need not wait until all others were heard, only for a while.
+            if (songs.size > 2 * AGAIN) for (id in more) if (id !in bad && id !in played.takeLast(AGAIN)) left += id
             pool = left.mapNotNull { byId[it] }.map(::facts)
             by = lead
         }
@@ -87,5 +90,10 @@ class DjQueue(private val songs: List<DjSong>, var lead: SongOrder.Lead, private
             }
         }
         return set.next(before, pool)?.let { byId[it.id] }
+    }
+
+    private companion object {
+        /** A song wanted more often may come again after this many others. */
+        const val AGAIN = 20
     }
 }

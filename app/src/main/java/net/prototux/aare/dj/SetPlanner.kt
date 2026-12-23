@@ -121,6 +121,7 @@ class SetPlanner(private val lead: SongOrder.Lead = SongOrder.Lead.SMART, privat
             c += (if (lead == SongOrder.Lead.ENERGY) 5.0 else 1.6) * up
             if (e >= PEAK && (1..PEAKS).all { k -> earlier(way, k).let { it >= 0 && energy[it] >= PEAK } }) c += 3
             c -= 0.5 * lonely[b]
+            if (all[b].more) c -= MORE
             val a = earlier(way, 1)
             if (a < 0) return c
             val v = pull(a, b)
@@ -132,6 +133,9 @@ class SetPlanner(private val lead: SongOrder.Lead = SongOrder.Lead.SMART, privat
     }
 
     companion object {
+        /** What a song the owner wants more often may cost more than another: half a clash. */
+        private const val MORE = 1.2
+
         /** What it costs that two songs can't be blended. */
         private const val NO_BLEND = 3.2
 

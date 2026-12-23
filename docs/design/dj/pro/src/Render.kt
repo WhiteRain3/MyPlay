@@ -1,4 +1,3 @@
-// PC test tool, not app code. Render one transition: One <out> <songA> <songB> <MOVE or -> <STYLE>. See ../README.md
 package net.prototux.aare.dj
 import java.io.*
 import kotlin.math.*
@@ -19,10 +18,8 @@ object One{@JvmStatic fun main(z:Array<String>){val(sa,sb)=listOf(z[1],z[2]).par
   val out=FloatArray(2*48000*400);val oa=FloatArray(out.size);val ob=FloatArray(out.size);var n=0;var mv:Mover?=null;var end=-1;var xs=StringBuilder();var hand=0
   while(true){var k=480
    if(mv==null&&end<0){val l=a.framesTo(t.start);if(l<k){if(l>0.5)k=ceil(l).toInt().coerceIn(1,k) else{mv=Mover(m,a,b,t);mv.begin(LoadedSong("b",MemoryPcm(sb.x),sb.a))}}}
-   mv?.let{k=it.upTo(k);it.steer(k);if(hand==0&&it.x>=0)hand=n;if(it.done){it.finish();mv=null;end=n+(post*48000).toInt()}}
+   mv?.let{k=it.upTo(k);it.steer(k);if(hand==0&&it.x>=0)hand=n;if(it.done){m.unlock();m.send=0f;a.load(null);b.low=1f;b.mid=1f;b.high=1f;b.filter=0f;mv=null;end=n+(post*48000).toInt()}}
    val at=n;m.render(out,k,n){d,x,c->System.arraycopy(x,0,if(d===a)oa else ob,2*at,2*c)};n+=k;if(end in 1..n)break}
   // fade the ends of the clip
   for(i in 0 until 48000){val v=i/48000f;for(c in 0..1){out[2*i+c]*=v;out[2*(n-1-i)+c]*=min(1f,i/96000f*2)}}
   save("$o.f32",out,2*n);save("$o.a.f32",oa,2*n);save("$o.b.f32",ob,2*n);println("   handover at %.2f s of %.1f".format(hand/48000.0,n/48000.0))}}
-fun pcm(f:String):FloatArray{val p=ProcessBuilder("ffmpeg","-v","quiet","-i",f,"-f","f32le","-ac","2","-ar","48000","-").redirectError(ProcessBuilder.Redirect.DISCARD).start();val b=java.nio.ByteBuffer.wrap(p.inputStream.readBytes()).order(java.nio.ByteOrder.LITTLE_ENDIAN).asFloatBuffer();val x=FloatArray(b.remaining()/2*2);b.get(x);return x}
-fun an(x:FloatArray):SongAnalysis{val a=SongAnalyzer(48000,2);a.feed(x,x.size/2);return a.finish()}
