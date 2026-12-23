@@ -118,11 +118,11 @@ class DjPlayback(
             if (!songs.allowed() && !source.startsWith(DjSource.PICKED)) return@execute problem(mine, DjProblem.NO_PERMISSION)
             val all = songs.songs(source)
             if (all.isEmpty()) return@execute problem(mine, DjProblem.NO_SONGS)
-            val q = DjQueue(all, order()) { store.get(it.id) }
+            val q = DjQueue(all, order(), { store.fixes.get(it.id).weight == DjSongFix.Weight.NEVER }) { store.get(it.id) }
             queue = q
             all.filter { store.isBad(it.id) }.forEach(q::failed)
             var s = first?.let { f -> all.firstOrNull { it.id == f } }
-                ?: if (q.lead == SongOrder.Lead.LISTED) q.next() else all.filterNot { store.isBad(it.id) }.randomOrNull(random)
+                ?: if (q.lead == SongOrder.Lead.LISTED) q.next() else q.any(random)
             while (s != null && mine == run) {
                 if (open(mine, s, q)) return@execute
                 s = q.next()

@@ -171,6 +171,17 @@ class DjPlaybackTest {
         assertFalse(dj.state.playing)
     }
 
+    @Test fun `songs marked never are left out`() {
+        val b = library[1]
+        store.fixes.put(b.id, DjSongFix(weight = DjSongFix.Weight.NEVER))
+        val q = DjQueue(library, SongOrder.Lead.LISTED, { store.fixes.get(it.id).weight == DjSongFix.Weight.NEVER }) { null }
+        q.started(library[0])
+        assertEquals(library[2], q.next())
+        repeat(40) { assertNotEquals(b, q.any(Random(it))) }
+        assertTrue("by hand it can be chosen", q.picks(null, "").any { it.song == b })
+        assertEquals("all of them never: then they are all there is", library[0], DjQueue(library, SongOrder.Lead.LISTED, { true }) { null }.next())
+    }
+
     @Test fun `songs that do not play are passed over and remembered`() {
         broken += setOf("a", "b")
         begun()
@@ -330,6 +341,26 @@ class DjPlaybackTest {
         assertTrue(DjCheck.work(library.take(1), fresh, decoder) { false })
         assertTrue(fresh.has(library[0].id))
         DjCheck.running(false)
+    }
+
+    @Test fun `a check asked for takes over from the one at the charger`() {
+        val t = CheckTurns()
+        assertTrue(t.join(false))
+        t.begin(false)
+        assertFalse(t.givesWay(false))
+        assertTrue(t.join(true))
+        assertTrue(t.givesWay(false))
+        assertFalse(t.givesWay(true))
+        val asked = Thread { t.begin(true) }.apply { start() }
+        Thread.sleep(50)
+        assertTrue("waits for the other", asked.isAlive)
+        t.end(false)
+        asked.join(5000)
+        assertFalse(asked.isAlive)
+        assertFalse("the charger's one stays away meanwhile", t.join(false))
+        t.end(true)
+        assertTrue(t.join(false))
+        t.end(false)
     }
 
     @Test fun `check now asks Android for it at once, and stops`() {
