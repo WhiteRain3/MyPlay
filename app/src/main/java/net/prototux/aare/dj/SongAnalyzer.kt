@@ -649,7 +649,8 @@ internal class Shape(private val slow: Floats, beats: BeatGrid?, private val sta
         val first = g.timeAt(g.nextBar(start - 0.05))
         val out = arrayListOf(SongAnalysis.Cue(SongAnalysis.Cue.Kind.FIRST_BEAT, first))
         // The level of each phrase half (4 bars), against the song's full parts.
-        val from = g.nextPhrase(g.timeAt(g.nextBar(start - 0.05))).let { p -> generateSequence(p) { it - 16 }.takeWhile { it >= firstBeat }.last() }
+        // A song cut to start right on a beat can have that beat a hair before its first sample.
+        val from = g.nextPhrase(g.timeAt(g.nextBar(start - 0.05))).let { p -> generateSequence(p) { it - 16 }.takeWhile { it >= firstBeat }.lastOrNull() ?: (p + 16) }
         val halves = (firstBeat + count - from) / 16
         if (halves < 4) return out
         val level = DoubleArray(halves) { val s = sum(from - firstBeat + 16 * it, from - firstBeat + 16 * it + 16); db((s[12] + s[13] + s[14]) / 16) }

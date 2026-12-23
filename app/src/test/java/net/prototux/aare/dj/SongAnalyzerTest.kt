@@ -111,6 +111,16 @@ class SongAnalyzerTest {
         }
     }
 
+    @Test fun `a song cut to start just after its first beat`() {
+        for (late in listOf(0.01, 0.02, 0.03, 0.04)) {
+            val made = MadeUpSongs.band(MadeUpSongs.steady(126.0, 32 * 5), rate, parts = intArrayOf(2, 2, 0, 2, 2))
+            val from = 2 * ((0.3 + late) * rate).toInt()
+            val a = MadeUpSongs.analyse(MadeUpSongs.Made(made.sound.copyOfRange(from, made.sound.size), rate, made.beats))
+            assertEquals(126.0, a.grid!!.bpm, 0.05)
+            assertTrue("$late: ${a.cues}", a.cues.isNotEmpty())
+        }
+    }
+
     @Test fun `kept and read back`() {
         val a = MadeUpSongs.analyse(MadeUpSongs.band(MadeUpSongs.steady(126.0, 32 * 5), rate, parts = intArrayOf(0, 2, 2, 0, 2)))
         val bytes = a.toBytes()

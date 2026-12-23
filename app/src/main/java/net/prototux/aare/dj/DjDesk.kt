@@ -147,7 +147,7 @@ class DjDesk internal constructor(private val dj: DjPlayback) {
             }, stale)
             if (got.pcm == null) {
                 val why = if (got.why == SongDecoder.Problem.NO_SPACE) DjProblem.NO_SPACE else DjProblem.NOTHING_PLAYS
-                if (got.why == SongDecoder.Problem.UNREADABLE || got.why == SongDecoder.Problem.TOO_LONG) { dj.store.markBad(song.id); queue?.failed(song) }
+                got.why?.cantMix?.let { dj.store.markBad(song.id, it); queue?.failed(song) }
                 dj.main.post { if (!stale()) { loading.remove(side); dj.state.decks?.let { dj.put(dj.state.copy(decks = it.copy(problem = why))) }; look() } }
                 return@work
             }

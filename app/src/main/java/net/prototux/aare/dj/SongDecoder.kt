@@ -13,12 +13,22 @@ import java.nio.ByteOrder
 /** Decodes a music file with the phone's own decoders. Blocks; call it from a worker thread. */
 class SongDecoder(private val context: Context, private val dir: File, private val rate: Int, private val free: () -> Long = { dir.usableSpace }) {
     enum class Problem {
-        /** No sound in it, a kind the phone cannot decode, a protected or a damaged file. */
+        /** No sound in it, a kind the phone cannot decode, or a damaged file. */
         UNREADABLE,
+        /** Copy-protected: left alone. */
+        PROTECTED,
         /** Longer than [MAX_SECONDS]: it would fill the storage. */
         TOO_LONG,
         NO_SPACE,
-        CANCELLED,
+        CANCELLED;
+
+        /** What is held against the song; null when it is not the song's fault. */
+        val cantMix: CantMix? get() = when (this) {
+            UNREADABLE -> CantMix.UNREADABLE
+            PROTECTED -> CantMix.PROTECTED
+            TOO_LONG -> CantMix.TOO_LONG
+            NO_SPACE, CANCELLED -> null
+        }
     }
 
     sealed interface Result {
@@ -53,6 +63,7 @@ class SongDecoder(private val context: Context, private val dir: File, private v
             dir.mkdirs()
             if (free() < (seconds.coerceAtLeast(300.0) * rate * 4).toLong() + DecodedSong.SPARE_BYTES) return failed(Problem.NO_SPACE)
             from.selectTrack(track)
+            if (from.drmInitData != null || locked(from.sampleFlags)) return failed(Problem.PROTECTED)
             val made = DecodedSong(dir, (seconds * rate).toLong(), free).also { song = it }
             val c = MediaCodec.createDecoderByType(format.getString(MediaFormat.KEY_MIME)!!).also { codec = it }
             c.configure(format, null, null, 0)
@@ -145,6 +156,9 @@ class SongDecoder(private val context: Context, private val dir: File, private v
     }
 
     companion object {
+        /** The flags of a sample say it is encrypted; -1 when there is none. */
+        internal fun locked(flags: Int) = flags > 0 && flags and MediaExtractor.SAMPLE_FLAG_ENCRYPTED != 0
+
         const val MAX_SECONDS = 20 * 60
         private const val START_SECONDS = 5
         private const val WAIT_US = 5_000L
@@ -165,4 +179,16 @@ fun analyse(song: Pcm, rate: Int, cancelled: () -> Boolean = { false }): SongAna
         at += n
     }
     return finder.finish()
+}
+
+/** Finds out about [s] and keeps it, or keeps that it did not work. Null then, and when [cancelled]. */
+internal fun look(s: DjSong, pcm: Pcm, rate: Int, store: AnalysisStore, cancelled: () -> Boolean): SongAnalysis? {
+    val a = try {
+        analyse(pcm, rate, cancelled)
+    } catch (_: Throwable) {
+        // Not enough memory counts too. The message is not logged.
+        if (!cancelled()) store.markBad(s.id, CantMix.FAILED)
+        return null
+    }
+    return a?.also { store.put(s.id, it) }
 }
