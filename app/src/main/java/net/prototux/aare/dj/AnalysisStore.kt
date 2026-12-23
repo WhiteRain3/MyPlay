@@ -1,5 +1,6 @@
 package net.prototux.aare.dj
 
+import java.io.DataInputStream
 import java.io.File
 
 /**
@@ -7,7 +8,8 @@ import java.io.File
  * Kept out of backups: it is quickly made again and belongs to this phone's files.
  */
 class AnalysisStore(private val dir: File) {
-    fun has(id: String) = File(dir, id).isFile
+    /** Looked at by the finder as it is now; what an older one found is found again. */
+    fun has(id: String) = runCatching { File(dir, id).takeIf { it.isFile }?.let { f -> DataInputStream(f.inputStream()).use { it.readInt() == SongAnalysis.VERSION } } }.getOrNull() == true
 
     fun get(id: String): SongAnalysis? = runCatching { File(dir, id).takeIf { it.isFile }?.readBytes() }.getOrNull()?.let { SongAnalysis.fromBytes(it) }
 
@@ -17,10 +19,30 @@ class AnalysisStore(private val dir: File) {
             val part = File.createTempFile("new", null, dir)
             part.writeBytes(a.toBytes())
             if (!part.renameTo(File(dir, id))) part.delete()
+            File(dir, "$id.bad").delete()
+            looked()
         }
     }
 
-    /** Songs the phone could not decode, so they are not tried again and again. */
-    fun markBad(id: String) { runCatching { dir.mkdirs(); File(dir, "$id.bad").createNewFile() } }
-    fun isBad(id: String) = File(dir, "$id.bad").isFile
+    /** The few facts a list needs, without reading the whole file. */
+    fun facts(id: String): DjFacts? = runCatching { File(dir, id).takeIf { it.isFile }?.let { f -> DataInputStream(f.inputStream().buffered()).use { SongAnalysis.facts(it, f.length()) } } }.getOrNull()
+
+    /** Songs that can't be mixed and why, so they are not tried again and again. */
+    fun markBad(id: String, why: CantMix) { runCatching { dir.mkdirs(); File(dir, "$id.bad").writeText(why.name); looked() } }
+    fun why(id: String): CantMix? {
+        val f = File(dir, "$id.bad")
+        if (!f.isFile) return null
+        return runCatching { CantMix.valueOf(f.readText()) }.getOrDefault(CantMix.UNKNOWN)
+    }
+
+    /** It does not even play. */
+    fun isBad(id: String) = why(id).let { it != null && it != CantMix.FAILED }
+
+    fun forget(id: String) { File(dir, id).delete(); File(dir, "$id.bad").delete() }
+
+    private fun looked() { File(dir, LAST).run { createNewFile(); setLastModified(System.currentTimeMillis()) } }
+    /** When a song was last looked at, as clock time in ms. */
+    val lastLooked: Long? get() = File(dir, LAST).lastModified().takeIf { it > 0 }
+
+    private companion object { const val LAST = "last" }
 }

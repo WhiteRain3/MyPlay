@@ -152,21 +152,11 @@ internal object MixCurve {
 /** Chooses which song comes next. Pure. */
 object SongOrder {
     /** What is known of a song for choosing: [bpm] 0, [key] -1 or [energy] 0 where it is not known. */
-    data class Song(val id: String, val artist: String?, val bpm: Double, val key: Int, val energy: Int)
+    data class Song(val id: String, val artist: String?, val bpm: Double, val key: Int, val energy: Int, val drive: Double = energy.toDouble())
 
     enum class Lead { LISTED, SMART, SPEED, KEY, ENERGY }
 
-    /**
-     * The best of [left] to follow [now]; the first of them for [Lead.LISTED]. Never the same artist twice running while
-     * another is left. Ties go to the one listed first.
-     */
-    fun next(now: Song?, left: List<Song>, lead: Lead): Song? {
-        if (now == null || lead == Lead.LISTED) return left.firstOrNull()
-        val others = left.filter { it.artist == null || !it.artist.equals(now.artist, ignoreCase = true) }
-        return others.ifEmpty { left }.minByOrNull { cost(now, it, lead) }
-    }
-
-    /** 0 for a perfect follower; about 1 for each thing that would be noticed. */
+    /** How well b goes with a, for the lists of the decks: 0 for a perfect follower; about 1 for each thing that would be noticed. */
     internal fun cost(a: Song, b: Song, lead: Lead): Double {
         val speed = if (a.bpm <= 0 || b.bpm <= 0) 1.5 else {
             val v = abs(b.bpm / (a.bpm * BeatGrid.beatsPerBeat(b.bpm, a.bpm)) - 1) / Deck.MAX_CHANGE

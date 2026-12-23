@@ -1,11 +1,16 @@
 package net.prototux.aare.dj
 
-/** Which song comes after which: every song once before any comes again. Pure; any thread. */
+import java.util.concurrent.ConcurrentHashMap
+
+/** Which song comes after which: every song once before any comes again. Pure; any thread, but [next] takes its time. */
 class DjQueue(private val songs: List<DjSong>, var lead: SongOrder.Lead, private val known: (DjSong) -> SongAnalysis?) {
     private val byId = songs.associateBy { it.id }
     private val left = LinkedHashSet(songs.map { it.id })
     private val bad = HashSet<String>()
     private val facts = HashMap<String, SongOrder.Song>()
+    /** What was played, in order. */
+    private val played = ArrayList<String>()
+    private val asked = ConcurrentHashMap<Pair<String, String>, Boolean>()
 
     var last: DjSong? = null
         private set
@@ -17,14 +22,15 @@ class DjQueue(private val songs: List<DjSong>, var lead: SongOrder.Lead, private
 
     private fun facts(s: DjSong): SongOrder.Song = facts.getOrPut(s.id) {
         val a = known(s)
-        SongOrder.Song(s.id, s.artist, if (a != null && a.sure) a.grid!!.bpm else 0.0, a?.key ?: -1, a?.energy ?: 0)
+        SongOrder.Song(s.id, s.artist, if (a != null && a.sure) a.grid!!.bpm else 0.0, a?.key ?: -1, a?.energy ?: 0, a?.drive?.toDouble() ?: 0.0)
     }
 
     /** More is known about a song now. */
-    @Synchronized fun learned(s: DjSong) { facts.remove(s.id) }
+    @Synchronized fun learned(s: DjSong) { facts.remove(s.id); asked.keys.removeAll { it.first == s.id || it.second == s.id } }
 
     @Synchronized fun started(s: DjSong) {
         if (now != null && now != s) last = now
+        if (now != s) played += s.id
         now = s
         left.remove(s.id)
     }
@@ -50,10 +56,30 @@ class DjQueue(private val songs: List<DjSong>, var lead: SongOrder.Lead, private
         return all.sortedBy { it.second }.map { it.first }
     }
 
-    /** The best song to follow, or null when none but the one playing can be played. */
-    @Synchronized fun next(): DjSong? {
-        if (left.isEmpty()) songs.forEach { if (it.id !in bad && it != now) left += it.id }
-        val pool = left.mapNotNull { byId[it] }
-        return SongOrder.next(now?.let(::facts), pool.map(::facts), lead)?.let { byId[it.id] }
+    /**
+     * The best song to follow, or null when none but the one playing can be played. Reads what is known of a few
+     * songs and tries mixes of them: not on the main thread, and nobody else waits for the queue meanwhile.
+     */
+    fun next(): DjSong? {
+        val before: List<SongOrder.Song>
+        val pool: List<SongOrder.Song>
+        val by: SongOrder.Lead
+        synchronized(this) {
+            if (left.isEmpty()) songs.forEach { if (it.id !in bad && it != now) left += it.id }
+            before = played.mapNotNull { byId[it] }.map(::facts)
+            pool = left.mapNotNull { byId[it] }.map(::facts)
+            by = lead
+        }
+        val open = HashMap<String, SongAnalysis?>()
+        fun all(id: String) = open.getOrPut(id) { byId[id]?.let(known)?.takeIf { it.sure } }
+        val set = SetPlanner(by) { a, b ->
+            asked[a.id to b.id] ?: run {
+                val x = all(a.id)
+                val y = all(b.id)
+                // The shape of the best mix, wherever the song playing is now.
+                if (x == null || y == null) null else runCatching { TransitionPlanner(x, y, MixStyle.SMOOTH).plan(0.0) }.getOrNull()?.let { it.move != Move.ECHO_OUT }?.also { asked[a.id to b.id] = it }
+            }
+        }
+        return set.next(before, pool)?.let { byId[it.id] }
     }
 }

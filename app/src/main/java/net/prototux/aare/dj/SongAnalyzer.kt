@@ -161,10 +161,11 @@ class SongAnalyzer(inRate: Int, private val channels: Int) {
         val grid = beats?.grid?.let { shape.barsAndPhrases(it, lowPunch.array()) }
         val find = grid?.let { PartFinder(slow, flux, voice.moving, it, span.first, span.second) }
         val sure = if (beats == null) 0f else beats.confidence * shape.inFours
+        val drive = drive(loudness, beats)
         return SongAnalysis(
             duration = seconds, start = span.first, end = span.second,
             grid = grid, confidence = sure,
-            key = shape.key(), energy = energy(loudness, beats), loudness = loudness.toFloat(),
+            key = shape.key(), energy = drive.roundToInt(), drive = drive.toFloat(), loudness = loudness.toFloat(),
             cues = grid?.let { shape.cues(it) } ?: emptyList(),
             wave = waveBytes(seconds),
             bars = find?.bars ?: Bars.NONE, parts = find?.parts() ?: emptyList(),
@@ -196,14 +197,14 @@ class SongAnalyzer(inRate: Int, private val channels: Int) {
         return if (m <= 0) -70.0 else -0.691 + 10 * log10(2 * m)
     }
 
-    private fun energy(loudness: Double, beats: BeatTracker.Beats?): Int {
+    private fun drive(loudness: Double, beats: BeatTracker.Beats?): Double {
         var hits = 0.0
         for (i in 0 until flux.size) hits += flux.a[i]
         hits = hits / max(1, flux.size)
         val busy = ((hits - 0.02) / 0.13).coerceIn(0.0, 1.0)
         val loudly = ((loudness + 23) / 18).coerceIn(0.0, 1.0)
         val fast = if (beats == null || beats.confidence < SongAnalysis.SURE) 0.3 else ((beats.grid.bpm - 70) / 80).coerceIn(0.0, 1.0)
-        return (1 + 9 * (0.45 * busy + 0.35 * loudly + 0.2 * fast)).roundToInt().coerceIn(1, 10)
+        return (1 + 9 * (0.45 * busy + 0.35 * loudly + 0.2 * fast)).coerceIn(1.0, 10.0)
     }
 
     private fun waveBytes(seconds: Double): ByteArray {
