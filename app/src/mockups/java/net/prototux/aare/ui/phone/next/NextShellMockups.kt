@@ -232,9 +232,23 @@ class NextShellMockups {
         override fun art(song: net.prototux.aare.dj.DjSong): ByteArray? = null
     }
     @Test fun appsDj() = paparazzi.snapshot {
-        Page("apps/dj") { NextDjPage(MockDjSongs(true), kotlinx.coroutines.flow.MutableStateFlow(net.prototux.aare.dj.DjCheckState(true, 212, 40, 3))) {} }
+        Page("apps/dj") { NextDjPage(MockDjSongs(true), kotlinx.coroutines.flow.MutableStateFlow(net.prototux.aare.dj.DjCheckState(true, 212, 40, 5, lastChecked = System.currentTimeMillis() - 3_600_000)), {}, {}, {}) }
     }
-    @Test fun appsDjNoMusic() = paparazzi.snapshot { Page("apps/dj") { NextDjPage(MockDjSongs(false)) {} } }
+    @Test fun appsDjSongs() = paparazzi.snapshot {
+        fun song(t: String, a: String?) = net.prototux.aare.dj.DjSong(android.net.Uri.parse("content://media/$t"), t, a, 240.0, t)
+        val e = net.prototux.aare.dj.DjEntry.Status.READY
+        val list = listOf(
+            net.prototux.aare.dj.DjEntry(song("Harbour Lights", "The Night Shift"), e, facts = net.prototux.aare.dj.DjFacts(124.0, true, 21, 7, -9f, 348.0)),
+            net.prototux.aare.dj.DjEntry(song("Paper Satellites", "Mira Vale"), e, facts = net.prototux.aare.dj.DjFacts(122.0, true, 16, 6, -10f, 301.0)),
+            net.prototux.aare.dj.DjEntry(song("Slow Weather", "Juno Park"), net.prototux.aare.dj.DjEntry.Status.CHECKING),
+            net.prototux.aare.dj.DjEntry(song("Overpass", "Kite District"), net.prototux.aare.dj.DjEntry.Status.TO_CHECK),
+            net.prototux.aare.dj.DjEntry(song("Lantern Room (Live)", "Ana Morrow"), net.prototux.aare.dj.DjEntry.Status.CANT_MIX, net.prototux.aare.dj.CantMix.PROTECTED),
+            net.prototux.aare.dj.DjEntry(song("Sunday Long Mix", null), net.prototux.aare.dj.DjEntry.Status.CANT_MIX, net.prototux.aare.dj.CantMix.TOO_LONG),
+            net.prototux.aare.dj.DjEntry(song("Field Recording 3", null), e, facts = net.prototux.aare.dj.DjFacts(null, false, -1, 3, -20f, 200.0)),
+        )
+        Page("apps/dj/songs") { NextDjSongsPage({ list }, kotlinx.coroutines.flow.MutableStateFlow(net.prototux.aare.dj.DjCheckState()), { _, _ -> }) }
+    }
+    @Test fun appsDjNoMusic() = paparazzi.snapshot { Page("apps/dj") { NextDjPage(MockDjSongs(false), refresh = {}) } }
     @Test fun moreProblemsNone() = paparazzi.snapshot { Page("more/diagnostics/problems") { NextProblemsPage(MockProblems(0)) } }
     @Test fun moreProblemsOpen() = paparazzi.snapshot {
         val p = MockProblems(3)

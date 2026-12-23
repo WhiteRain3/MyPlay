@@ -46,19 +46,46 @@ class NextDjTest {
     }
 
     private fun show(songs: DjSongs = FakeSongs(), state: DjCheckState = DjCheckState(), refreshed: MutableList<String>? = null) {
-        rule.setContent { NextDjPage(songs, MutableStateFlow(state)) { refreshed?.add(settings.djSource) } }
+        rule.setContent { NextDjPage(songs, MutableStateFlow(state), { refreshed?.add(settings.djSource) }, {}, {}) }
     }
 
-    @Test fun theStatusLineCountsWhatIsReady() {
+    @Test fun theStatusLineCountsWhatIsChecked() {
         show(state = DjCheckState(known = true, ready = 212, toCheck = 40, cantMix = 3))
-        rule.waitUntil(5_000) { rule.onAllNodesWithTextCount("212 songs ready") > 0 }
-        rule.onNodeWithText("40 still to check, 3 can't be mixed, checked while charging").assertExists()
+        rule.waitUntil(5_000) { rule.onAllNodesWithTextCount("215 of 255 checked") > 0 }
+        rule.onNodeWithText("3 can't be mixed · the rest while charging").assertExists()
+        rule.onNodeWithText("Check now uses the battery; while charging it's free").assertExists()
     }
 
-    @Test fun allCheckedAndCounting() {
+    @Test fun allChecked() {
         show(state = DjCheckState(known = true, ready = 1))
-        rule.onNodeWithText("1 song ready").assertExists()
-        rule.onNodeWithText("All checked and ready to mix").assertExists()
+        rule.onNodeWithText("1 of 1 checked").assertExists()
+        rule.onNodeWithText("all checked").assertExists()
+        rule.onNodeWithText("Check now").assertDoesNotExist()
+    }
+
+    @Test fun checkNowAndStop() {
+        val asked = mutableListOf<String>()
+        val flow = MutableStateFlow(DjCheckState(known = true, ready = 2, toCheck = 3))
+        rule.setContent { NextDjPage(FakeSongs(), flow, {}, { asked += "now" }, { asked += "stop" }) }
+        rule.onNodeWithText("Check now").performClick()
+        assertEquals(listOf("now"), asked)
+        // Running because asked: Stop; running because the phone charges: neither.
+        flow.value = flow.value.copy(running = true, asked = true)
+        rule.onNodeWithText("Stop").performClick()
+        assertEquals(listOf("now", "stop"), asked)
+        flow.value = flow.value.copy(asked = false)
+        rule.waitForIdle()
+        rule.onNodeWithText("Stop").assertDoesNotExist()
+        rule.onNodeWithText("Check now").assertDoesNotExist()
+        rule.onNodeWithText("checking now").assertExists()
+    }
+
+    @Test fun theStatusPartsRule() {
+        val w = DjStatusWords({ "$it bad" }, "all checked", "checking now", "the rest while charging", { "last checked $it" })
+        assertEquals(listOf("2 bad", "the rest while charging", "last checked 5 min. ago"),
+            djStatusParts(DjCheckState(known = true, ready = 1, toCheck = 1, cantMix = 2), w, "5 min. ago"))
+        assertEquals(listOf("checking now"), djStatusParts(DjCheckState(known = true, toCheck = 1, running = true), w, "now"))
+        assertEquals(listOf("all checked"), djStatusParts(DjCheckState(known = true, ready = 3), w, null))
     }
 
     @Test fun notCountedYet() {

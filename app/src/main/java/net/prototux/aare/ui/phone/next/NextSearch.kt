@@ -104,6 +104,7 @@ object NextSearchIndex {
         SearchEntry(R.string.next_dj_source_label, "apps/dj"),
         SearchEntry(R.string.next_dj_order_label, "apps/dj"),
         SearchEntry(R.string.next_dj_style_label, "apps/dj"),
+        SearchEntry(R.string.next_dj_check_now_button_label, "apps/dj"),
         SearchEntry(R.string.next_lyrics_switch_label, "car/lyrics"),
         SearchEntry(R.string.next_lyrics_local_label, "car/lyrics"),
         SearchEntry(R.string.next_lyrics_home_label, "car/lyrics"),
