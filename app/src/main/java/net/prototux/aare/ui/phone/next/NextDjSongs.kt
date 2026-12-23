@@ -1,0 +1,190 @@
+package net.prototux.aare.ui.phone.next
+
+import android.content.Context
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.MusicNote
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import net.prototux.aare.R
+import net.prototux.aare.dj.CantMix
+import net.prototux.aare.dj.DjCheck
+import net.prototux.aare.dj.DjCheckState
+import net.prototux.aare.dj.DjEntry
+import net.prototux.aare.dj.DjLibrary
+import net.prototux.aare.dj.Keys
+
+/** What the song list can be narrowed to. A song with no clear beat is ready but only fades. */
+enum class DjFilter { ALL, READY, TO_CHECK, CANT_MIX, FADE_ONLY }
+
+/** True when Auto DJ plays [e] but only fades it in and out: no beat found, or one not trusted. */
+internal fun djFadeOnly(e: DjEntry): Boolean = e.status == DjEntry.Status.READY && (e.facts?.bpm == null || e.facts?.sure != true)
+
+internal fun djMatches(e: DjEntry, f: DjFilter): Boolean = when (f) {
+    DjFilter.ALL -> true
+    DjFilter.READY -> e.status == DjEntry.Status.READY && !djFadeOnly(e)
+    DjFilter.TO_CHECK -> e.status == DjEntry.Status.TO_CHECK || e.status == DjEntry.Status.CHECKING
+    DjFilter.CANT_MIX -> e.status == DjEntry.Status.CANT_MIX
+    DjFilter.FADE_ONLY -> djFadeOnly(e)
+}
+
+/** The songs left by [filter] and the typed [query] (title or artist, any case). Pure. */
+internal fun djShown(all: List<DjEntry>, filter: DjFilter, query: String): List<DjEntry> {
+    val q = query.trim()
+    return all.filter { djMatches(it, filter) && (q.isEmpty() || it.song.title.contains(q, true) || it.song.artist?.contains(q, true) == true) }
+}
+
+internal fun djReasonRes(why: CantMix): Int = when (why) {
+    CantMix.UNREADABLE -> R.string.next_dj_why_unreadable_help
+    CantMix.PROTECTED -> R.string.next_dj_why_protected_help
+    CantMix.TOO_LONG -> R.string.next_dj_why_too_long_help
+    CantMix.FAILED -> R.string.next_dj_why_failed_help
+    CantMix.UNKNOWN -> R.string.next_dj_why_unknown_help
+}
+
+/** "The Night Shift · 124 BPM · Am · energy 7" from what is known. Pure. */
+internal fun djFactsLine(e: DjEntry, bpmWord: (Int) -> String, energyWord: (Int) -> String): String =
+    listOfNotNull(
+        e.song.artist?.takeIf { it.isNotBlank() },
+        e.facts?.bpm?.takeIf { e.facts.sure }?.let { bpmWord(Math.round(it).toInt()) },
+        e.facts?.let { Keys.name(it.key) },
+        e.facts?.energy?.takeIf { it in 1..10 }?.let(energyWord),
+    ).joinToString(" · ")
+
+/**
+ * Apps › DJ › Your songs (DJ-APP stage 1): every song of the music Auto DJ plays, where it stands,
+ * and for one that can't be mixed, why, with Try again. Read off the main thread; [load] and [retry]
+ * are only replaced in tests. Titles are shown here only: never logged.
+ */
+@Composable
+fun NextDjSongsPage(
+    load: (Context) -> List<DjEntry> = { DjLibrary.songs(it) },
+    check: StateFlow<DjCheckState> = DjCheck.state,
+    retry: (Context, String) -> Unit = { c, id -> DjLibrary.retry(c, id); DjCheck.checkNow(c) },
+) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val state by check.collectAsState()
+    var again by remember { mutableIntStateOf(0) }
+    // Read again as the check moves on: a song done, one started, a run over.
+    val all by produceState<List<DjEntry>?>(null, state.ready, state.cantMix, state.toCheck, state.checking, again) {
+        value = withContext(Dispatchers.IO) { runCatching { load(ctx) }.getOrDefault(emptyList()) }
+    }
+    var filter by rememberSaveable { mutableStateOf(DjFilter.ALL) }
+    var typed by rememberSaveable { mutableStateOf("") }
+    val list = all
+    val shown = remember(list, filter, typed) { list?.let { djShown(it, filter, typed) } }
+    LaunchedEffect(Unit) { DjCheck.refresh(ctx) }
+
+    LazyColumn(
+        Modifier.fillMaxSize().testTag("next-page-apps/dj/songs"),
+        state = rememberNextListState(),
+        contentPadding = PaddingValues(start = NextSpace.Gutter, end = NextSpace.Gutter, bottom = 24.dp),
+    ) {
+        item {
+            OutlinedTextField(
+                typed, { typed = it }, Modifier.fillMaxWidth().testTag("dj-search"),
+                placeholder = { Text(stringResource(R.string.next_dj_search_label), color = NextColors.Text3) },
+                leadingIcon = { Icon(Icons.Rounded.Search, null, tint = NextColors.Text2) },
+                trailingIcon = if (typed.isNotEmpty()) ({
+                    IconButton({ typed = "" }) { Icon(Icons.Rounded.Close, stringResource(R.string.next_books_clear_label), tint = NextColors.Text2) }
+                }) else null,
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            )
+            Spacer(Modifier.height(10.dp))
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                DjFilter.entries.forEach { f ->
+                    val n = list?.count { djMatches(it, f) }
+                    if (f == DjFilter.ALL || f == filter || (n ?: 0) > 0) {
+                        val word = stringResource(when (f) {
+                            DjFilter.ALL -> R.string.next_dj_filter_all_label
+                            DjFilter.READY -> R.string.next_dj_filter_ready_label
+                            DjFilter.TO_CHECK -> R.string.next_dj_filter_to_check_label
+                            DjFilter.CANT_MIX -> R.string.next_dj_filter_cant_mix_label
+                            DjFilter.FADE_ONLY -> R.string.next_dj_filter_fade_label
+                        })
+                        NextChip(if (n != null) "$word $n" else word, f == filter) { filter = f }
+                    }
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+        }
+        when {
+            shown == null -> item { NextNote(stringResource(R.string.next_dj_songs_loading_help)) }
+            shown.isEmpty() -> item { NextEmpty(stringResource(if (list.isNullOrEmpty()) R.string.next_dj_no_songs_help else R.string.next_dj_songs_none_help)) }
+            else -> itemsIndexed(shown, key = { _, e -> e.song.id }) { i, e ->
+                val top = if (i == 0) NextSpace.CardRadius else 0.dp
+                val bottom = if (i == shown.lastIndex) NextSpace.CardRadius else 0.dp
+                Column(Modifier.clip(RoundedCornerShape(top, top, bottom, bottom)).background(NextColors.Surface)) {
+                    if (i > 0) NextDivider()
+                    DjSongRow(e) { scope.launch(Dispatchers.IO) { retry(ctx, e.song.id) }.invokeOnCompletion { again++ } }
+                }
+            }
+        }
+        if (shown != null) item { NextNote(stringResource(R.string.next_dj_short_songs_help)) }
+    }
+}
+
+@Composable
+private fun DjSongRow(e: DjEntry, tryAgain: () -> Unit) {
+    val ctx = LocalContext.current
+    val bad = e.status == DjEntry.Status.CANT_MIX
+    val fade = djFadeOnly(e)
+    val help = when {
+        bad -> stringResource(djReasonRes(e.why ?: CantMix.UNKNOWN))
+        fade -> stringResource(R.string.next_dj_fade_only_help)
+        else -> djFactsLine(e, { ctx.getString(R.string.next_dj_bpm_label, it) }, { ctx.getString(R.string.next_dj_energy_label, it) })
+    }
+    NextRow(e.song.title, icon = Icons.Outlined.MusicNote, disc = if (bad) DiscTone.WARN else DiscTone.PLAIN,
+        note = help.takeIf { it.isNotEmpty() }?.let { RowNote.Help(it) }) {
+        when {
+            bad -> NextButton(stringResource(R.string.next_dj_try_again_button_label), tryAgain, kind = ButtonKind.GHOST, small = true)
+            e.status == DjEntry.Status.CHECKING -> NextTag(stringResource(R.string.next_dj_tag_checking_label), TagKind.INT)
+            e.status == DjEntry.Status.TO_CHECK -> NextTag(stringResource(R.string.next_dj_tag_to_check_label), TagKind.MUTE)
+            fade -> NextTag(stringResource(R.string.next_dj_tag_fade_label), TagKind.CAUTION)
+            else -> NextTag(stringResource(R.string.next_dj_tag_ready_label), TagKind.OK)
+        }
+    }
+}

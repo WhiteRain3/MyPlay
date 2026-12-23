@@ -829,21 +829,47 @@
     <string name="next_dj_counting_label" translatable="false">Counting the songs…</string>
     <string name="next_dj_no_songs_label" translatable="false">No songs found</string>
     <string name="next_dj_no_songs_help" translatable="false">Put music files on the phone, or pick a folder</string>
-    <plurals name="next_dj_ready_label" translatable="false">
-        <item quantity="one">%1$d song ready</item>
-        <item quantity="other">%1$d songs ready</item>
-    </plurals>
-    <plurals name="next_dj_to_check_help" translatable="false">
-        <item quantity="one">%1$d still to check</item>
-        <item quantity="other">%1$d still to check</item>
-    </plurals>
     <plurals name="next_dj_cant_mix_help" translatable="false">
         <item quantity="one">%1$d can\'t be mixed</item>
         <item quantity="other">%1$d can\'t be mixed</item>
     </plurals>
     <string name="next_dj_checking_help" translatable="false">checking now</string>
-    <string name="next_dj_charging_help" translatable="false">checked while charging</string>
-    <string name="next_dj_all_checked_help" translatable="false">All checked and ready to mix</string>
+    <string name="next_dj_charging_help" translatable="false">the rest while charging</string>
+    <string name="next_dj_all_checked_help" translatable="false">all checked</string>
     <string name="next_dj_only_files_help" translatable="false">Only music files on the phone; not Spotify or YouTube</string>
     <string name="next_backup_area_dj_label" translatable="false">Auto DJ</string>
+    <!-- DJ-APP: Check now and the song list -->
+    <string name="next_dj_checked_label" translatable="false">%1$d of %2$d checked</string>
+    <string name="next_dj_last_checked_help" translatable="false">last checked %1$s</string>
+    <string name="next_dj_check_now_button_label" translatable="false">Check now</string>
+    <string name="next_dj_stop_button_label" translatable="false">Stop</string>
+    <string name="next_dj_battery_help" translatable="false">Check now uses the battery; while charging it\'s free</string>
+    <string name="next_dj_songs_label" translatable="false">Your songs</string>
+    <string name="next_dj_songs_help" translatable="false">Every song, and where it stands</string>
+    <plurals name="next_dj_songs_why_help" translatable="false">
+        <item quantity="one">%1$d can\'t be mixed: see why</item>
+        <item quantity="other">%1$d can\'t be mixed: see why</item>
+    </plurals>
+    <string name="next_dj_search_label" translatable="false">Search your songs</string>
+    <string name="next_dj_filter_all_label" translatable="false">All</string>
+    <string name="next_dj_filter_ready_label" translatable="false">Ready</string>
+    <string name="next_dj_filter_to_check_label" translatable="false">To check</string>
+    <string name="next_dj_filter_cant_mix_label" translatable="false">Can\'t mix</string>
+    <string name="next_dj_filter_fade_label" translatable="false">Fade only</string>
+    <string name="next_dj_tag_ready_label" translatable="false">Ready</string>
+    <string name="next_dj_tag_to_check_label" translatable="false">To check</string>
+    <string name="next_dj_tag_checking_label" translatable="false">Checking</string>
+    <string name="next_dj_tag_fade_label" translatable="false">Fade only</string>
+    <string name="next_dj_try_again_button_label" translatable="false">Try again</string>
+    <string name="next_dj_why_unreadable_help" translatable="false">Damaged, or a kind of file the phone can\'t read</string>
+    <string name="next_dj_why_protected_help" translatable="false">Protected file: the phone can\'t open it</string>
+    <string name="next_dj_why_too_long_help" translatable="false">Over 20 minutes: too long to prepare</string>
+    <string name="next_dj_why_failed_help" translatable="false">The check broke off: it plays, faded only</string>
+    <string name="next_dj_why_unknown_help" translatable="false">The phone couldn\'t prepare it</string>
+    <string name="next_dj_fade_only_help" translatable="false">No clear beat: it plays, faded in and out</string>
+    <string name="next_dj_bpm_label" translatable="false">%1$d BPM</string>
+    <string name="next_dj_energy_label" translatable="false">energy %1$d</string>
+    <string name="next_dj_songs_loading_help" translatable="false">Reading your songs…</string>
+    <string name="next_dj_songs_none_help" translatable="false">No songs here</string>
+    <string name="next_dj_short_songs_help" translatable="false">Songs under 45 seconds aren\'t listed: too short to mix</string>
 </resources>
