@@ -49,10 +49,11 @@ class NextAppsTest {
     @Test fun builtInsWriteTheirIdsToHiddenApps() {
         rule.setContent { NextAppsRoot() }
         rule.waitForIdle()
+        // The write follows the click; wait for it rather than race it (it lost under a full, busy run).
         rule.onNode(hasText("Notifications") and isToggleable()).performClick()
-        assertTrue(CarRuntime.NOTIFICATIONS_ID in settings.hiddenApps)
+        rule.waitUntil(5_000) { CarRuntime.NOTIFICATIONS_ID in settings.hiddenApps }
         rule.onNode(hasText("Notifications") and isToggleable()).performClick()
-        assertTrue(CarRuntime.NOTIFICATIONS_ID !in settings.hiddenApps)
+        rule.waitUntil(5_000) { CarRuntime.NOTIFICATIONS_ID !in settings.hiddenApps }
     }
 
     @Test fun reorderWithTheArrows() {
