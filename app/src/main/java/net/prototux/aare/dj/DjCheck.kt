@@ -47,7 +47,8 @@ object DjCheck {
         counter.execute {
             val songs = PhoneSongs(app)
             val source = Settings(app).djSource
-            count(songs.songs(source), Dj.store(app), songs.allowed() || source.startsWith(DjSource.PICKED))
+            val store = Dj.store(app)
+            count(songs.songs(source), store, songs.allowed() || DjSource.free(source, store))
             if (_state.value.toCheck > 0) schedule(app)
         }
     }

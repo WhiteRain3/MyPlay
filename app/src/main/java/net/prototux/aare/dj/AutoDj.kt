@@ -35,9 +35,9 @@ class AutoDj(private val mixer: Mixer) {
 
     /** A move to be found, which takes too long for the audio thread. */
     class Ask internal constructor(internal val number: Int, private val a: SongAnalysis, private val b: SongAnalysis, private val style: MixStyle,
-        private val from: Double, private val speed: Double, private val soon: Boolean, private val last: Move?) {
+        private val from: Double, private val speed: Double, private val soon: Boolean, private val last: Move?, private val lean: Map<Move, Double>) {
         /** Any thread. Null when none will do. */
-        fun find(): Transition? = runCatching { TransitionPlanner(a, b, style).plan(from, speed, soon, last) }.getOrNull()
+        fun find(): Transition? = runCatching { TransitionPlanner(a, b, style, lean).plan(from, speed, soon, last) }.getOrNull()
     }
 
     /** Has a move found, and hands it to [answer] on the audio thread. By itself it is done on the spot. */
@@ -50,6 +50,8 @@ class AutoDj(private val mixer: Mixer) {
     /** How long, in seconds, finding one takes here. */
     private var takes = 0.3
     private var mover: Mover? = null
+    /** What the owner's thumbs say of each move. Counts from the next one looked for. */
+    var lean: Map<Move, Double> = emptyMap()
     /** The move made last, so that they vary. */
     private var last: Move? = null
 
@@ -268,7 +270,7 @@ class AutoDj(private val mixer: Mixer) {
         if (x.bars.count < TransitionPlanner.LEAST || y.bars.count < TransitionPlanner.LEAST) return
         // Until the answer comes the song plays on, so that much of it is no longer to be had.
         waited = 0.0
-        onAsk(Ask(asks, x, y, style, earliest(from) + 1.5 * takes * lead.speed, then, asked, last))
+        onAsk(Ask(asks, x, y, style, earliest(from) + 1.5 * takes * lead.speed, then, asked, last, lean))
     }
 
     /** The answer to an [Ask]. One that is no longer wanted is passed over. */

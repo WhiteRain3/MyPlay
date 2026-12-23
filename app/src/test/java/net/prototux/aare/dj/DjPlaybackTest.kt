@@ -122,6 +122,16 @@ class DjPlaybackTest {
         assertNotEquals("d", heard[4])
     }
 
+    @Test fun `mixes made are remembered, by nameless ids`() {
+        begun()
+        output.until = 1e9
+        until("three mixes") { store.history.recent().size >= 3 }
+        val l = store.history.recent().asReversed()
+        assertEquals(library.take(3).map { it.id }, l.take(3).map { it.from })
+        assertEquals(library.drop(1).map { it.id }, l.take(3).map { it.to })
+        assertTrue(l.all { it.time > 0 && it.rating == DjMix.Rating.NONE })
+    }
+
     @Test fun `mix now, and the last song comes back`() {
         begun()
         assertEquals("b", dj.state.next!!.song.title)
