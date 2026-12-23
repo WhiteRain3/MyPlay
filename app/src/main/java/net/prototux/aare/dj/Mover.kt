@@ -19,6 +19,7 @@ internal class Mover(private val mixer: Mixer, private val old: Deck, private va
     /** Where it ends at once, when the owner can't wait; [NEVER] else. */
     private var cut = NEVER
     val done: Boolean get() = x >= min(cut, t.after.toDouble())
+    val hurried: Boolean get() = cut != NEVER
     /** The new song has the lead. */
     val over: Boolean get() = x >= min(cut, 0.0)
     /** Seconds heard until then. */

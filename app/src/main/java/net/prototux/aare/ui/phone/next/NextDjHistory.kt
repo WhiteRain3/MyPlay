@@ -64,6 +64,7 @@ internal fun djMoveRes(m: Move): Int = when (m) {
     Move.LONG -> R.string.next_dj_move_long_label
     Move.ECHO_OUT -> R.string.next_dj_move_echo_label
     Move.CUT -> R.string.next_dj_move_cut_label
+    Move.DROP -> R.string.next_dj_move_drop_label
     Move.FADE -> R.string.next_dj_move_fade_label
 }
 

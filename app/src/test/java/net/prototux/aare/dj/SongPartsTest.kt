@@ -134,8 +134,9 @@ class SongPartsTest {
         assertEquals(7f, a.drive)
         assertEquals(-9f, a.loudness)
         assertEquals(4, a.wave.size)
-        assertTrue(a.parts.isEmpty() && a.sung().isEmpty())
+        assertTrue("nobody can tell from the drawing", a.sung().isEmpty())
         assertEquals(120.0, store.facts("a")!!.bpm!!, 1e-9)
-        assertFalse("but it is looked at again", store.has("a"))
+        assertTrue("it is ready to be mixed", store.has("a") && a.bars.count > 0)
+        assertFalse("but it is looked at again", store.full("a"))
     }
 }

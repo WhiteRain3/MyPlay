@@ -237,8 +237,10 @@ class TransitionPlanner(private val a: SongAnalysis, private val b: SongAnalysis
         val outs = a.drops.mapNotNull { d ->
             val wait = ga.timeAt(d.beat) - from
             if (wait < 0 || soon == Soon.GOOD_SPOT && wait > LATEST) return@mapNotNull null
-            // The first drop belongs to the song itself, unless somebody asks.
-            val c = if (soon == Soon.NO) 5 * max(0.0, 0.5 - (d.beat - ba.first) / length) + (if (d.opening) 2.0 else 0.0) else 0.02 * wait
+            val at = (d.beat - ba.first) / length
+            // The first drops belong to the song itself, unless somebody asks.
+            if (soon == Soon.NO && (d.opening || at < EARLIEST_DROP)) return@mapNotNull null
+            val c = if (soon == Soon.NO) 5 * max(0.0, 0.5 - at) else 0.02 * wait
             Place(d.beat, c - 0.5 * d.strength, "drop", quiet = d.quiet)
         }
         val ins = b.drops.mapNotNull { d ->
@@ -382,7 +384,7 @@ class TransitionPlanner(private val a: SongAnalysis, private val b: SongAnalysis
         val cStyle = when (style) {
             MixStyle.QUICK -> if (locks) 0.7 * log2(length / 8.0) else -0.6
             MixStyle.SMOOTH -> if (locks) 0.3 * abs(log2(length / if (soon == Soon.NO) 40.0 else 16.0)) else 0.0
-            MixStyle.LONG -> if (move == Move.DROP) 0.0 else if (locks) 0.7 * max(0.0, log2(96.0 / length)) else 0.6
+            MixStyle.LONG -> if (move == Move.DROP) 0.3 * log2(32.0 / length) else if (locks) 0.7 * max(0.0, log2(96.0 / length)) else 0.6
         }
         // Nothing to stop short, once the song has already died away.
         if (!locks) cost += 0.25 * (heard(a, o.beat, -2..-1).let { level(a) - a.loudness - it } - 3).coerceIn(0.0, 8.0) + (if (endA - o.beat < 16) 1.0 else 0.0)
@@ -425,6 +427,8 @@ class TransitionPlanner(private val a: SongAnalysis, private val b: SongAnalysis
         const val PRE = 0.012
         /** A mix asked for has its handover within so many seconds. */
         const val LATEST = 30.0
+        /** A song is not left at a drop sooner than this part of it, unless asked for. */
+        private const val EARLIEST_DROP = 0.4
         /** What a drop swap costs before anything speaks for or against it. */
         private const val DROP = 0.7
         /** What a move costs at the very least, besides its places: see cMove and cStyle. */

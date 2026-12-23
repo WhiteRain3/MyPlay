@@ -5,6 +5,9 @@ import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
 
+/** Where in the old song the next one takes the lead. */
+enum class MixPlace { DROP, PHRASE, BAR }
+
 /** Why two songs are only faded into each other. */
 enum class Simple { NOT_CHECKED, NO_BEAT }
 
@@ -161,6 +164,19 @@ class AutoDj(private val mixer: Mixer) {
         if (mixing || !waited.isNaN()) return Double.NaN
         val at = p.by?.let { lead.grid?.timeAt(it.beatA) } ?: return untilMix + if (p.matched) p.seconds else p.seconds / 2
         return max(0.0, (at - lead.position) / lead.speed)
+    }
+
+    /** What sort of place that is; null when it is none in particular. */
+    val place: MixPlace? get() {
+        val p = plan ?: return null
+        val t = p.by
+        return when {
+            soon == Soon.NOW || mover?.hurried == true -> MixPlace.BAR
+            t?.move == Move.DROP -> MixPlace.DROP
+            t != null -> if (t.phrase) MixPlace.PHRASE else MixPlace.BAR
+            p.matched -> MixPlace.PHRASE
+            else -> null
+        }
     }
 
     /** Why the mix running or coming is only a simple one; null when it is not, or not yet known. */
@@ -346,6 +362,8 @@ class AutoDj(private val mixer: Mixer) {
             waited = Double.NaN
             if (p.start < lead.position) { replanPlain(); return k }
         }
+        // It has been sent to another place and is still leaving the old one, which may lie past the mix.
+        if (lead.jumping) return k
         val left = lead.framesTo(p.start)
         if (left >= k) return k
         if (left > 0.5) return ceil(left).toInt().coerceIn(1, k)

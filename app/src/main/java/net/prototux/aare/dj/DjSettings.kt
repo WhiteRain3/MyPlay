@@ -13,6 +13,13 @@ const val KEY_DJ_STYLE = "myplay_dj_style"
 /** Folders picked with Android's folder picker: they only mean something on this phone. */
 const val KEY_DJ_FOLDERS = "myplay_dj_folders"
 
+/** Songs are not looked at ahead of time, until this is turned off again. */
+const val KEY_DJ_CHECK_PAUSED = "myplay_dj_check_paused"
+
+var Settings.djCheckPaused: Boolean
+    get() = prefs.getBoolean(KEY_DJ_CHECK_PAUSED, false)
+    set(v) = prefs.edit { putBoolean(KEY_DJ_CHECK_PAUSED, v) }
+
 /** What Auto DJ plays: a [DjSource.id]. */
 var Settings.djSource: String
     get() = prefs.getString(KEY_DJ_SOURCE, null) ?: DjSource.ALL

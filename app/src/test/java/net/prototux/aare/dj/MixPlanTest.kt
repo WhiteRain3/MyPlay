@@ -11,7 +11,7 @@ class MixPlanTest {
     private fun song(bpm: Double, seconds: Double = 240.0, first: Double = 0.4, sure: Float = 1f, cues: List<SongAnalysis.Cue> = emptyList(), grid: BeatGrid = BeatGrid.steady(first, bpm)) =
         SongAnalysis(seconds, first, seconds - 0.5, grid, sure, 0, 5, -14f, cues, ByteArray(0))
 
-    private fun plan(a: SongAnalysis?, b: SongAnalysis?, style: MixStyle = MixStyle.SMOOTH, from: Double = 30.0, speed: Double = 1.0, soon: Boolean = false) =
+    private fun plan(a: SongAnalysis?, b: SongAnalysis?, style: MixStyle = MixStyle.SMOOTH, from: Double = 30.0, speed: Double = 1.0, soon: Soon = Soon.NO) =
         MixPlanner.plan(a, a?.duration ?: 200.0, b, b?.duration ?: 200.0, from, speed, style, soon)
 
     private fun onPhrase(s: SongAnalysis, t: Double) = s.grid!!.let { g ->
@@ -86,11 +86,11 @@ class MixPlanTest {
 
     @Test fun `mix now takes the next bar`() {
         val a = song(120.0)
-        val p = plan(a, song(124.0), from = 61.3, soon = true)
+        val p = plan(a, song(124.0), from = 61.3, soon = Soon.NOW)
         val g = a.grid!!
-        assertTrue(g.startsBar(Math.rint(g.beatAt(p.start)).toInt()))
-        assertTrue(p.start - 61.3 in 0.0..2.0)
-        val cut = plan(a, song(100.0), from = 61.3, soon = true)
+        assertTrue(g.startsBar(Math.rint(g.beatAt(p.start + p.seconds)).toInt()))
+        assertTrue(p.start - 61.3 in 0.0..2.6)
+        val cut = plan(a, song(100.0), from = 61.3, soon = Soon.NOW)
         assertTrue(cut.start - 61.3 in 0.0..4.0)
     }
 

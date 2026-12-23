@@ -1,0 +1,6 @@
+package net.prototux.aare.dj
+import java.io.*
+import kotlin.math.*
+/** Listening straight from the decoder against the way it was (kept in an/). */
+object Same{@JvmStatic fun main(z:Array<String>){val pool=java.util.concurrent.Executors.newFixedThreadPool(3);var n=0;var bpm=0;var key=0;var en=0;var parts=0;var bar=0;val r=File(z[0]).readLines().map{f->pool.submit<Pair<SongAnalysis,SongAnalysis>?>{val a=Sets.load(f)?.second?:return@submit null;val p=ProcessBuilder("ffmpeg","-v","quiet","-i",f,"-f","f32le","-ac","2","-ar","44100","-").start();val b=java.nio.ByteBuffer.wrap(p.inputStream.readBytes()).order(java.nio.ByteOrder.LITTLE_ENDIAN).asFloatBuffer();val x=FloatArray(b.remaining()/2*2);b.get(x);val s=SongAnalyzer(44100,2);s.feed(x,x.size/2);a to s.finish()}}
+ for(q in r){val (a,b)=q.get()?:continue;n++;if(a.sure==b.sure&&(!a.sure||abs(a.grid!!.bpm/b.grid!!.bpm-1)<.001))bpm++else println("${a.grid?.bpm} ${a.confidence} / ${b.grid?.bpm} ${b.confidence}");if(a.key==b.key)key++;if(abs(a.energy-b.energy)<=0)en++;if(a.parts.map{it.kind}==b.parts.map{it.kind})parts++;if(!a.sure||a.grid!!.bar==b.grid!!.bar)bar++};pool.shutdown();println("$n songs, the same: tempo $bpm, bars $bar, key $key, energy $en, parts $parts")}}

@@ -11,7 +11,9 @@ internal class DjAudio(private val output: DjOutput, private val rate: Int, drop
     /** How things stood a moment ago. */
     class Now(val position: Double, val speed: Double, val untilMix: Double, val mixing: Boolean, val progress: Double, val mixLeft: Double, val at: Long,
         /** The mix now running, or the next one. */
-        val move: Move? = null, val beats: Int = 0, val fellBack: Int = 0)
+        val move: Move? = null, val beats: Int = 0, val fellBack: Int = 0,
+        /** Seconds until the next song takes the lead, and at what sort of place; NaN when not known, or over. */
+        val untilOver: Double = Double.NaN, val place: MixPlace? = null, val simple: Simple? = null)
 
     /** One deck a moment ago. */
     class DeckNow(val id: String?, val playing: Boolean, val waiting: Boolean, val position: Double, val speed: Double, val duration: Double, val loop: Int, val loopFrom: Double,
@@ -108,7 +110,7 @@ internal class DjAudio(private val output: DjOutput, private val rate: Int, drop
             decksNow = DecksNow(of(Side.A), of(Side.B), decks.fader, decks.sync, decks.canSync, decks.locked, decks.louder, SystemClock.elapsedRealtime())
             return
         }
-        now = Now((dj.position - late * dj.speed).coerceAtLeast(0.0), dj.speed, dj.untilMix, dj.mixing, dj.progress, dj.mixLeft, SystemClock.elapsedRealtime(), dj.move, dj.plan?.beats ?: 0, dj.fellBack)
+        now = Now((dj.position - late * dj.speed).coerceAtLeast(0.0), dj.speed, dj.untilMix, dj.mixing, dj.progress, dj.mixLeft, SystemClock.elapsedRealtime(), dj.move, dj.plan?.beats ?: 0, dj.fellBack, dj.untilOver + late, dj.place, dj.simple)
     }
 
     private companion object { const val TAIL = 4 }

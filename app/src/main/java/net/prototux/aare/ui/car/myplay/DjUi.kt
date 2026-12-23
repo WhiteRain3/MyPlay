@@ -67,8 +67,10 @@ import net.prototux.aare.R
 import net.prototux.aare.dj.Dj
 import net.prototux.aare.dj.DjProblem
 import net.prototux.aare.dj.DjState
+import net.prototux.aare.dj.MixPlace
 import net.prototux.aare.dj.MixStyle
 import net.prototux.aare.dj.Move
+import net.prototux.aare.dj.Simple
 import net.prototux.aare.ui.car.ScreenKeyHandler
 import net.prototux.aare.ui.car.carFocusHighlight
 
@@ -113,6 +115,10 @@ data class DjView(
     /** The mix now running or coming, and how many bars it takes where that says something; null: not known yet. */
     val move: Move? = null,
     val bars: Int? = null,
+    /** With [Middle.SOON]: what the [seconds] lead to. */
+    val place: MixPlace? = null,
+    /** The mix is only a simple one, and why. */
+    val simple: Simple? = null,
 ) {
     class Song(val title: String, val art: ByteArray?) {
         override fun equals(other: Any?) = other is Song && other.title == title && other.art === art
@@ -133,8 +139,9 @@ data class DjView(
                 !s.on -> if (s.problem != null) Middle.PROBLEM else Middle.PAUSED
                 now == null -> Middle.LOADING
                 !s.playing -> Middle.PAUSED
+                // Asked for: what counts is when the next song takes over, also while it already creeps in.
+                s.asked && (!s.mixing || !s.untilOver.isNaN()) -> Middle.SOON
                 s.mixing -> Middle.MIXING
-                s.asked -> Middle.SOON
                 mix != null -> Middle.TO_MIX
                 else -> Middle.TO_END
             }
@@ -142,12 +149,13 @@ data class DjView(
                 from = if (over) Song(s.last!!.song.title, s.lastArt) else now,
                 to = if (over) now else next,
                 middle = middle,
-                seconds = when (middle) { Middle.TO_MIX -> mix; Middle.TO_END -> end; Middle.MIXING -> s.mixLeft; else -> null }?.roundToInt(),
+                seconds = when (middle) { Middle.TO_MIX -> mix; Middle.TO_END -> end; Middle.MIXING -> s.mixLeft; Middle.SOON -> s.untilOver.takeIf { !it.isNaN() }; else -> null }?.roundToInt(),
                 played = if (s.duration > 0) (s.position / s.duration).toFloat().coerceIn(0f, 1f) else 0f,
                 mixAt = markOf(s),
                 mixing = if (s.mixing) s.progress.toFloat() else null,
                 style = s.style, problem = s.problem,
                 move = s.move, bars = (s.moveBeats / 4).takeIf { it > 0 && (s.move == Move.BASS_SWAP || s.move == Move.FILTER || s.move == Move.LONG) },
+                place = s.place, simple = s.simple,
             )
         }
 
@@ -167,7 +175,7 @@ data class DjColours(
 
 /**
  * Auto DJ's screen over the home, with the car's controls while it [holds] them: a turn is the mix style, a push
- * mixes now (or plays, when paused), Back and Menu close it and the music goes on. While [parked], pad up opens the two
+ * mixes at the next good place, a second one on the next bar (or it plays, when paused), Back and Menu close it and the music goes on. While [parked], pad up opens the two
  * decks; the moment it is not, Auto DJ has them back. [picture]: only drawn. [refocus]: gives the engine the keys again; [onDecks]: whether the two decks have the screen.
  */
 @Composable
@@ -253,6 +261,7 @@ internal fun moveName(m: Move) = when (m) {
     Move.ECHO_OUT -> R.string.myplay_dj_echo_out
     Move.CUT -> R.string.myplay_dj_quick_cut
     Move.FADE -> R.string.myplay_dj_fade
+    Move.DROP -> R.string.myplay_dj_drop_swap
 }
 
 /** The screen at 1280x720, in round parts or (with [cards]) in square ones. */
@@ -299,15 +308,20 @@ private fun Middle(view: DjView, c: DjColours, cards: Boolean, onPush: () -> Uni
     val time = view.seconds?.let(DjView::clock)
     val full = view.problem == DjProblem.NO_SPACE && view.to == null
     val (big, small) = when (view.middle) {
-        DjView.Middle.TO_MIX -> time to (view.move?.let { stringResource(R.string.myplay_dj_to_move, stringResource(moveName(it)).lowercase()) } ?: stringResource(R.string.myplay_dj_to_mix))
+        DjView.Middle.TO_MIX -> time to ((view.move?.let(::moveName) ?: view.simple?.let { R.string.myplay_dj_simple })?.let { stringResource(R.string.myplay_dj_to_move, stringResource(it).lowercase()) } ?: stringResource(R.string.myplay_dj_to_mix))
         DjView.Middle.TO_END -> time to stringResource(if (full) R.string.myplay_dj_storage_full else R.string.myplay_dj_to_end)
-        DjView.Middle.MIXING -> stringResource(view.move?.let(::moveName) ?: R.string.myplay_dj_mixing) to
-            (view.bars?.let { pluralStringResource(R.plurals.myplay_dj_bars, it, it) } ?: time?.let { stringResource(R.string.myplay_dj_left, it) })
-        DjView.Middle.SOON -> stringResource(R.string.myplay_dj_soon) to null
+        DjView.Middle.MIXING -> stringResource(view.move?.let(::moveName) ?: if (view.simple != null) R.string.myplay_dj_simple else R.string.myplay_dj_mixing) to
+            (view.simple?.let { stringResource(if (it == Simple.NOT_CHECKED) R.string.myplay_dj_not_checked else R.string.myplay_dj_no_beat) } ?: view.bars?.let { pluralStringResource(R.plurals.myplay_dj_bars, it, it) } ?: time?.let { stringResource(R.string.myplay_dj_left, it) })
+        DjView.Middle.SOON -> if (view.seconds == null) stringResource(R.string.myplay_dj_soon) to null else view.seconds.toString() to when (view.place) {
+            MixPlace.DROP -> stringResource(R.string.myplay_dj_to_drop)
+            MixPlace.PHRASE -> stringResource(R.string.myplay_dj_to_phrase)
+            MixPlace.BAR -> stringResource(R.string.myplay_dj_to_bar)
+            null -> stringResource(R.string.myplay_dj_to_mix)
+        }
         DjView.Middle.LOADING -> stringResource(R.string.myplay_dj_loading) to null
         else -> stringResource(R.string.myplay_dj_paused) to stringResource(R.string.myplay_dj_push_play)
     }
-    val numbers = view.middle == DjView.Middle.TO_MIX || view.middle == DjView.Middle.TO_END
+    val numbers = view.middle == DjView.Middle.TO_MIX || view.middle == DjView.Middle.TO_END || view.middle == DjView.Middle.SOON && view.seconds != null
     Box(
         Modifier.padding(top = 32.dp).size(256.dp).carFocusHighlight(CircleShape).clip(CircleShape).background(c.glass).border(2.dp, c.edge, CircleShape)
             .pointerInput(Unit) { detectTapGestures { onPush() } }.testTag(DJ_MIDDLE_TAG),
@@ -328,7 +342,7 @@ private fun Middle(view: DjView, c: DjColours, cards: Boolean, onPush: () -> Uni
             }
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            if (big != null) Text(big, style = TextStyle(fontSize = if (numbers) 62.sp else if (view.middle == DjView.Middle.MIXING && view.move != null) 34.sp else 42.sp, lineHeight = if (numbers) 62.sp else 48.sp, fontWeight = FontWeight.ExtraBold, color = c.text), maxLines = 1)
+            if (big != null) Text(big, style = TextStyle(fontSize = if (numbers) 62.sp else if (view.middle == DjView.Middle.MIXING && (view.move != null || view.simple != null)) 34.sp else 42.sp, lineHeight = if (numbers) 62.sp else 48.sp, fontWeight = FontWeight.ExtraBold, color = c.text), maxLines = 1)
             if (small != null) Text(small, style = TextStyle(fontSize = 26.sp, lineHeight = 32.sp, color = c.dim), maxLines = 1)
         }
     }

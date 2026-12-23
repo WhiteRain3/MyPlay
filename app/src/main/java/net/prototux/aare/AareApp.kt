@@ -7,6 +7,7 @@ class AareApp : Application() {
         super.onCreate()
         instance = this
         DiagLog.init(this)
+        net.prototux.aare.dj.DjCheck.wake(this)
     }
 
     companion object {

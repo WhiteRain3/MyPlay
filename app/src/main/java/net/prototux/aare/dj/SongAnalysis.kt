@@ -113,7 +113,7 @@ class SongAnalysis(
         /** Goes up whenever the finder gets better, so songs are looked at again at the next charge. */
         const val VERSION = 2
         /** Without bars and parts: good enough until then. */
-        private const val PLAIN = 1
+        internal const val PLAIN = 1
 
         /** Null when the bytes are damaged or from another version: the song is simply analysed again. */
         fun fromBytes(b: ByteArray): SongAnalysis? = try {

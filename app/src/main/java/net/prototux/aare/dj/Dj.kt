@@ -35,11 +35,14 @@ object Dj {
         }
     }
 
+    internal fun listener(context: Context): DjListener = DjListener { song, cancelled -> SongDecoder(context, rooms(context), DjPlayback.RATE).listen(song.uri, cancelled) }
+
     /** Made by the service, once. */
     fun open(context: Context): DjPlayback = playback ?: run {
         val app = context.applicationContext
         val settings = Settings(app)
         DecodedSong.sweep(rooms(app))
+        DjCheck.refresh(app)
         DjPlayback(PhoneSongs(app), store(app), decoder(app), PhoneOutput(), PhoneFocus(app), Handler(Looper.getMainLooper()), { settings.djOrder }, settings.djStyle)
             .also { p -> playback = p; p.changed += ::follow; p.desk.parked = { parked() }; followStyle(settings, p) }
     }
