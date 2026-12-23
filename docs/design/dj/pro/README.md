@@ -1,8 +1,7 @@
 # Pro Auto DJ: how it should mix
 
-Design for making Auto DJ mix like a working DJ instead of fading every pair the same way. The PC examples below
-come from the real mixing engine and the new planner on this branch. **None of it is in the app yet, and nobody has
-listened yet.** That is the next step.
+How Auto DJ mixes like a working DJ instead of fading every pair the same way. The PC examples below come from the real
+mixing engine. The owner listened to them on 23 December 2026: "Samples sound good". **Not tried on a phone or in the car.**
 
 ## Listen
 
@@ -71,19 +70,37 @@ Always true:
 **The style setting becomes a character.** Quick cut leans to cuts, echoes and short blends; Smooth is balanced; Long blend
 leans to 64 beats and more. It tips the scales and forbids nothing.
 
-**A push while driving** takes the best quick move from the next few bars. The screen only names it: "Bass swap · 16 bars".
+**A push while driving** takes the best quick move from the next few bars. Over 23 mixes with real songs it started after 0.6 to
+5.3 seconds. The screen only names the move: "to bass swap" before it, "Bass swap, 8 bars" during it.
 
-## 3. The order of songs (last stage, not started)
+**Whole sets on the PC**: 24 songs, 49 minutes through the real engine. No silence, no clipping. The deepest dip was 11 dB, in
+one filter blend out of a song that itself falls away there.
 
-**This matters as much as the moves.** We tried every pair among 44 mixed songs. In that random order 86% of the changes were
-echo outs, mostly because the speeds were more than 8% apart. The blends only come often when the order puts songs together
-that fit. (Among pairs with close speeds, 41% got a blend or a cut.)
+## 3. The order of songs
 
+`SetPlanner` looks six songs ahead and counts, for every way on:
 
-- Prefer Camelot neighbours and small steps in speed, judged by how good the mix between the two would be.
-- An energy curve: warm up, climb, peak, rest. Never more than three peaks in a row.
-- No artist again within the next 5 songs, when there are enough artists.
-- The chosen folder or playlist stays the only source, and "as listed" stays as listed.
+- **Can the two be blended?** First a guess from speed and key. For the ten best candidates the real planner of section 2 is asked.
+- **Energy**: three songs of warm-up, then waves of nine songs that climb, peak and rest. Measured against the songs chosen
+  from, so a calm library has its peaks too. A fourth peak in a row is avoided strongly.
+- **Artists**: not again within 5 songs, or fewer when there are few artists.
+- **Songs that go with few others** are taken when their chance comes, so they aren't left over at the end.
+- **The owner's fixes**: "never" is left out; "more often" is preferred, and may come again after 20 other songs.
+
+The folder or playlist stays the only source. "As listed" stays as listed. The other orders (speed, key, energy) weigh that one thing more.
+
+Measured with 203 real songs, by the moves the planner then takes:
+
+| First 20 songs | Echo outs | Most peaks in a row |
+|---|---|---|
+| Random order | 17 of 19 | 1 |
+| Today's order | 2 of 19 | 7 |
+| New order | 0 of 19 | 3 |
+
+With the artist rule on (folders stood in for artists) the new order had 2 echo outs, and today's had none. Over the whole library
+it is about 1 in 7, much like today's 1 in 6, because the songs that fit nothing have to be played some time. So the real gain
+over today's order is the energy and the artists, not fewer echo outs. An earlier version of this note quoted 86% echo outs;
+that was for random order, not for the app.
 
 ## 4. Cost
 
@@ -95,17 +112,16 @@ Measured on one PC core. The phone figures are guesses, to be measured on the ph
 | Kept per song | 25 KB | 27 KB | same |
 | Mixing, during a blend | not measured again | 1.5% of a core | 3 to 6% of a core, only during blends |
 | Choosing the mix | next to nothing | 0.1 s, the first time 0.3 s | up to 1 s, once a song |
+| Choosing the next song | next to nothing | about 1 s (ten mixes tried) | 3 to 10 s in the background, once a song |
 
-- Choosing must move off the sound thread, where it happens today, or it would cause a gap.
+- Choosing happens off the sound thread. Meanwhile the song plays on. If no answer comes within 8 seconds or the song runs out, it mixes as before.
 - Every song has to be looked at once more, at the next charge. Until then a song mixes the way it does today.
 
 ## 5. Stages
 
-1. **Analysis**: parts, singing, loudness; everything checked again. Nothing to see yet.
-2. **Moves**: the planner and the five moves, the name on the screen, the push.
-3. **Order**: the set.
-
-Each with tests, screenshots, the Reviewer, and its own merge.
+1. **Analysis**: parts, singing, loudness, the owner's fixes. On `claude/myplay`.
+2. **Moves and order**: the planner, the five moves, the set, the name on the screen, the push.
+3. **The rest**: mix points by hand, history and thumbs, hearing a mix on the phone, sets.
 
 ## 6. What the phone's DJ pages get (proposal, being agreed with the phone worker)
 
@@ -113,14 +129,14 @@ All of it stays on the phone, out of backups, and without titles in logs. Songs 
 
 | What | Names | When |
 |---|---|---|
-| Why a song can't be mixed | `CantMix`: UNREADABLE, PROTECTED, TOO_LONG, FAILED (our check broke on it), UNKNOWN (marked before reasons were kept). A song with no clear beat is **not** here: it plays, but only fades | Now, before stage 1 |
-| The library | `DjLibrary.songs(context, source)`: list of `DjEntry(song, status, why, analysis)`; `retry(context, id)` | Now |
-| Check progress | `DjCheckState` gains `checking` (id) and `lastChecked`; `DjCheck.checkNow(context)`, `stopNow()` | Now |
+| Why a song can't be mixed | `CantMix`: UNREADABLE, PROTECTED, TOO_LONG, FAILED (our check broke on it), UNKNOWN (marked before reasons were kept). A song with no clear beat is **not** here: it plays, but only fades | In 0.1.88 |
+| The library | `DjLibrary.songs(context, source)`: list of `DjEntry(song, status, why, facts)`; `analysis(context, id)` for one song; `retry(context, id)` | In 0.1.88 |
+| Check progress | `DjCheckState` gains `checking` (id) and `lastChecked`; `DjCheck.checkNow(context)`, `stopNow()` | In 0.1.88 |
 | Parts and singing | `SongAnalysis.parts` (INTRO, VERSE, PEAK, BREAK, BUILD, OUTRO; in beats, `grid.timeAt` gives seconds) and `SongAnalysis.sung()` (spans in seconds). We can't tell a chorus from any other peak, so there is no CHORUS | Stage 1 |
 | Key as Camelot | `Keys.camelot(key)`, next to `Keys.name(key)` | Stage 1 |
-| The owner's fixes | `DjSongFix(tempoFactor, mixIn, mixOut, weight NEVER / NORMAL / MORE)`, `DjFixes.get / put`. The speed fix is applied where an analysis is read, so everything sees the same beats. Mix points move to the nearest bar | Speed and weight: stage 1. Mix points: stage 2 |
-| History and thumbs | `DjHistory.recent(limit)`: `(id, time, from, to, move, beats, rating)`; `rate(id, UP / DOWN / NONE)`. The last 500 | Stage 2 |
-| Hearing a mix on the phone | `DjPreview.play(context, from, to)`, `stop()`, `state`: PREPARING, PLAYING, FAILED, or BUSY when Auto DJ is on or a car is connected (the car would get the sound) | Stage 2 |
+| The owner's fixes | `DjSongFix(tempoFactor, mixIn, mixOut, weight NEVER / NORMAL / MORE)`, `DjFixes.get / put`. The speed fix is applied where an analysis is read, so everything sees the same beats. Mix points move to the nearest bar | Speed and never: stage 1. More often: stage 2. Mix points: stage 3 |
+| History and thumbs | `DjHistory.recent(limit)`: `(id, time, from, to, move, beats, rating)`; `rate(id, UP / DOWN / NONE)`. The last 500 | Stage 3 |
+| Hearing a mix on the phone | `DjPreview.play(context, from, to)`, `stop()`, `state`: PREPARING, PLAYING, FAILED, or BUSY when Auto DJ is on or a car is connected (the car would get the sound) | Stage 3 |
 | Sets | `DjSets.plan(seed, profile, minutes, locked)`: list of `PlannedMix(from, to, move, beats, keyFrom, keyTo)`; `save`, `load`, `all` | Stage 3 |
 
 How thumbs count: a thumb down makes that same change between those two songs unlikely, and leans a little against that kind of
@@ -128,7 +144,8 @@ move everywhere; a thumb up does the opposite. The lean is limited, so a few tap
 
 ## 7. Not known
 
-- Whether it *sounds* right. Meters can't tell, so the examples decide.
+- How whole sets sound: only the examples were listened to.
+- How long the choosing takes on the phone.
 - Pop, hip-hop and live recordings: the test music is game music, electronic and rock.
 - How a wrong beat or key shows. A sure-looking wrong beat would make a blend sound bad.
 
