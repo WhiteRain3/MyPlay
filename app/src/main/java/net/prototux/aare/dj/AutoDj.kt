@@ -47,6 +47,11 @@ class AutoDj(private val mixer: Mixer) {
     fun wants(ask: Ask) = ask.number == asks
     /** Seconds since the move still being found was asked for; NaN when none is. */
     private var waited = Double.NaN
+    /** The same, over all that came too late in a row: they count together. */
+    private var waitedInAll = 0.0
+    /** Mixes made the plain way because no move was found in time, or none at all, for two songs that could have had one. */
+    var fellBack = 0
+        private set
     /** How long, in seconds, finding one takes here. */
     private var takes = 0.3
     private var mover: Mover? = null
@@ -261,17 +266,21 @@ class AutoDj(private val mixer: Mixer) {
 
     private fun earliest(from: Double) = from + (MixPlanner.NOTICE + LOAD_SECONDS + easing) * lead.speed
 
-    private fun replan(from: Double = lead.position) {
+    private fun replan(from: Double = lead.position, again: Boolean = false) {
         asks++
         waited = Double.NaN
+        if (!again) waitedInAll = 0.0
         val then = replanPlain(from)
-        val x = now?.analysis?.takeIf { it.sure } ?: return
-        val y = next?.analysis?.takeIf { it.sure } ?: return
-        if (x.bars.count < TransitionPlanner.LEAST || y.bars.count < TransitionPlanner.LEAST) return
+        if (!canMove()) return
+        val x = now!!.analysis!!
+        val y = next!!.analysis!!
         // Until the answer comes the song plays on, so that much of it is no longer to be had.
         waited = 0.0
         onAsk(Ask(asks, x, y, style, earliest(from) + 1.5 * takes * lead.speed, then, asked, last, lean))
     }
+
+    /** Both songs are known well enough for a real move. */
+    private fun canMove() = listOf(now, next).all { s -> s?.analysis?.let { it.sure && it.bars.count >= TransitionPlanner.LEAST } == true }
 
     /** The answer to an [Ask]. One that is no longer wanted is passed over. */
     fun answer(ask: Ask, t: Transition?) {
@@ -280,7 +289,7 @@ class AutoDj(private val mixer: Mixer) {
         waited = Double.NaN
         if (t == null) { if (plan.let { it != null && it.start < lead.position }) replanPlain(); return }
         // It took longer than ever before, and its moment has gone.
-        if (t.start < lead.position && !lead.jumping) return replan()
+        if (t.start < lead.position && !lead.jumping) return replan(again = true)
         plan = MixPlan(t.start, t.entry, style, t.locked, t.beats, t.perBeat, 1.0, t.seconds, t)
     }
 
@@ -304,8 +313,11 @@ class AutoDj(private val mixer: Mixer) {
         val p = plan ?: return k
         if (!waited.isNaN()) {
             waited += k.toDouble() / mixer.rate
-            // A better way is on its way. Only a song that is nearly out can't wait for it.
-            if (waited < PATIENCE && lead.duration - lead.position > p.seconds + 2) return k
+            waitedInAll += k.toDouble() / mixer.rate
+            // A better way is on its way, and until the plain one is due there is all the time in the world.
+            // After that, and when a mix was asked for, only so much; and a song that is nearly out can't wait.
+            if (!asked && p.start > lead.position + lead.speed) return k
+            if (waitedInAll < PATIENCE && lead.duration - lead.position > p.seconds + 2) return k
             asks++
             waited = Double.NaN
             if (p.start < lead.position) { replanPlain(); return k }
@@ -325,6 +337,7 @@ class AutoDj(private val mixer: Mixer) {
             if (lead.duration - lead.position > 2) { replan(); return }
         }
         p.by?.let { return begin(p, it, b) }
+        if (canMove()) fellBack++
         lead.speed(lead.speed) // held through the mix
         spare.load(b, p.entry)
         if (p.matched) {

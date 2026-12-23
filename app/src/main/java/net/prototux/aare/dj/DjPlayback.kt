@@ -38,6 +38,8 @@ data class DjState(
     /** The mix now running or planned, and its length in beats; null while it is not known. */
     val move: Move? = null,
     val moveBeats: Int = 0,
+    /** Mixes so far that were made the plain way though a real move was possible. */
+    val fellBack: Int = 0,
     /** Seconds into the song, as heard at [at] (elapsed realtime), moving on by [speed] while [playing]. */
     val position: Double = 0.0,
     val speed: Double = 1.0,
@@ -439,7 +441,7 @@ class DjPlayback(
     /** The state with the audio thread's latest figures. */
     private fun fresh(): DjState {
         val n = audio?.now?.takeIf { it.at > 0 } ?: return state
-        return state.copy(position = n.position, speed = n.speed, untilMix = n.untilMix, mixing = n.mixing, progress = n.progress, mixLeft = n.mixLeft, at = n.at, move = n.move, moveBeats = n.beats)
+        return state.copy(position = n.position, speed = n.speed, untilMix = n.untilMix, mixing = n.mixing, progress = n.progress, mixLeft = n.mixLeft, at = n.at, move = n.move, moveBeats = n.beats, fellBack = n.fellBack)
     }
 
     private fun look() { val f = fresh(); if (f != state) set(f) }
