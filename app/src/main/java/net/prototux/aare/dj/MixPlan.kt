@@ -42,19 +42,22 @@ object MixPlanner {
     const val PLAIN_SECONDS = 4.0
     /** The next song never comes in sooner than this after a mix is asked for, so the deck can be set up. */
     const val NOTICE = 0.1
+    /** A mix asked for once changes over no sooner than this, in seconds. */
+    private const val NOTICED = 5.0
 
     /**
      * @param from the earliest place in [a] the mix may start
      * @param speedA how fast [a] plays there
-     * @param soon true to take the next bar (a mix asked for), false to wait for the song's last phrases
+     * @param soon asked for: a short mix onto the next phrase, or asked for twice, a cut on the next bar. Else in the song's last phrases
      */
-    fun plan(a: SongAnalysis?, durationA: Double, b: SongAnalysis?, durationB: Double, from: Double, speedA: Double, style: MixStyle, soon: Boolean): MixPlan {
+    fun plan(a: SongAnalysis?, durationA: Double, b: SongAnalysis?, durationB: Double, from: Double, speedA: Double, style: MixStyle, soon: Soon): MixPlan {
         val ga = a?.grid
         val gb = b?.grid
         if (a == null || b == null || ga == null || gb == null || !a.sure || !b.sure) {
             return plain(a?.end ?: durationA, b?.start ?: 0.0, from, speedA, soon)
         }
-        var s: MixStyle? = style
+        if (soon == Soon.NOW) return cut(a, ga, b, gb, from, speedA, soon) ?: plain(a.end, b.start, from, speedA, soon)
+        var s: MixStyle? = if (soon == Soon.GOOD_SPOT) MixStyle.QUICK else style
         while (s != null) {
             matched(a, ga, b, gb, from, speedA, s, soon)?.let { return it }
             s = s.shorter
@@ -62,7 +65,7 @@ object MixPlanner {
         return cut(a, ga, b, gb, from, speedA, soon) ?: plain(a.end, b.start, from, speedA, soon)
     }
 
-    private fun matched(a: SongAnalysis, ga: BeatGrid, b: SongAnalysis, gb: BeatGrid, from: Double, speedA: Double, style: MixStyle, soon: Boolean): MixPlan? {
+    private fun matched(a: SongAnalysis, ga: BeatGrid, b: SongAnalysis, gb: BeatGrid, from: Double, speedA: Double, style: MixStyle, soon: Soon): MixPlan? {
         val start = startBeat(a, ga, from, style.beats, soon) ?: return null
         val perBeat = BeatGrid.beatsPerBeat(60 / gb.period(gb.beatAt(b.start)), 60 / ga.period(start.toDouble()) * speedA)
         val theirs = (style.beats * perBeat).roundToInt()
@@ -82,9 +85,16 @@ object MixPlanner {
     }
 
     /** The beat of [a] to start on, so that [beats] beats still fit before its end; null when they do not. */
-    private fun startBeat(a: SongAnalysis, g: BeatGrid, from: Double, beats: Int, soon: Boolean): Int? {
+    private fun startBeat(a: SongAnalysis, g: BeatGrid, from: Double, beats: Int, soon: Soon): Int? {
         val latest = g.beatAt(a.end + 0.05) - beats
-        if (soon) return g.nextBar(from).takeIf { it <= latest }
+        if (soon == Soon.NOW) return g.nextBar(from).takeIf { it <= latest }
+        if (soon == Soon.GOOD_SPOT) {
+            // So that it ends where the next phrase begins, but not before one has seen it coming.
+            var line = g.nextPhrase(from)
+            while (g.timeAt(line) - from < NOTICED) line += BeatGrid.PHRASE_BEATS
+            if (g.timeAt(line) - from > TransitionPlanner.LATEST) line -= BeatGrid.PHRASE_BEATS
+            return (line - beats).takeIf { it <= latest && g.timeAt(it) >= from } ?: g.nextBar(from).takeIf { it <= latest }
+        }
         val first = g.nextPhrase(from)
         if (first > latest) return g.nextBar(from).takeIf { it <= latest }
         // With a quiet ending, as it begins; otherwise the last phrase that leaves room.
@@ -108,17 +118,17 @@ object MixPlanner {
     }
 
     /** Too far apart in speed (or no room): over in one beat, both songs at their own speed, bar on bar. */
-    private fun cut(a: SongAnalysis, ga: BeatGrid, b: SongAnalysis, gb: BeatGrid, from: Double, speedA: Double, soon: Boolean): MixPlan? {
+    private fun cut(a: SongAnalysis, ga: BeatGrid, b: SongAnalysis, gb: BeatGrid, from: Double, speedA: Double, soon: Soon): MixPlan? {
         val latest = ga.beatAt(a.end + 0.05)
-        var at = if (soon) ga.nextBar(from) else startBeat(a, ga, from, 0, false) ?: return null
+        var at = startBeat(a, ga, from, 0, soon) ?: return null
         if (ga.timeAt(at - 1) < from) at += BeatGrid.BAR_BEATS
         if (at > latest) return null
         val seconds = (ga.timeAt(at) - ga.timeAt(at - 1)) / speedA
         return MixPlan(ga.timeAt(at - 1), gb.timeAt(entryBeat(b, gb, 0)) - seconds, MixStyle.QUICK, false, 0, 1.0, 1.0, seconds)
     }
 
-    private fun plain(endA: Double, startB: Double, from: Double, speedA: Double, soon: Boolean): MixPlan {
-        val start = if (soon) from else max(from, endA - PLAIN_SECONDS * speedA)
+    private fun plain(endA: Double, startB: Double, from: Double, speedA: Double, soon: Soon): MixPlan {
+        val start = if (soon != Soon.NO) from else max(from, endA - PLAIN_SECONDS * speedA)
         val seconds = ((endA - start) / speedA).coerceIn(0.05, PLAIN_SECONDS)
         return MixPlan(start, startB, MixStyle.QUICK, false, 0, 1.0, 1.0, seconds)
     }

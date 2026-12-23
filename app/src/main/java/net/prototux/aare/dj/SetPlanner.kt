@@ -9,22 +9,22 @@ import kotlin.math.min
  * The order of a whole evening: looks several songs ahead, so that each change can be a real mix, the
  * speed drifts instead of jumping, and the energy warms up, climbs, peaks and rests. Pure.
  *
- * [blends] tells whether two songs can really be blended, for the few that are about to be chosen: speed and
- * key alone don't say. Null when it can't tell. It may take its time: each pair is asked for once.
+ * [blends] tells what can really be done with two songs (see [worth]), for the few that are about to be chosen: speed
+ * and key alone don't say. Null when it can't tell. It may take its time: each pair is asked for once.
  */
 class SetPlanner(
     private val lead: SongOrder.Lead = SongOrder.Lead.SMART,
     private val shape: Shape = Shape.EVENING,
     /** What the owner's thumbs say of a change from one song to another: above 0 against it. */
     private val liking: (String, String) -> Double = { _, _ -> 0.0 },
-    private val blends: ((SongOrder.Song, SongOrder.Song) -> Boolean?)? = null,
+    private val blends: ((SongOrder.Song, SongOrder.Song) -> Double?)? = null,
 ) {
     /** How wild the nth song of a set should be ([curve], 0..1), how much that [counts], and how many [peaks] may follow each other. */
     class Shape(val counts: Double = 1.6, val peaks: Int = PEAKS, val curve: (Int) -> Double) {
         companion object { val EVENING = Shape(curve = SetPlanner::curve) }
     }
 
-    private val asked = HashMap<Pair<String, String>, Boolean?>()
+    private val asked = HashMap<Pair<String, String>, Double?>()
 
     /** The best of [left] to come after [played] (in order, the one playing last); null when none is left. */
     fun next(played: List<SongOrder.Song>, left: List<SongOrder.Song>): SongOrder.Song? = plan(played, left, 1).firstOrNull()
@@ -38,7 +38,7 @@ class SetPlanner(
         return out.map { left[it] }
     }
 
-    private fun really(a: SongOrder.Song, b: SongOrder.Song): Boolean? = blends?.let { asked.getOrPut(a.id to b.id) { it(a, b) } }
+    private fun really(a: SongOrder.Song, b: SongOrder.Song): Double? = blends?.let { asked.getOrPut(a.id to b.id) { it(a, b) } }
 
     private class Way(val songs: IntArray, val cost: Double)
 
@@ -88,7 +88,7 @@ class SetPlanner(
                 val i = first.songs.last()
                 // What was a guess for the rest of the way is asked for the very next change.
                 val sure = if (from < 0 || stops(from, i) == 1.0) null else really(all[from], all[i])
-                i to ahead(first) + if (sure == null) 0.0 else NO_BLEND * ((if (sure) 0.0 else 1.0) - stops(from, i))
+                i to ahead(first) + if (sure == null) 0.0 else NO_BLEND * (sure - stops(from, i))
             }.minBy { it.second }.first
         }
 
@@ -150,6 +150,9 @@ class SetPlanner(
     companion object {
         /** What a song the owner wants more often may cost more than another: half a clash. */
         private const val MORE = 1.2
+
+        /** What the mix between two songs is worth: 1 when the old one has to be stopped short, 0 when they blend, less for a drop swap. */
+        fun worth(m: Move): Double = if (m == Move.ECHO_OUT) 1.0 else if (m == Move.DROP) -0.25 else 0.0
 
         /** What it costs that two songs can't be blended. */
         private const val NO_BLEND = 3.2

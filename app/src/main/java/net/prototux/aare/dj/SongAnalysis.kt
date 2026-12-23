@@ -43,6 +43,9 @@ class SongAnalysis(
         enum class Kind { FIRST_BEAT, FULL, BREAK, OUTRO }
     }
 
+    /** Where the song drops, in order. */
+    val drops: List<Drop> by lazy { Drop.of(bars, parts) }
+
     val sure: Boolean get() = grid != null && confidence >= SURE
     fun cue(kind: Cue.Kind): Double? = cues.firstOrNull { it.kind == kind }?.time
 

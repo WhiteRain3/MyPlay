@@ -15,7 +15,7 @@ class DjQueue(private val songs: List<DjSong>, var lead: SongOrder.Lead, private
     private val facts = HashMap<String, SongOrder.Song>()
     /** What was played, in order. */
     private val played = ArrayList<String>()
-    private val asked = ConcurrentHashMap<Pair<String, String>, Boolean>()
+    private val asked = ConcurrentHashMap<Pair<String, String>, Double>()
 
     var last: DjSong? = null
         private set
@@ -88,7 +88,7 @@ class DjQueue(private val songs: List<DjSong>, var lead: SongOrder.Lead, private
                 val x = all(a.id)
                 val y = all(b.id)
                 // The shape of the best mix, wherever the song playing is now.
-                if (x == null || y == null) null else runCatching { TransitionPlanner(x, y, MixStyle.SMOOTH).plan(0.0) }.getOrNull()?.let { it.move != Move.ECHO_OUT }?.also { asked[a.id to b.id] = it }
+                if (x == null || y == null) null else runCatching { TransitionPlanner(x, y, MixStyle.SMOOTH).plan(0.0) }.getOrNull()?.let { SetPlanner.worth(it.move) }?.also { asked[a.id to b.id] = it }
             }
         }
         return set.next(before, pool)?.let { byId[it.id] }

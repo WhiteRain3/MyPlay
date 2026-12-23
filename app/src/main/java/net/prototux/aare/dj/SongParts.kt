@@ -97,6 +97,36 @@ class Bars(
     }
 }
 
+/** A quiet stretch and the beat at which all of it comes in: where a listener waits for it. */
+class Drop(val beat: Int,
+    /** Beats of quiet before it. */
+    val quiet: Int,
+    /** 0..1: how much comes in. */
+    val strength: Double,
+    /** The song's own opening, not a break later on. */
+    val opening: Boolean) {
+    companion object {
+        /** Beats of quiet it takes, and how much more bass and sound (dB) must come. */
+        const val QUIET = 16
+        private const val BASS = 5.0
+        private const val LEVEL = 3.0
+
+        fun of(bars: Bars, parts: List<Part>): List<Drop> = parts.indices.drop(1).mapNotNull { i ->
+            val p = parts[i]
+            if (p.kind != Part.Kind.PEAK && p.kind != Part.Kind.VERSE) return@mapNotNull null
+            val before = parts.subList(0, i).takeLastWhile { it.kind == Part.Kind.BREAK || it.kind == Part.Kind.BUILD || it.kind == Part.Kind.INTRO }
+            val quiet = before.sumOf { it.beats }
+            if (quiet < QUIET) return@mapNotNull null
+            val k = bars.at(p.beat)
+            fun jump(of: (Int) -> Double) = (0..3).sumOf { of(k + it) - of(k - 1 - it) } / 4
+            val bass = jump(bars::low)
+            val all = jump(bars::level)
+            if (bass < BASS || all < LEVEL) return@mapNotNull null
+            Drop(p.beat, quiet, ((bass - BASS) / 15 * 0.5 + (all - LEVEL) / 9 * 0.5).coerceIn(0.0, 1.0), before.first().kind == Part.Kind.INTRO)
+        }
+    }
+}
+
 /**
  * Hears whether somebody sings, with no trained model: the overtones of a voice slide and waver all
  * the time, those of drums, keys and most synths start where they stay. So the measure is the share
