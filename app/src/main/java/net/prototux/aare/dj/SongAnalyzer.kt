@@ -24,8 +24,9 @@ import kotlin.math.sqrt
  * after Ellis 2007); a straight line through them gives the grid.
  */
 class SongAnalyzer(inRate: Int, private val channels: Int) {
-    private val toMono = Resampler(inRate, RATE, 1)
-    private var mix = FloatArray(4096)
+    /** The middle of the sound, and what differs between the two sides. */
+    private val down = Resampler(inRate, RATE, 2)
+    private var mix = FloatArray(8192)
     private var samples = 0L
 
     // The last FINE.. COARSE samples, twice over so a window is always in one piece.
@@ -54,6 +55,8 @@ class SongAnalyzer(inRate: Int, private val channels: Int) {
     /** Per slow frame: 12 notes, then low, mid and high power. */
     private val slow = Floats()
 
+    private val voice = VoiceFinder()
+
     private val shelf = Biquad.loudnessShelf(RATE.toDouble())
     private val cut = Biquad.loudnessCut(RATE.toDouble())
     private val loud = Floats()
@@ -68,25 +71,28 @@ class SongAnalyzer(inRate: Int, private val channels: Int) {
 
     /** [n] frames of interleaved sound. */
     fun feed(x: FloatArray, n: Int, off: Int = 0) {
-        if (mix.size < n) mix = FloatArray(n)
+        if (mix.size < 2 * n) mix = FloatArray(2 * n)
         for (i in 0 until n) {
             var s = 0f
             for (ch in 0 until channels) s += x[(off + i) * channels + ch]
-            mix[i] = s / channels
+            mix[2 * i] = s / channels
+            mix[2 * i + 1] = if (channels == 2) (x[(off + i) * 2] - x[(off + i) * 2 + 1]) / 2 else 0f
         }
-        toMono.run(mix, 0, n) { sample(it[0]) }
+        down.run(mix, 0, n) { sample(it[0], it[1]) }
     }
 
-    private fun sample(v: Float) {
+    private fun sample(v: Float, side: Float) {
         ring[w] = v
         ring[w + COARSE] = v
         w = if (w + 1 == COARSE) 0 else w + 1
         samples++
         if (samples % HOP == 0L) fine()
         if (samples % SLOW_HOP == 0L) coarse()
+        if (samples % VoiceFinder.HOP == 0L) voice.hear(ring, w + COARSE - VoiceFinder.SIZE)
 
         val k = cut.run(shelf.run(v.toDouble(), 0), 0)
-        loudSum += k * k
+        val d = cut.run(shelf.run(side.toDouble(), 1), 1)
+        loudSum += k * k + d * d
         if (++loudN == LOUD_BLOCK) { loud.add((loudSum / LOUD_BLOCK).toFloat()); loudSum = 0.0; loudN = 0 }
 
         wavePeak = max(wavePeak, abs(v))
@@ -144,15 +150,16 @@ class SongAnalyzer(inRate: Int, private val channels: Int) {
     }
 
     fun finish(): SongAnalysis {
-        toMono.finish { sample(it[0]) }
+        down.finish { sample(it[0], it[1]) }
         val seconds = samples.toDouble() / RATE
         // Let the last hits out of the window.
-        repeat(COARSE) { sample(0f) }
+        repeat(COARSE) { sample(0f, 0f) }
         val span = soundSpan(seconds)
         val beats = BeatTracker(flux.array(), punch.array(), RATE.toDouble() / HOP, -LATE / RATE).run(span.first, span.second)
         val loudness = loudness()
         val shape = Shape(slow, beats?.grid, span.first, span.second)
         val grid = beats?.grid?.let { shape.barsAndPhrases(it, lowPunch.array()) }
+        val find = grid?.let { PartFinder(slow, flux, voice.moving, it, span.first, span.second) }
         val sure = if (beats == null) 0f else beats.confidence * shape.inFours
         return SongAnalysis(
             duration = seconds, start = span.first, end = span.second,
@@ -160,6 +167,7 @@ class SongAnalyzer(inRate: Int, private val channels: Int) {
             key = shape.key(), energy = energy(loudness, beats), loudness = loudness.toFloat(),
             cues = grid?.let { shape.cues(it) } ?: emptyList(),
             wave = waveBytes(seconds),
+            bars = find?.bars ?: Bars.NONE, parts = find?.parts() ?: emptyList(),
         )
     }
 
@@ -176,7 +184,7 @@ class SongAnalyzer(inRate: Int, private val channels: Int) {
         return a * s to min(seconds, (b + 1) * s)
     }
 
-    /** For two like channels. The mean loudness of the blocks that are not much quieter than the rest (as BS.1770 gates it). */
+    /** Of both channels. The mean loudness of the blocks that are not much quieter than the rest (as BS.1770 gates it). */
     private fun loudness(): Double {
         fun mean(over: Double): Double {
             var s = 0.0

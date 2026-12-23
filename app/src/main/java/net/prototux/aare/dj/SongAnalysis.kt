@@ -30,6 +30,9 @@ class SongAnalysis(
     val cues: List<Cue>,
     /** For drawing: [WAVE_RATE] pairs a second, the peak and then the bass, 0..255 each. */
     val wave: ByteArray,
+    /** What goes on bar by bar, and the parts the song falls into. Empty without a grid. */
+    val bars: Bars = Bars.NONE,
+    val parts: List<Part> = emptyList(),
 ) {
     data class Cue(val kind: Kind, val time: Double) {
         enum class Kind { FIRST_BEAT, FULL, BREAK, OUTRO }
@@ -38,7 +41,7 @@ class SongAnalysis(
     val sure: Boolean get() = grid != null && confidence >= SURE
     fun cue(kind: Cue.Kind): Double? = cues.firstOrNull { it.kind == kind }?.time
 
-    /** The same song with its grid put right by hand; then it is trusted. */
+    /** The same song with its grid put right by hand; then it is trusted. The bars and parts went by the old grid and are left out. */
     fun withGrid(g: BeatGrid) = SongAnalysis(duration, start, end, g, 1f, key, energy, loudness, cues, wave)
 
     fun toBytes(): ByteArray {
@@ -55,6 +58,9 @@ class SongAnalysis(
             writeByte(cues.size)
             cues.forEach { writeByte(it.kind.ordinal); writeDouble(it.time) }
             writeInt(wave.size); write(wave)
+            bars.write(this)
+            writeInt(parts.size)
+            parts.forEach { writeByte(it.kind.ordinal); writeInt(it.beat); writeInt(it.beats); writeByte(it.energy) }
             flush()
         }
         return bytes.toByteArray()
@@ -65,7 +71,7 @@ class SongAnalysis(
         const val WAVE_RATE = 50
 
         /** Goes up whenever the finder gets better, so songs are looked at again. */
-        const val VERSION = 1
+        const val VERSION = 2
 
         /** Null when the bytes are damaged or from another version: the song is simply analysed again. */
         fun fromBytes(b: ByteArray): SongAnalysis? = try {
@@ -90,7 +96,11 @@ class SongAnalysis(
                 val n = readInt()
                 require(n in 0..b.size)
                 val wave = ByteArray(n).also { readFully(it) }
-                SongAnalysis(duration, start, end, grid, confidence, key, energy, loudness, cues, wave)
+                val bars = Bars.read(this)
+                val m = readInt()
+                require(m in 0..b.size)
+                val parts = List(m) { Part(Part.Kind.entries[readByte().toInt()], readInt(), readInt(), readByte().toInt()) }
+                SongAnalysis(duration, start, end, grid, confidence, key, energy, loudness, cues, wave, bars, parts)
             }
         } catch (_: Exception) {
             null

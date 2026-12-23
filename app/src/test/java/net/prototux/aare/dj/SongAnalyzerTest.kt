@@ -131,7 +131,7 @@ class SongAnalyzerTest {
         assertEquals(a.cues, b.cues)
         assertEquals(a.loudness, b.loudness)
         assertTrue(a.wave.contentEquals(b.wave))
-        assertTrue("${bytes.size} bytes for ${a.duration} s", bytes.size < a.duration * 100 + 500)
+        assertTrue("${bytes.size} bytes for ${a.duration} s", bytes.size < a.duration * 112 + 500)
         assertNull(SongAnalysis.fromBytes(bytes.copyOf(bytes.size / 2)))
         assertNull(SongAnalysis.fromBytes(ByteArray(0)))
         assertNull(SongAnalysis.fromBytes(ByteArray(300) { 7 }))
