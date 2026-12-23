@@ -7,6 +7,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -70,6 +72,7 @@ import org.junit.Test
  * DJ-APP mockups: a rich Apps › DJ, drawn with the phone's own parts and sample data only (invented
  * titles). Not wired to anything: the shapes to agree before building. The phone app has one look, dark.
  */
+@OptIn(ExperimentalLayoutApi::class)
 class NextDjMockups {
     @get:Rule
     val paparazzi = Paparazzi(
@@ -120,7 +123,7 @@ class NextDjMockups {
     @Composable
     private fun StateTag(state: String) = when (state) {
         "ready" -> NextTag("Ready", TagKind.OK)
-        "checking" -> NextTag("Checking", TagKind.MUTE)
+        "checking" -> NextTag("To check", TagKind.MUTE)
         "fade" -> NextTag("Fade only", TagKind.CAUTION)
         else -> NextTag("Can't mix", TagKind.WARN)
     }
@@ -148,7 +151,7 @@ class NextDjMockups {
             item {
                 NextCard {
                     NextRow("212 of 257 checked", icon = Icons.Outlined.GraphicEq,
-                        note = RowNote.Help("5 can't be mixed · last checked today, 03:10")) {
+                        note = RowNote.Help("4 can't be mixed · last checked today, 03:10")) {
                         NextButton("Check now", {}, small = true)
                     }
                     Progress(212f / 257f)
@@ -159,7 +162,7 @@ class NextDjMockups {
             }
             item {
                 NextCard {
-                    NextValueRow("Your songs", "257", Icons.AutoMirrored.Outlined.QueueMusic, note = RowNote.Help("5 can't be mixed: see why")) {}
+                    NextValueRow("Your songs", "257", Icons.AutoMirrored.Outlined.QueueMusic, note = RowNote.Help("4 can't be mixed: see why")) {}
                     NextDivider()
                     NextValueRow("Sets", "2", Icons.Outlined.Album, note = RowNote.Help("Planned in order, ready for the car")) {}
                     NextDivider()
@@ -185,7 +188,7 @@ class NextDjMockups {
     @Composable
     private fun Filters(selected: Int) {
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("All 257", "Ready 212", "Checking 40", "Can't mix 5").forEachIndexed { i, t -> NextChip(t, i == selected) {} }
+            listOf("All 257", "Ready 212", "To check 40", "Can't mix 4", "Fade only 1").forEachIndexed { i, t -> NextChip(t, i == selected) {} }
         }
     }
 
@@ -213,17 +216,16 @@ class NextDjMockups {
                     listOf(
                         S("Lantern Room (Live)", "", null, null, null, "bad", "Protected file: the phone can't open it"),
                         S("Sunday Long Mix", "", null, null, null, "bad", "Over 20 minutes"),
-                        S("Voice Memo 12", "", null, null, null, "bad", "Damaged, or a kind of file the phone can't read"),
+                        S("Voice Memo 12", "", null, null, null, "bad", "MyPlay's check failed on it"),
                         S("Old Rip 04", "", null, null, null, "bad", "Damaged, or a kind of file the phone can't read"),
-                        S("Studio Take", "", null, null, null, "bad", "Not enough storage to prepare it"),
                     ).forEachIndexed { i, s -> if (i > 0) NextDivider(); SongRow(s) }
                 }
             }
             item {
                 Spacer(Modifier.height(12.dp))
                 NextCard {
-                    NextRow("Field Recording 3", icon = Icons.Outlined.MusicNote, note = RowNote.Help("No steady beat: it can still play, with a simple fade")) {
-                        NextButton("Play anyway", {}, kind = ButtonKind.GHOST, small = true)
+                    NextRow("Field Recording 3", icon = Icons.Outlined.MusicNote, note = RowNote.Help("No steady beat found: it plays, faded in and out")) {
+                        NextTag("Fade only", TagKind.CAUTION)
                     }
                 }
             }
@@ -234,8 +236,8 @@ class NextDjMockups {
     // ---- 3. One song ----
     private data class Part(val from: Float, val to: Float, val name: String, val color: Color)
     private val parts = listOf(
-        Part(0f, .12f, "Intro", Color(0xFF6B7A90)), Part(.12f, .38f, "Verse", Color(0xFF7FA7D9)), Part(.38f, .55f, "Chorus", Color(0xFFE0B35A)),
-        Part(.55f, .66f, "Breakdown", Color(0xFF9C8CD9)), Part(.66f, .88f, "Drop", Color(0xFFEF7B7B)), Part(.88f, 1f, "Outro", Color(0xFF6B7A90)),
+        Part(0f, .12f, "Intro", Color(0xFF6B7A90)), Part(.12f, .38f, "Verse", Color(0xFF7FA7D9)), Part(.38f, .55f, "Peak", Color(0xFFE0B35A)),
+        Part(.55f, .62f, "Break", Color(0xFF9C8CD9)), Part(.62f, .70f, "Build", Color(0xFF5FC9B8)), Part(.70f, .88f, "Peak", Color(0xFFE0B35A)), Part(.88f, 1f, "Outro", Color(0xFF6B7A90)),
     )
 
     @Composable
@@ -246,7 +248,7 @@ class NextDjMockups {
             for (i in 0 until n) {
                 val x = i / n.toFloat()
                 val part = parts.first { x >= it.from && x <= it.to }
-                val loud = (0.35f + 0.65f * ((kotlin.math.sin(i * 0.37) * 0.5 + 0.5) * (if (part.name == "Drop" || part.name == "Chorus") 1.0 else 0.6)).toFloat())
+                val loud = (0.35f + 0.65f * ((kotlin.math.sin(i * 0.37) * 0.5 + 0.5) * (if (part.name == "Peak") 1.0 else 0.6)).toFloat())
                 val h = size.height * 0.72f * loud
                 drawRoundRect(part.color, Offset(i * w + 1, (size.height * 0.72f - h) / 2), Size(w - 2, h), CornerRadius(2f))
             }
@@ -273,7 +275,8 @@ class NextDjMockups {
                 Text("The Night Shift · 5:48", style = NextType.Value, color = NextColors.Text2, modifier = Modifier.padding(start = 4.dp, bottom = 10.dp))
                 NextCard {
                     Wave()
-                    Row(Modifier.horizontalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    FlowRow(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         parts.distinctBy { it.name }.forEach { p ->
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Box(Modifier.size(8.dp).clip(RoundedCornerShape(2.dp)).background(p.color))
@@ -282,7 +285,7 @@ class NextDjMockups {
                         }
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             Box(Modifier.width(14.dp).height(4.dp).clip(RoundedCornerShape(2.dp)).background(NextColors.Text2))
-                            Text("Vocals", style = NextType.Help, color = NextColors.Text2)
+                            Text("Singing (estimate)", style = NextType.Help, color = NextColors.Text2)
                         }
                     }
                 }
