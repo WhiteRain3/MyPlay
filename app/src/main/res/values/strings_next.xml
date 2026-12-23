@@ -947,4 +947,47 @@
     <string name="next_dj_point_found_label" translatable="false">As found</string>
     <string name="next_dj_point_part_label" translatable="false">%1$s at %2$s</string>
     <string name="next_dj_point_at_label" translatable="false">At %1$s</string>
+    <!-- DJ-APP stage 4: sets -->
+    <string name="next_dj_sets_label" translatable="false">Sets</string>
+    <string name="next_dj_set_label" translatable="false">Set</string>
+    <string name="next_dj_sets_row_help" translatable="false">Songs planned in order, ready for the car</string>
+    <string name="next_dj_sets_empty_help" translatable="false">No sets yet: plan one with New set</string>
+    <string name="next_dj_sets_help" translatable="false">A set can also be chosen as the music to play</string>
+    <string name="next_dj_new_set_label" translatable="false">New set</string>
+    <string name="next_dj_play_button_label" translatable="false">Play</string>
+    <string name="next_dj_a_set_label" translatable="false">A set</string>
+    <string name="next_dj_set_source_label" translatable="false">Set: %1$s</string>
+    <plurals name="next_dj_set_songs_help" translatable="false">
+        <item quantity="one">%1$d song</item>
+        <item quantity="other">%1$d songs</item>
+    </plurals>
+    <string name="next_dj_set_minutes_help" translatable="false">%1$d min</string>
+    <plurals name="next_dj_set_hours_label" translatable="false">
+        <item quantity="one">%1$d hour</item>
+        <item quantity="other">%1$d hours</item>
+    </plurals>
+    <string name="next_dj_set_first_label" translatable="false">Start with</string>
+    <string name="next_dj_set_any_label" translatable="false">Any song</string>
+    <string name="next_dj_profile_chill_label" translatable="false">Chill drive</string>
+    <string name="next_dj_profile_steady_label" translatable="false">Steady</string>
+    <string name="next_dj_profile_party_label" translatable="false">Party</string>
+    <string name="next_dj_profile_build_label" translatable="false">Build-up</string>
+    <string name="next_dj_plan_button_label" translatable="false">Plan a set</string>
+    <string name="next_dj_plan_again_button_label" translatable="false">Plan again</string>
+    <string name="next_dj_planning_help" translatable="false">Planning…</string>
+    <string name="next_dj_plan_nothing_help" translatable="false">Nothing to plan from yet: check your songs first</string>
+    <string name="next_dj_locks_help" translatable="false">A lock keeps a song in its place when you plan again</string>
+    <string name="next_dj_mix_later_help" translatable="false">Worked out when it plays</string>
+    <string name="next_dj_hear_label" translatable="false">Hear this change</string>
+    <string name="next_dj_move_up_label" translatable="false">Move up</string>
+    <string name="next_dj_move_down_label" translatable="false">Move down</string>
+    <string name="next_dj_lock_label" translatable="false">Lock in place</string>
+    <string name="next_dj_unlock_label" translatable="false">Unlock</string>
+    <string name="next_dj_save_set_label" translatable="false">Save set</string>
+    <string name="next_dj_set_name_label" translatable="false">Name</string>
+    <string name="next_dj_save_button_label" translatable="false">Save</string>
+    <string name="next_dj_set_real_help" translatable="false">The real mixes can differ a little from the plan</string>
+    <string name="next_dj_delete_set_label" translatable="false">Delete set</string>
+    <string name="next_dj_delete_set_help" translatable="false">The songs stay; only this order goes</string>
+    <string name="next_dj_delete_button_label" translatable="false">Delete</string>
 </resources>

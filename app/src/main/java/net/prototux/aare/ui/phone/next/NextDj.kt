@@ -48,6 +48,8 @@ import net.prototux.aare.R
 import net.prototux.aare.Settings
 import net.prototux.aare.dj.DjCheck
 import net.prototux.aare.dj.DjCheckState
+import net.prototux.aare.dj.DjSet
+import net.prototux.aare.dj.DjSets
 import net.prototux.aare.dj.DjSongs
 import net.prototux.aare.dj.DjSource
 import net.prototux.aare.dj.MixStyle
@@ -91,6 +93,7 @@ fun NextDjPage(
     refresh: (Context) -> Unit = DjCheck::refresh,
     checkNow: (Context) -> Unit = DjCheck::checkNow,
     stopNow: (Context) -> Unit = DjCheck::stopNow,
+    sets: (Context) -> List<DjSet> = DjSets::all,
 ) {
     val nav = LocalNextNavigator.current
     val ctx = LocalContext.current
@@ -105,17 +108,23 @@ fun NextDjPage(
     val askMusic = rememberPermission(MUSIC_PERMISSION)
     val state by check.collectAsState()
     val sources by produceState<List<DjSource>?>(null, folders, musicOk) {
-        value = withContext(Dispatchers.IO) { runCatching { phone.sources(folders) }.getOrNull() }
+        value = withContext(Dispatchers.IO) {
+            runCatching { phone.sources(folders) }.getOrNull()?.plus(runCatching { sets(ctx) }.getOrDefault(emptyList()).map { DjSource(it.playId, it.name, it.songs.size) })
+        }
     }
     LaunchedEffect(source, folders, musicOk) { refresh(ctx) }
 
     val allMusic = stringResource(R.string.next_dj_all_music_label)
     val pickedWord = stringResource(R.string.next_dj_picked_folder_label)
-    fun nameOf(s: DjSource) = s.name ?: if (s.id.startsWith(DjSource.PICKED)) pickedWord else allMusic
+    val setWord = stringResource(R.string.next_dj_a_set_label)
+    fun nameOf(s: DjSource) = when {
+        s.id.startsWith(DjSource.SET) -> ctx.getString(R.string.next_dj_set_source_label, s.name ?: setWord)
+        else -> s.name ?: if (s.id.startsWith(DjSource.PICKED)) pickedWord else allMusic
+    }
     val known = sources.orEmpty().let { l -> if (l.any { it.id == source }) l else l + djFallbackSource(source) }
     val sourceChoices = known.map { s ->
         // Without the music permission the phone's own songs can't be counted: no "(0)" then.
-        val counted = s.songs >= 0 && (musicOk || !djNeedsMusicPermission(s.id))
+        val counted = s.songs >= 0 && (musicOk || !djNeedsMusicPermission(s.id) || s.id.startsWith(DjSource.SET))
         Choice(s.id, if (counted) ctx.getString(R.string.next_dj_source_count_label, nameOf(s), s.songs) else nameOf(s))
     }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree: Uri? ->
@@ -141,6 +150,9 @@ fun NextDjPage(
                 NextValueRow(stringResource(R.string.next_dj_songs_label), if (state.known) state.total.toString() else null, Icons.AutoMirrored.Outlined.QueueMusic,
                     note = RowNote.Help(if (state.cantMix > 0) pluralStringResource(R.plurals.next_dj_songs_why_help, state.cantMix, state.cantMix)
                         else stringResource(R.string.next_dj_songs_help))) { nav.open("apps/dj/songs") }
+                NextDivider()
+                NextValueRow(stringResource(R.string.next_dj_sets_label), null, Icons.Outlined.Album,
+                    note = RowNote.Help(stringResource(R.string.next_dj_sets_row_help))) { nav.open("apps/dj/sets") }
                 NextDivider()
                 NextValueRow(stringResource(R.string.next_dj_history_label), null, Icons.Outlined.History,
                     note = RowNote.Help(stringResource(R.string.next_dj_history_help))) { nav.open("apps/dj/history") }

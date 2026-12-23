@@ -140,6 +140,16 @@ class NextDjTest {
         assertEquals(DjSource.ALL, settings.djSource)
     }
 
+    @Test fun aSavedSetCanBeTheMusicToPlay() {
+        val set = net.prototux.aare.dj.DjSet("7", "Friday drive", DjSource.ALL, listOf("a", "b"), 600.0)
+        rule.setContent { NextDjPage(FakeSongs(), MutableStateFlow(DjCheckState()), {}, {}, {}, { listOf(set) }) }
+        rule.onNode(hasText("Music to play") and hasClickAction()).performClick()
+        rule.waitUntil(5_000) { rule.onAllNodesWithTextCount("Set: Friday drive (2)") > 0 }
+        rule.onNodeWithText("Set: Friday drive (2)").performClick()
+        rule.waitForIdle()
+        assertEquals(set.playId, settings.djSource)
+    }
+
     @Test fun pureRules() {
         assertTrue(djNeedsMusicPermission(DjSource.ALL))
         assertTrue(djNeedsMusicPermission(DjSource.FOLDER + "/x"))
