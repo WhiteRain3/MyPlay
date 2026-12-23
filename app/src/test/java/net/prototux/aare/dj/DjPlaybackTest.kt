@@ -43,9 +43,12 @@ class DjPlaybackTest {
         /** Audio seconds let through; the thread waits at it. */
         @Volatile var until = 0.0
         @Volatile var dead = false
+        /** The audio thread stands at the full output. */
+        @Volatile var blocked = false
         override fun open(rate: Int) = !dead
         override fun write(x: FloatArray, frames: Int): Boolean {
-            while (!Thread.interrupted() && this.frames >= until * DjPlayback.RATE && !dead) Thread.sleep(1)
+            while (!Thread.interrupted() && this.frames >= until * DjPlayback.RATE && !dead) { blocked = true; Thread.sleep(1) }
+            blocked = false
             this.frames += frames
             if (x.any { abs(it) > 0.01f }) loud++
             return !dead
@@ -276,10 +279,68 @@ class DjPlaybackTest {
         val fresh = AnalysisStore(File(temp.root, "b"))
         broken += "b"
         assertFalse(DjCheck.work(library, fresh, decoder) { fresh.has(library[0].id) })
-        assertEquals(DjCheckState(true, 1, 3, 0), DjCheck.state.value)
+        assertEquals(DjCheckState(true, 1, 3, 0, checking = library[0].id), DjCheck.state.value.copy(lastChecked = null))
         assertTrue(DjCheck.work(library, fresh, decoder) { false })
-        assertEquals(DjCheckState(true, 3, 0, 1), DjCheck.state.value)
+        assertEquals(DjCheckState(true, 3, 0, 1, checking = library[3].id), DjCheck.state.value.copy(lastChecked = null))
+        assertTrue(DjCheck.state.value.lastChecked!! > 0)
+        assertEquals(CantMix.UNREADABLE, fresh.why(library[1].id))
+        DjCheck.running(false)
+        assertNull(DjCheck.state.value.checking)
         assertEquals(122.0, fresh.get(library[0].id)!!.grid!!.bpm, 0.1)
+    }
+
+    @Test fun `a song our look breaks off on is not tried again, still plays, and can be tried again by hand`() {
+        val fresh = AnalysisStore(File(temp.root, "c"))
+        val bad = object : Pcm by MemoryPcm(FloatArray(2 * 48_000)) { override fun read(from: Long, into: FloatArray, at: Int, frames: Int) = error("no") }
+        var tried = 0
+        val d = DjDecoder { _, _, _ -> tried++; Decoded(bad, null) }
+        val one = library.take(1)
+        assertTrue(DjCheck.work(one, fresh, d) { false })
+        assertTrue(DjCheck.work(one, fresh, d) { false })
+        assertEquals(1, tried)
+        assertEquals(DjCheckState(true, 0, 0, 1, checking = one[0].id), DjCheck.state.value.copy(lastChecked = null))
+        assertEquals(CantMix.FAILED, fresh.why(one[0].id))
+        assertFalse(fresh.isBad(one[0].id))
+        fresh.forget(one[0].id)
+        assertTrue(DjCheck.work(one, fresh, decoder) { false })
+        assertTrue(fresh.has(one[0].id))
+        DjCheck.running(false)
+    }
+
+    @Test fun `the library says where each song stands`() {
+        val dir = File(temp.root, "d")
+        val fresh = AnalysisStore(dir)
+        assertNull(fresh.lastLooked)
+        assertTrue(DjCheck.work(library.take(1), fresh, decoder) { false })
+        fresh.markBad(library[1].id, CantMix.PROTECTED)
+        val l = DjLibrary.entries(library, fresh, library[2].id)
+        assertEquals(listOf(DjEntry.Status.READY, DjEntry.Status.CANT_MIX, DjEntry.Status.CHECKING, DjEntry.Status.TO_CHECK), l.map { it.status })
+        assertEquals(122.0, l[0].facts!!.bpm!!, 0.1)
+        assertTrue(l[0].facts!!.sure)
+        assertEquals(CantMix.PROTECTED, l[1].why)
+        // Marked by a version that kept no reasons; found by an older finder; damaged.
+        File(dir, "${library[1].id}.bad").writeText("")
+        assertEquals(CantMix.UNKNOWN, fresh.why(library[1].id))
+        assertTrue(fresh.isBad(library[1].id))
+        val f = File(dir, library[0].id)
+        f.writeBytes(f.readBytes().also { it[3] = 99 })
+        assertFalse(fresh.has(library[0].id))
+        f.writeBytes(byteArrayOf(1))
+        assertEquals(DjEntry.Status.TO_CHECK, DjLibrary.entries(library, fresh, null)[0].status)
+        assertTrue(DjCheck.work(library.take(1), fresh, decoder) { false })
+        assertTrue(fresh.has(library[0].id))
+        DjCheck.running(false)
+    }
+
+    @Test fun `check now asks Android for it at once, and stops`() {
+        val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
+        val jobs = app.getSystemService(android.app.job.JobScheduler::class.java)
+        DjCheck.checkNow(app)
+        val j = jobs.getPendingJob(DjCheck.NOW)!!
+        assertFalse(j.isRequireCharging)
+        assertEquals(0, j.maxExecutionDelayMillis)
+        DjCheck.stopNow(app)
+        assertNull(jobs.getPendingJob(DjCheck.NOW))
     }
 
     @Test fun `leftovers of a crash are swept`() {
@@ -353,9 +414,14 @@ class DjPlaybackTest {
 
     @Test fun `songs no longer wanted are freed too`() {
         counting { MemoryPcm(sound.getValue(it.title).sound) }
+        // One is playing already, its audio thread at the full output, when the others come.
+        dj.start("all")
+        until("the output is full") { output.blocked }
+        trickle = true // from here it plays on, as a real one does: the thread gets to its orders
         repeat(4) { dj.start("all"); if (it % 2 == 0) shadowOf(Looper.getMainLooper()).idle() }
         until("ready") { dj.state.nextReady }
         until("only this round's") { held.size <= 2 }
+        trickle = false
         output.until = 8.0
         until("in") { dj.state.position > 6 }
         // The audio thread waits at the output now, on any machine; then the output drains, as a real one always does.

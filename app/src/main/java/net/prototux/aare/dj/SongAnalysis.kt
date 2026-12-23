@@ -69,31 +69,35 @@ class SongAnalysis(
 
         /** Null when the bytes are damaged or from another version: the song is simply analysed again. */
         fun fromBytes(b: ByteArray): SongAnalysis? = try {
-            DataInputStream(ByteArrayInputStream(b)).run {
-                if (readInt() != VERSION) return null
-                val duration = readDouble()
-                val start = readDouble()
-                val end = readDouble()
-                val step = readInt()
-                val grid = if (step == 0) null else {
-                    val bar = readByte().toInt()
-                    val phrase = readByte().toInt()
-                    val n = readInt()
-                    require(n in 2..b.size / 8)
-                    BeatGrid(DoubleArray(n) { readDouble() }, step, bar, phrase)
-                }
-                val confidence = readFloat()
-                val key = readByte().toInt()
-                val energy = readByte().toInt()
-                val loudness = readFloat()
-                val cues = List(readByte().toInt()) { Cue(Cue.Kind.entries[readByte().toInt()], readDouble()) }
-                val n = readInt()
-                require(n in 0..b.size)
-                val wave = ByteArray(n).also { readFully(it) }
-                SongAnalysis(duration, start, end, grid, confidence, key, energy, loudness, cues, wave)
-            }
+            read(DataInputStream(ByteArrayInputStream(b)), b.size.toLong(), whole = true)
         } catch (_: Exception) {
             null
+        }
+
+        internal fun facts(from: DataInputStream, size: Long): DjFacts? =
+            read(from, size, whole = false)?.run { DjFacts(grid?.bpm, sure, key, energy, loudness, duration) }
+
+        /** Not [whole]: without the wave, which is most of it. */
+        private fun read(from: DataInputStream, size: Long, whole: Boolean): SongAnalysis? = from.run {
+            if (readInt() != VERSION) return null
+            val duration = readDouble()
+            val start = readDouble()
+            val end = readDouble()
+            val step = readInt()
+            val grid = if (step == 0) null else {
+                val bar = readByte().toInt()
+                val phrase = readByte().toInt()
+                val n = readInt()
+                require(n in 2..size / 8)
+                BeatGrid(DoubleArray(n) { readDouble() }, step, bar, phrase)
+            }
+            val confidence = readFloat()
+            val key = readByte().toInt()
+            val energy = readByte().toInt()
+            val loudness = readFloat()
+            val cues = List(readByte().toInt()) { Cue(Cue.Kind.entries[readByte().toInt()], readDouble()) }
+            val wave = if (!whole) ByteArray(0) else ByteArray(readInt().also { require(it in 0..size) }).also { readFully(it) }
+            SongAnalysis(duration, start, end, grid, confidence, key, energy, loudness, cues, wave)
         }
     }
 }
