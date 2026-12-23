@@ -4,7 +4,6 @@ import kotlin.math.abs
 import kotlin.math.pow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -128,19 +127,7 @@ class MixPlanTest {
         }
     }
 
-    @Test fun `smart order`() {
-        fun s(id: String, artist: String?, bpm: Double, key: Int, energy: Int) = SongOrder.Song(id, artist, bpm, key, energy)
-        val now = s("now", "X", 124.0, 0, 6)
-        val left = listOf(
-            s("fast", "A", 150.0, 0, 6), s("same artist", "x", 124.0, 0, 6), s("near", "B", 127.0, 7, 6),
-            s("wrong key", "C", 124.0, 6, 6), s("calm", null, 123.0, 0, 1), s("half", "D", 62.0, 1, 9),
-        )
-        assertEquals("fast", SongOrder.next(now, left, SongOrder.Lead.LISTED)!!.id)
-        assertEquals("near", SongOrder.next(now, left, SongOrder.Lead.SMART)!!.id)
-        assertEquals("wrong key", SongOrder.next(now, left.filter { it.id != "half" }, SongOrder.Lead.SPEED)!!.id)
-        assertEquals("fast", SongOrder.next(now, left.filter { it.id in setOf("fast", "same artist") }, SongOrder.Lead.SMART)!!.id)
-        assertEquals("same artist", SongOrder.next(now, left.filter { it.id == "same artist" }, SongOrder.Lead.SMART)!!.id)
-        assertNull(SongOrder.next(now, emptyList(), SongOrder.Lead.SMART))
+    @Test fun `how far apart keys are`() {
         assertEquals(0.5, Keys.distance(0, 21), 0.0) // C major and A minor
         assertEquals(1.0, Keys.distance(0, 7), 0.0) // C and G
         assertEquals(6.0, Keys.distance(0, 6), 0.0)

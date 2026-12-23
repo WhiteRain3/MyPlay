@@ -1,0 +1,260 @@
+package net.prototux.aare.dj
+
+import kotlin.math.abs
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** The DJ's moves: which one is taken, and what comes out of the decks. */
+class TransitionTest {
+    private val rate = 48_000
+
+    /** A song on paper: [parts] in bars. Sung where [sung] says, by bar. */
+    private fun paper(bpm: Double, key: Int = 21, energy: Int = 6, parts: List<Pair<Part.Kind, Int>> = usual, sung: (Int) -> Boolean = { false }): SongAnalysis {
+        val n = parts.sumOf { it.second }
+        val kinds = parts.flatMap { p -> List(p.second) { p.first } }
+        fun full(k: Int) = kinds[k] == Part.Kind.VERSE || kinds[k] == Part.Kind.PEAK
+        val data = ByteArray(n * Bars.WIDTH) { i ->
+            val k = i / Bars.WIDTH
+            when (i % Bars.WIDTH) {
+                0 -> if (full(k)) 195 else 150 // -15 dB, -30 dB
+                1 -> if (full(k)) 186 else 174
+                2 -> if (full(k)) 165 else 150
+                3 -> if (full(k)) 120 else 40
+                4 -> 200
+                5 -> if (sung(k)) 250 else 3
+                else -> 128
+            }.toByte()
+        }
+        var at = 0
+        val list = parts.map { (kind, bars) -> Part(kind, at, 4 * bars, if (kind == Part.Kind.PEAK) 10 else if (kind == Part.Kind.VERSE) 8 else 4).also { at += 4 * bars } }
+        val g = BeatGrid.steady(0.1, bpm)
+        val end = g.timeAt(4 * n)
+        return SongAnalysis(end + 0.2, 0.1, end, g, 1f, key, energy, -13.5f, emptyList(), ByteArray(0), Bars(0, data), list)
+    }
+
+    private val usual = listOf(Part.Kind.INTRO to 8, Part.Kind.VERSE to 16, Part.Kind.PEAK to 16, Part.Kind.BREAK to 8, Part.Kind.PEAK to 16, Part.Kind.OUTRO to 8)
+
+    private fun plan(a: SongAnalysis, b: SongAnalysis, style: MixStyle = MixStyle.SMOOTH, from: Double = 20.0, soon: Boolean = false) = TransitionPlanner(a, b, style).plan(from, soon = soon)!!
+
+    @Test fun `songs that go together are blended, others are not`() {
+        val a = paper(124.0)
+        for (bpm in listOf(120.0, 124.0, 128.0)) {
+            val t = plan(a, paper(bpm))
+            assertTrue("$bpm: ${t.move} ${t.why}", t.locked)
+            assertEquals(bpm / 124, t.speedTo, 1e-6)
+        }
+        assertEquals(Move.ECHO_OUT, plan(a, paper(100.0)).move)
+        assertEquals(Move.ECHO_OUT, plan(a, paper(150.0, key = 6)).move)
+        // Half as fast goes with it all the same.
+        assertTrue(plan(a, paper(62.5)).locked)
+        assertEquals(0.5, plan(a, paper(62.5)).perBeat, 0.0)
+        for (style in MixStyle.entries) for (bpm in listOf(112.0, 136.0, 90.0)) assertFalse("never a big stretch", plan(a, paper(bpm), style).locked)
+    }
+
+    @Test fun `a downbeat of both, where a part begins, late enough in the song`() {
+        for (style in MixStyle.entries) {
+            val a = paper(124.0); val b = paper(126.0)
+            val t = plan(a, b, style)
+            assertTrue(a.grid!!.startsBar(t.beatA) && b.grid!!.startsBar(t.beatB))
+            assertTrue("$style at ${t.beatA}", a.parts.any { it.beat == t.beatA })
+            assertTrue(t.beatA > 0.6 * 4 * a.bars.count)
+            assertTrue("$style into ${t.beatB}", b.parts.any { it.beat == t.beatB })
+        }
+        assertTrue(plan(paper(124.0), paper(124.0), MixStyle.LONG).beats > plan(paper(124.0), paper(124.0), MixStyle.QUICK).beats)
+    }
+
+    @Test fun `two never sing at once`() {
+        val a = paper(124.0) { it < 64 }
+        val b = paper(124.0) { it >= 8 }
+        for (style in MixStyle.entries) {
+            val t = plan(a, b, style)
+            for (k in -t.before / 4 until t.after / 4) {
+                val h = Hands().at(t.move, 4.0 * k + 2, t.before, t.after)
+                val both = a.bars.voice(a.bars.at(t.beatA) + k) * b.bars.voice(b.bars.at(t.beatB) + k) * minOf(h.midA, h.midB)
+                assertTrue("$style ${t.move} bar $k: $both", both < 0.5)
+            }
+        }
+    }
+
+    @Test fun `one bass at a time, and each move ends with only the new song`() {
+        for (m in Move.entries) for ((before, after) in listOf(16 to 8, 32 to 32, 1 to 0, 4 to 8)) {
+            if ((m == Move.CUT) != (after == 0) || m == Move.FADE) continue
+            val h = Hands()
+            var x = -before.toDouble()
+            while (x <= after) {
+                h.at(m, x, before, after)
+                assertTrue("$m at $x", h.lowA * h.lowA + h.lowB * h.lowB <= 1.001f)
+                if (x < -1.01) assertEquals(0f, h.lowB, 0f)
+                if (x > 0.01) assertEquals(0f, h.lowA, 0f)
+                x += 0.05
+            }
+            h.at(m, after.toDouble(), before, after)
+            assertEquals("$m", 0f, maxOf(h.lowA, h.midA, h.highA), 1e-3f)
+            assertEquals("$m", 1f, minOf(h.lowB, h.midB, h.highB), 1e-3f)
+            assertEquals(0f, h.filterB, 1e-3f)
+        }
+    }
+
+    @Test fun `asked for, it comes soon`() {
+        for (bpm in listOf(124.0, 100.0)) for (from in listOf(5.0, 31.3, 80.0, 130.0)) {
+            val a = paper(124.0)
+            val t = plan(a, paper(bpm), from = from, soon = true)
+            assertTrue("$bpm from $from: starts ${t.start}", t.start >= from && t.start < from + 24)
+            assertTrue(t.before <= 16)
+            assertTrue(a.grid!!.startsBar(t.beatA))
+        }
+    }
+
+    @Test fun `too little of a song, and no answer rather than a crash`() {
+        assertNull(TransitionPlanner(paper(124.0), paper(124.0, parts = listOf(Part.Kind.VERSE to 4)), MixStyle.SMOOTH).plan(0.0))
+        assertNull(TransitionPlanner(paper(124.0), paper(124.0), MixStyle.SMOOTH).plan(1e6))
+        assertNotNull(TransitionPlanner(paper(124.0), paper(124.0, parts = listOf(Part.Kind.PEAK to 24)), MixStyle.SMOOTH).plan(0.0))
+    }
+
+    // ---- the engine ----
+
+    private fun song(id: String, bpm: Double, seed: Long): LoadedSong {
+        val m = MadeUpSongs.band(MadeUpSongs.steady(bpm, 32 * 7 + 1), rate, parts = intArrayOf(1, 2, 2, 0, 2, 2, 1), seed = seed)
+        return LoadedSong(id, MemoryPcm(m.sound), MadeUpSongs.analyse(m))
+    }
+
+    private val a by lazy { song("a", 124.0, 1) }
+    private val b by lazy { song("b", 127.0, 2) }
+    private val far by lazy { song("far", 150.0, 3) }
+
+    private class Run(val moves: List<Move?>, val peak: Float, val now: List<String>, val handover: Double, val quietest: Double)
+
+    private fun run(dj: AutoDj, seconds: Double, at: (Double) -> Unit = {}): Run {
+        val moves = ArrayList<Move?>(); val now = ArrayList<String>()
+        var peak = 0f; var handover = Double.NaN; var quiet = 99.0
+        val x = FloatArray(960)
+        dj.onNow = { now += it.id; handover = dj.deck.position }
+        val soft = ArrayList<Double>()
+        var t = 0.0
+        while (t < seconds) {
+            at(t)
+            val was = dj.mixing
+            dj.render(x, 480)
+            if (dj.mixing && !was) moves += dj.move
+            for (v in x) peak = maxOf(peak, abs(v))
+            soft += x.sumOf { (it * it).toDouble() } / 960
+            // A bar's worth while it mixes.
+            if (dj.mixing && soft.size >= 200) quiet = minOf(quiet, 10 * Math.log10(soft.takeLast(200).average() + 1e-9))
+            t += 0.01
+        }
+        return Run(moves, peak, now, handover, quiet)
+    }
+
+    private fun seconds(s: LoadedSong) = s.pcm.frames.toDouble() / rate
+
+    @Test fun `each move from song to song`() {
+        for (move in Move.entries) for (next in if (move == Move.ECHO_OUT || move == Move.CUT) listOf(b, far) else listOf(b)) {
+            if (move == Move.FADE) continue
+            val mixer = Mixer(rate)
+            val dj = AutoDj(mixer)
+            dj.onAsk = { dj.answer(it, TransitionPlanner(a.analysis!!, next.analysis!!, MixStyle.SMOOTH).plan(dj.position + 1, only = move)) }
+            dj.start(a, 40.0)
+            dj.queue(next)
+            val t = dj.plan!!.by!!
+            assertEquals(move, t.move)
+            val r = run(dj, seconds(a) - 40)
+            assertEquals("$move", listOf<Move?>(t.move), r.moves)
+            assertEquals(listOf(next.id), r.now)
+            assertTrue("$move: ${r.peak}", r.peak <= 0.981f)
+            // The new song takes the lead on the downbeat that was chosen.
+            val beat = next.analysis!!.grid!!.beatAt(r.handover)
+            assertEquals("$move", t.beatB.toDouble(), beat, 0.06)
+            assertTrue("$move sagged to ${r.quietest}", r.quietest > -30)
+            assertFalse(dj.mixing || mixer.locked)
+            assertEquals(0f, mixer.send, 0f)
+            assertEquals(1f, dj.deck.low, 0f)
+            assertTrue(dj.speed in 0.98..1.02)
+        }
+    }
+
+    @Test fun `the song plays on while a move is being found, and one found too late is asked for again`() {
+        val dj = AutoDj(Mixer(rate))
+        val asks = ArrayList<AutoDj.Ask>()
+        dj.onAsk = { asks += it }
+        dj.start(a, 40.0)
+        dj.queue(b)
+        assertEquals(1, asks.size)
+        assertTrue(dj.untilMix.isNaN())
+        dj.mixNow()
+        assertFalse("not wanted any more", dj.wants(asks[0]))
+        run(dj, asks[1].find()!!.start - 40 + 0.5)
+        assertFalse("waits for it", dj.mixing)
+        // Its moment has gone.
+        dj.answer(asks[1], asks[1].find())
+        assertEquals(3, asks.size)
+        dj.answer(asks[0], asks[0].find())
+        assertTrue(dj.untilMix.isNaN())
+        run(dj, 0.5)
+        dj.answer(asks[2], asks[2].find())
+        assertTrue("${dj.untilMix}", dj.untilMix in 0.0..24.0)
+        assertEquals(listOf("b"), run(dj, 45.0).now)
+    }
+
+    @Test fun `with no answer at all it still mixes`() {
+        for (no in listOf(true, false)) {
+            val dj = AutoDj(Mixer(rate))
+            dj.onAsk = { if (no) dj.answer(it, null) }
+            dj.start(a, 60.0)
+            dj.queue(b)
+            if (!no) dj.mixNow()
+            val r = run(dj, seconds(a) - 60)
+            assertEquals("$no", listOf("b"), r.now)
+            assertTrue(dj.playing)
+        }
+    }
+
+    @Test fun `pause, stop and the two decks in the middle of a move`() {
+        for (next in listOf(b, far)) {
+            val mixer = Mixer(rate)
+            val dj = AutoDj(mixer)
+            fun begin() {
+                dj.start(a, 60.0); dj.queue(next); dj.mixNow()
+                val x = FloatArray(960)
+                var n = 0
+                while (dj.progress < 0.3 && n++ < 5000) dj.render(x, 480)
+                assertTrue(dj.mixing)
+            }
+            begin()
+            dj.pause()
+            run(dj, 3.0)
+            assertTrue(dj.mixing)
+            dj.resume()
+            assertEquals(listOf(next.id), run(dj, 40.0).now)
+            begin()
+            dj.stop()
+            assertEquals(0f, mixer.send, 0f)
+            run(dj, 12.0)
+            assertTrue(run(dj, 1.0).peak < 1e-3f)
+            begin()
+            val decks = TwoDecks(mixer)
+            decks.open(dj)
+            val x = FloatArray(960)
+            repeat(300) { decks.render(x, 480) }
+            assertEquals(0f, mixer.send, 0f)
+            decks.handOver(dj)
+            run(dj, 10.0)
+            assertTrue(dj.playing)
+        }
+    }
+
+    @Test fun `going back to an earlier place finds a move again`() {
+        val dj = AutoDj(Mixer(rate))
+        dj.start(a, 60.0)
+        dj.queue(b)
+        run(dj, 1.0)
+        dj.seek(10.0)
+        run(dj, 1.0)
+        assertEquals(11.0, dj.position, 0.2)
+        assertNotNull(dj.move)
+        assertTrue("${dj.untilMix}", dj.untilMix > 20)
+    }
+}

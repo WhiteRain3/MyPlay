@@ -3,11 +3,15 @@ package net.prototux.aare.dj
 import android.os.Process
 import android.os.SystemClock
 import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
 
 /** The audio thread: turns [AutoDj], or [TwoDecks] while they are open, into sound, block by block, and takes orders between blocks. */
 internal class DjAudio(private val output: DjOutput, private val rate: Int, drop: (Pcm) -> Unit = { it.close() }, private val died: () -> Unit) : Thread("myplay-dj") {
     /** How things stood a moment ago. */
-    class Now(val position: Double, val speed: Double, val untilMix: Double, val mixing: Boolean, val progress: Double, val mixLeft: Double, val at: Long)
+    class Now(val position: Double, val speed: Double, val untilMix: Double, val mixing: Boolean, val progress: Double, val mixLeft: Double, val at: Long,
+        /** The mix now running, or the next one. */
+        val move: Move? = null, val beats: Int = 0)
 
     /** One deck a moment ago. */
     class DeckNow(val id: String?, val playing: Boolean, val waiting: Boolean, val position: Double, val speed: Double, val duration: Double, val loop: Int, val loopFrom: Double,
@@ -17,7 +21,17 @@ internal class DjAudio(private val output: DjOutput, private val rate: Int, drop
     }
 
     private val mixer = Mixer(rate).apply { onDrop = drop }
-    private val dj = AutoDj(mixer)
+    /** Finds the moves, which takes too long for this thread. */
+    private val finder = Executors.newSingleThreadExecutor { r -> Thread(r, "myplay-dj-moves").apply { isDaemon = true; priority = MIN_PRIORITY + 1 } }
+    private val dj: AutoDj = AutoDj(mixer).apply {
+        onAsk = { ask ->
+            try {
+                finder.execute { if (wants(ask)) ask.find().let { t -> tell { it.answer(ask, t) } } }
+            } catch (_: RejectedExecutionException) {
+                // It is over.
+            }
+        }
+    }
     private val decks = TwoDecks(mixer)
     private var two = false
     private val playing: Boolean get() = if (two) decks.playing else dj.playing
@@ -77,6 +91,7 @@ internal class DjAudio(private val output: DjOutput, private val rate: Int, drop
             }
             if (count++ % 5 == 0) look()
         }
+        finder.shutdownNow()
         output.close()
         // Songs handed over in the last moment are dropped too.
         while (true) (orders.poll() ?: break)(dj)
@@ -93,7 +108,7 @@ internal class DjAudio(private val output: DjOutput, private val rate: Int, drop
             decksNow = DecksNow(of(Side.A), of(Side.B), decks.fader, decks.sync, decks.canSync, decks.locked, decks.louder, SystemClock.elapsedRealtime())
             return
         }
-        now = Now((dj.position - late * dj.speed).coerceAtLeast(0.0), dj.speed, dj.untilMix, dj.mixing, dj.progress, dj.mixLeft, SystemClock.elapsedRealtime())
+        now = Now((dj.position - late * dj.speed).coerceAtLeast(0.0), dj.speed, dj.untilMix, dj.mixing, dj.progress, dj.mixLeft, SystemClock.elapsedRealtime(), dj.move, dj.plan?.beats ?: 0)
     }
 
     private companion object { const val TAIL = 4 }

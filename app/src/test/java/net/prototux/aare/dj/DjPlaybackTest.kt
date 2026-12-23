@@ -174,12 +174,12 @@ class DjPlaybackTest {
     @Test fun `songs marked never are left out`() {
         val b = library[1]
         store.fixes.put(b.id, DjSongFix(weight = DjSongFix.Weight.NEVER))
-        val q = DjQueue(library, SongOrder.Lead.LISTED, { store.fixes.get(it.id).weight == DjSongFix.Weight.NEVER }) { null }
+        val q = DjQueue(library, SongOrder.Lead.LISTED, { store.fixes.get(it.id).weight }) { null }
         q.started(library[0])
         assertEquals(library[2], q.next())
         repeat(40) { assertNotEquals(b, q.any(Random(it))) }
         assertTrue("by hand it can be chosen", q.picks(null, "").any { it.song == b })
-        assertEquals("all of them never: then they are all there is", library[0], DjQueue(library, SongOrder.Lead.LISTED, { true }) { null }.next())
+        assertEquals("all of them never: then they are all there is", library[0], DjQueue(library, SongOrder.Lead.LISTED, { DjSongFix.Weight.NEVER }) { null }.next())
     }
 
     @Test fun `songs that do not play are passed over and remembered`() {
