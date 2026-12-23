@@ -36,7 +36,10 @@ class NextProblemsTest {
         override fun share(saved: ProblemSnapshot.Saved) { shared += saved.name }
     }
 
-    // Generous: the page reads on IO, which a loaded full-suite run can hold up (the Worker saw 5 s run out once).
+    // The page reads on a dispatcher the tests run at once (Unconfined), so nothing waits on the IO threads,
+    // which a loaded full-suite run could hold up past any timeout (the flake, seen three times).
+    private fun page(f: Fake) = rule.setContent { NextProblemsPage(f, io = kotlinx.coroutines.Dispatchers.Unconfined) }
+
     private fun waitFor(text: String, substring: Boolean = false) =
         rule.waitUntil(20_000) { runCatching { rule.onAllNodesWithText(text, substring = substring)[0].assertExists() }.isSuccess }
 
@@ -46,14 +49,14 @@ class NextProblemsTest {
     }
 
     @Test fun noneYetSaysHowToSaveOne() {
-        rule.setContent { NextProblemsPage(Fake(0)) }
+        page(Fake(0))
         waitFor("No problem reports yet")
         rule.onNodeWithText("Set a button to Something went wrong on the Buttons page").assertExists()
     }
 
     @Test fun aReportOpensSharesAndDeletes() {
         val f = Fake(2)
-        rule.setContent { NextProblemsPage(f) }
+        page(f)
         waitFor("MyPlay 0.1.80 (80) · Music")
         rule.onNodeWithText("MyPlay 0.1.81 (81) · Music").assertExists()
         rule.onNodeWithText("MyPlay 0.1.80 (80) · Music").performClick()
@@ -67,7 +70,7 @@ class NextProblemsTest {
 
     @Test fun deleteAllAsksFirst() {
         val f = Fake(3)
-        rule.setContent { NextProblemsPage(f) }
+        page(f)
         waitFor("Delete all reports")
         rule.onNodeWithText("Delete all reports").performClick()
         assertEquals(3, f.reports.size) // asked, nothing deleted yet
