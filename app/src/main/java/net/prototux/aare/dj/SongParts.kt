@@ -64,10 +64,27 @@ class Bars(
     /** The strength of each of the 12 notes from C, 0..1. */
     fun note(bar: Int, n: Int) = raw(bar, 6 + n) / 255.0
 
+    /** For a grid counted twice as fast: each bar is two. */
+    internal fun doubled() = Bars(2 * first, ByteArray(2 * data.size) { data[it / WIDTH / 2 * WIDTH + it % WIDTH] })
+
+    /** From [old] to [new], counted half as fast: two bars are one, from the first that starts one of the new bars. */
+    internal fun halved(old: BeatGrid, new: BeatGrid): Bars {
+        fun to(bar: Int) = Math.round(new.beatAt(old.timeAt(beat(bar)))).toInt()
+        val skip = if (new.startsBar(to(0))) 0 else 1
+        val n = max(0, (count - skip) / 2)
+        return Bars(to(skip), ByteArray(n * WIDTH) { i ->
+            val v = i % WIDTH
+            val a = raw(skip + 2 * (i / WIDTH), v)
+            val b = raw(skip + 2 * (i / WIDTH) + 1, v)
+            (if (v == VOICE) max(a, b) else (a + b) / 2).toByte()
+        })
+    }
+
     internal fun write(o: DataOutputStream) { o.writeInt(first); o.writeInt(data.size); o.write(data) }
 
     companion object {
         internal const val WIDTH = 18
+        private const val VOICE = 5
         const val SILENT = -80.0
         val NONE = Bars(0, ByteArray(0))
         internal fun power(db: Double) = Math.pow(10.0, db / 10)

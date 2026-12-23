@@ -46,6 +46,35 @@ class SongAnalysis(
     /** The same song with its grid put right by hand; then it is trusted. The bars and parts went by the old grid and are left out. */
     fun withGrid(g: BeatGrid) = SongAnalysis(duration, start, end, g, 1f, key, energy, loudness, cues, wave, drive = drive)
 
+    /** Counted twice ([factor] 2) or half (0.5) as fast; the same song in every other way. */
+    fun atTempo(factor: Double): SongAnalysis {
+        if (grid == null || factor == 1.0) return this
+        val twice = factor > 1
+        val g = if (twice) grid.doubled() else grid.halved()
+        val b = if (twice) bars.doubled() else bars.halved(grid, g)
+        val p = parts.mapNotNull { p ->
+            if (twice) return@mapNotNull Part(p.kind, 2 * p.beat, 2 * p.beats, p.energy)
+            // Cuts between the longer bars move to the nearest one.
+            fun to(beat: Int) = b.beat(Math.round((g.beatAt(grid.timeAt(beat)) - b.first) / BeatGrid.BAR_BEATS).toInt().coerceIn(0, b.count))
+            Part(p.kind, to(p.beat), to(p.end) - to(p.beat), p.energy).takeIf { it.beats > 0 }
+        }
+        return SongAnalysis(duration, start, end, g, confidence, key, energy, loudness, cues, wave, b, p, drive)
+    }
+
+    /** Where somebody seems to sing, or a lead moves like a voice, in seconds; an estimate, bar by bar. */
+    fun sung(): List<ClosedFloatingPointRange<Double>> {
+        val g = grid ?: return emptyList()
+        val out = ArrayList<ClosedFloatingPointRange<Double>>()
+        var from = -1
+        // A breath of one bar does not end it.
+        for (k in 0..bars.count) {
+            val on = k < bars.count && (bars.voice(k) >= 0.5 || from >= 0 && k + 1 < bars.count && bars.voice(k + 1) >= 0.5)
+            if (on && from < 0) from = k
+            if (!on && from >= 0) { out += g.timeAt(bars.beat(from))..g.timeAt(bars.beat(k)); from = -1 }
+        }
+        return out
+    }
+
     fun toBytes(): ByteArray {
         val bytes = ByteArrayOutputStream(wave.size + 256)
         DataOutputStream(bytes).run {
@@ -72,8 +101,10 @@ class SongAnalysis(
         const val SURE = 0.5f
         const val WAVE_RATE = 50
 
-        /** Goes up whenever the finder gets better, so songs are looked at again. */
+        /** Goes up whenever the finder gets better, so songs are looked at again at the next charge. */
         const val VERSION = 2
+        /** Without bars and parts: good enough until then. */
+        private const val PLAIN = 1
 
         /** Null when the bytes are damaged or from another version: the song is simply analysed again. */
         fun fromBytes(b: ByteArray): SongAnalysis? = try {
@@ -87,7 +118,8 @@ class SongAnalysis(
 
         /** Not [whole]: without the wave, which is most of it. */
         private fun read(from: DataInputStream, size: Long, whole: Boolean): SongAnalysis? = from.run {
-            if (readInt() != VERSION) return null
+            val version = readInt()
+            if (version != VERSION && version != PLAIN) return null
             val duration = readDouble()
             val start = readDouble()
             val end = readDouble()
@@ -102,11 +134,11 @@ class SongAnalysis(
             val confidence = readFloat()
             val key = readByte().toInt()
             val energy = readByte().toInt()
-            val drive = readFloat()
+            val drive = if (version == PLAIN) energy.toFloat() else readFloat()
             val loudness = readFloat()
             val cues = List(readByte().toInt()) { Cue(Cue.Kind.entries[readByte().toInt()], readDouble()) }
             val wave = if (!whole) ByteArray(0) else ByteArray(readInt().also { require(it in 0..size) }).also { readFully(it) }
-            if (!whole) return SongAnalysis(duration, start, end, grid, confidence, key, energy, loudness, cues, wave, drive = drive)
+            if (!whole || version == PLAIN) return SongAnalysis(duration, start, end, grid, confidence, key, energy, loudness, cues, wave, drive = drive)
             val bars = Bars.read(this)
             val parts = List(readInt().also { require(it in 0..size) }) { Part(Part.Kind.entries[readByte().toInt()], readInt(), readInt(), readByte().toInt()) }
             SongAnalysis(duration, start, end, grid, confidence, key, energy, loudness, cues, wave, bars, parts, drive)
@@ -120,6 +152,9 @@ object Keys {
 
     /** "Am"; null when it is not known. */
     fun name(key: Int): String? = if (key in 0..23) NAMES[key % 12] + if (key >= 12) "m" else "" else null
+
+    /** "8A": the same key as DJs write it. Neighbours in number, or the other letter with the same number, go together. */
+    fun camelot(key: Int): String? = if (key in 0..23) "${(fifths(key) + 7) % 12 + 1}${if (key >= 12) "A" else "B"}" else null
 
     /** Place on the circle of fifths, 0..11: a minor key sits with the major key that shares its notes. */
     private fun fifths(key: Int): Int = Math.floorMod((if (key >= 12) key - 12 + 3 else key) * 7, 12)

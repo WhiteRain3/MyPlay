@@ -32,6 +32,8 @@ data class MixPlan(
     val speed: Double,
     /** Seconds heard that it lasts. */
     val seconds: Double,
+    /** The DJ's move this carries out; null for a plain fade by [style]. */
+    val by: Transition? = null,
 )
 
 /** Decides where and how two songs meet. Pure. */

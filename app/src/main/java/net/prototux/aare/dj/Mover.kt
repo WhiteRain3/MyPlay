@@ -16,6 +16,12 @@ internal class Mover(private val mixer: Mixer, private val old: Deck, private va
     var x = -t.before.toDouble()
         private set
     val done: Boolean get() = x >= t.after
+    /** 0..1 through it all. */
+    val part: Double get() = ((x + t.before) / t.beats).coerceIn(0.0, 1.0)
+    /** 0..1, and half at the handover. */
+    val progress: Double get() = if (x < 0) (0.5 + 0.5 * x / t.before).coerceIn(0.0, 0.5) else if (t.after == 0) 1.0 else (0.5 + 0.5 * x / t.after).coerceAtMost(1.0)
+    /** What the old song plays at when it starts, whatever was foreseen. */
+    private val from = old.speed
 
     /** The old deck must stand at [Transition.start]. [b] is loaded onto the new one. */
     init {
@@ -36,6 +42,9 @@ internal class Mover(private val mixer: Mixer, private val old: Deck, private va
         if (t.locked) new.play()
     }
 
+    /** After a pause: what was playing plays on. */
+    fun resume() { if (started) new.play() }
+
     /** How many of the next [k] frames may be played before something must change. */
     fun upTo(k: Int): Int {
         if (started) return k
@@ -50,7 +59,7 @@ internal class Mover(private val mixer: Mixer, private val old: Deck, private va
     fun steer(k: Int) {
         x = if (old.playing && !old.ended) old.beat - turn else x + k / (mixer.rate * period) * old.speed
         if (t.locked) {
-            old.speed(t.speedFrom + (t.speedTo - t.speedFrom) * Hands.span(x, -t.before.toDouble(), t.after.toDouble()))
+            old.speed(from + (t.speedTo - from) * Hands.span(x, -t.before.toDouble(), t.after.toDouble()))
             if (t.loopA > 0 && !looped && x >= 0.01) { old.loop(t.loopA); looped = true }
             if (t.loopB > 0 && new.loopBeats > 0 && x * t.perBeat > -t.loopB + 0.25) new.endLoop()
         }
@@ -63,13 +72,5 @@ internal class Mover(private val mixer: Mixer, private val old: Deck, private va
         val up = 1 + (t.lift - 1) * (1 - Hands.span(x, -1.0, 4.0)).toFloat()
         new.low = h.lowB; new.mid = h.midB * up; new.high = h.highB * up; new.filter = h.filterB
         mixer.send = h.send
-    }
-
-    /** The old song goes, the new one stands as it is. */
-    fun finish() {
-        mixer.unlock()
-        mixer.send = 0f
-        old.load(null)
-        new.low = 1f; new.mid = 1f; new.high = 1f; new.filter = 0f
     }
 }

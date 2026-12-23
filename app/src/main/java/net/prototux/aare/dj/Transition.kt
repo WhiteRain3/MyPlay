@@ -148,7 +148,7 @@ class TransitionPlanner(private val a: SongAnalysis, private val b: SongAnalysis
      * @param last the move made last, so the same one does not come every time
      */
     fun plan(from: Double, speedA: Double = 1.0, soon: Boolean = false, last: Move? = null, only: Move? = null): Transition? {
-        if (ba.count < 8 || bb.count < 8) return null
+        if (ba.count < LEAST || bb.count < LEAST) return null
         val perBeat = BeatGrid.beatsPerBeat(gb.bpm, ga.bpm)
         // What a's speed must become for b to play at its own.
         val to = gb.bpm / (ga.bpm * perBeat)
@@ -338,5 +338,7 @@ class TransitionPlanner(private val a: SongAnalysis, private val b: SongAnalysis
         const val LOOP = 16
         /** A song dropped in starts this many seconds early, so the deck is open when the drum hits. */
         const val PRE = 0.012
+        /** Songs of fewer bars are only faded. */
+        const val LEAST = 8
     }
 }

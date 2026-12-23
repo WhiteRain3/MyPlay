@@ -1,11 +1,14 @@
 package net.prototux.aare.dj
 
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.random.Random
 
 /** Which song comes after which: every song once before any comes again. Pure; any thread, but [next] takes its time. */
-class DjQueue(private val songs: List<DjSong>, var lead: SongOrder.Lead, private val known: (DjSong) -> SongAnalysis?) {
+class DjQueue(private val songs: List<DjSong>, var lead: SongOrder.Lead, private val never: (DjSong) -> Boolean = { false }, private val known: (DjSong) -> SongAnalysis?) {
     private val byId = songs.associateBy { it.id }
-    private val left = LinkedHashSet(songs.map { it.id })
+    /** All that Auto DJ may choose; the owner's own hand may choose any. */
+    private val wanted = songs.filterNot(never).ifEmpty { songs }
+    private val left = LinkedHashSet(wanted.map { it.id })
     private val bad = HashSet<String>()
     private val facts = HashMap<String, SongOrder.Song>()
     /** What was played, in order. */
@@ -56,6 +59,9 @@ class DjQueue(private val songs: List<DjSong>, var lead: SongOrder.Lead, private
         return all.sortedBy { it.second }.map { it.first }
     }
 
+    /** Any song to begin with. */
+    @Synchronized fun any(random: Random): DjSong? = wanted.filter { it.id !in bad }.randomOrNull(random)
+
     /**
      * The best song to follow, or null when none but the one playing can be played. Reads what is known of a few
      * songs and tries mixes of them: not on the main thread, and nobody else waits for the queue meanwhile.
@@ -65,7 +71,7 @@ class DjQueue(private val songs: List<DjSong>, var lead: SongOrder.Lead, private
         val pool: List<SongOrder.Song>
         val by: SongOrder.Lead
         synchronized(this) {
-            if (left.isEmpty()) songs.forEach { if (it.id !in bad && it != now) left += it.id }
+            if (left.isEmpty()) wanted.forEach { if (it.id !in bad && it != now) left += it.id }
             before = played.mapNotNull { byId[it] }.map(::facts)
             pool = left.mapNotNull { byId[it] }.map(::facts)
             by = lead
