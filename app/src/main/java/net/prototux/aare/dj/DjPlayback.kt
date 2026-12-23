@@ -38,6 +38,11 @@ data class DjState(
     /** The mix now running or planned, and its length in beats; null while it is not known. */
     val move: Move? = null,
     val moveBeats: Int = 0,
+    /** Seconds until the next song takes the lead, as of [at], and at what sort of place; NaN when not known, or over. */
+    val untilOver: Double = Double.NaN,
+    val place: MixPlace? = null,
+    /** Why the mix now running or planned is only a simple one; null when it is not. */
+    val simple: Simple? = null,
     /** Mixes so far that were made the plain way though a real move was possible. */
     val fellBack: Int = 0,
     /** Seconds into the song, as heard at [at] (elapsed realtime), moving on by [speed] while [playing]. */
@@ -169,12 +174,14 @@ class DjPlayback(
         set(fresh().copy(playing = true, problem = null))
     }
 
-    /** Mix into the next song from the next bar, or as soon as it is ready. */
+    /** Mix into the next song at the next good place, or as soon as it is ready. Once more, before the next song has the lead: on the next bar. */
     fun mixNow() {
         val s = state
-        if (!s.on || s.now == null || s.mixing || s.asked || s.decks != null) return
+        if (!s.on || s.now == null || s.decks != null) return
+        // The next song has the lead already, or is not here yet.
+        if (s.mixing && s.next == null || s.asked && !s.nextReady) return
         if (!s.playing) resume()
-        set(state.copy(asked = true))
+        if (!s.mixing) set(state.copy(asked = true))
         if (s.nextReady) audio?.tell { it.mixNow() }
     }
 
@@ -441,7 +448,7 @@ class DjPlayback(
     /** The state with the audio thread's latest figures. */
     private fun fresh(): DjState {
         val n = audio?.now?.takeIf { it.at > 0 } ?: return state
-        return state.copy(position = n.position, speed = n.speed, untilMix = n.untilMix, mixing = n.mixing, progress = n.progress, mixLeft = n.mixLeft, at = n.at, move = n.move, moveBeats = n.beats, fellBack = n.fellBack)
+        return state.copy(position = n.position, speed = n.speed, untilMix = n.untilMix, mixing = n.mixing, progress = n.progress, mixLeft = n.mixLeft, at = n.at, move = n.move, moveBeats = n.beats, fellBack = n.fellBack, untilOver = n.untilOver, place = n.place, simple = n.simple)
     }
 
     private fun look() { val f = fresh(); if (f != state) set(f) }

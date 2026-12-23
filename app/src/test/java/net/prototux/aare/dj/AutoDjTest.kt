@@ -100,17 +100,26 @@ class AutoDjTest {
         assertTrue(dj.playing)
     }
 
-    @Test fun `mix now starts within a bar and a push during it does nothing`() {
+    @Test fun `mix now takes over where the next phrase begins, pushed again on the next bar`() {
         val dj = AutoDj(Mixer(rate)).apply { style = MixStyle.QUICK }
         dj.start(clicks("a", 120.0, 300, 0.5, true))
         dj.queue(clicks("b", 126.0, 300, 0.25, false))
         var asked = -1
-        val h = hear(dj, 20.0) { n -> if (asked < 0 && n >= 5 * rate) { asked = n; dj.mixNow() } else if (dj.mixing) dj.mixNow() }
-        assertTrue("started ${(h.mixFrom - asked) / 48_000.0} s later", h.mixFrom - asked in 0..(2.6 * rate).toInt())
+        var said = Double.NaN
+        val h = hear(dj, 40.0) { n -> if (asked < 0 && n >= 5 * rate) { asked = n; dj.mixNow(); said = dj.untilOver; assertEquals(MixPlace.PHRASE, dj.place) } }
+        val wait = (h.mixFrom - asked) / 48_000.0
+        assertTrue("started $wait s later, said $said", wait in 0.0..TransitionPlanner.LATEST && said >= 5 && wait < said)
         assertEquals("b", dj.now!!.id)
         assertTrue(dj.next == null && !dj.mixing)
         dj.mixNow()
         assertFalse(dj.mixing)
+
+        val again = AutoDj(Mixer(rate)).apply { style = MixStyle.QUICK }
+        again.start(clicks("a", 120.0, 300, 0.5, true))
+        again.queue(clicks("b", 126.0, 300, 0.25, false))
+        asked = -1
+        val k = hear(again, 20.0) { n -> if (asked < 0 && n >= 5 * rate) { asked = n; again.mixNow(); again.mixNow(); assertEquals(MixPlace.BAR, again.place) } }
+        assertTrue("started ${(k.mixFrom - asked) / 48_000.0} s later", k.mixFrom - asked in 0..(2.6 * rate).toInt())
     }
 
     @Test fun `two loud songs do not clip and the level holds`() {
@@ -189,6 +198,7 @@ class AutoDjTest {
         val dj = AutoDj(Mixer(rate)).apply { style = MixStyle.QUICK }
         dj.start(clicks("a", 122.0, 200, 0.5, true))
         dj.queue(LoadedSong("b", slow, whole.analysis))
+        dj.mixNow()
         dj.mixNow()
         hear(dj, 6.0)
         assertFalse(dj.mixing)

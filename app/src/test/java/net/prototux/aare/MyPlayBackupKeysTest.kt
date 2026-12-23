@@ -49,6 +49,7 @@ class MyPlayBackupKeysTest {
             "myplay_lyrics_sync_salt", // LS-1: this install's salt for the Bluetooth route keys: stays on the phone, so a key in a backup can't be matched to a device name
             "myplay_dj_source", // DJ: what Auto DJ plays, often a folder of this phone, by its path: means nothing on another
             "myplay_dj_hidden", // DJ: songs hidden from the phone's list, by this phone's song ids: mean nothing on another
+            "myplay_dj_check_paused", // DJ: checking songs is paused on this phone: a restore must not quietly pause it on another
             "myplay_dj_folders", // DJ: folders picked for it: the right to read them is given to this install on this phone only
             "myplay_books", // AB-1: the file of where each audiobook was left: listening history, stays on this phone
             "myplay_backup_last_saved", // when this phone last saved a backup: belongs to the phone, not to the settings

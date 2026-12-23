@@ -13,8 +13,13 @@ class AnalysisStore(private val dir: File) {
     val history = DjHistory(File(dir, "history"))
     val sets = DjSetStore(File(dir, "sets"))
 
-    /** Looked at by the finder as it is now; what an older one found is found again. */
-    fun has(id: String) = runCatching { File(dir, id).takeIf { it.isFile }?.let { f -> DataInputStream(f.inputStream()).use { it.readInt() == SongAnalysis.VERSION } } }.getOrNull() == true
+    private fun version(id: String) = runCatching { File(dir, id).takeIf { it.isFile }?.let { f -> DataInputStream(f.inputStream()).use { it.readInt() } } }.getOrNull()
+
+    /** Looked at, by whichever finder: what an older one left out is worked out when it is read. */
+    fun has(id: String) = version(id).let { it == SongAnalysis.VERSION || it == SongAnalysis.PLAIN }
+
+    /** Looked at by the finder as it is now. The others are looked at again, once all have been looked at once. */
+    fun full(id: String) = version(id) == SongAnalysis.VERSION
 
     fun get(id: String): SongAnalysis? = runCatching { File(dir, id).takeIf { it.isFile }?.readBytes() }.getOrNull()?.let { SongAnalysis.fromBytes(it) }
         ?.let { a -> fixes.get(id).let { a.atTempo(it.tempoFactor).mixedAt(it.mixIn, it.mixOut) } }

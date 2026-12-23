@@ -288,6 +288,13 @@
     <string name="myplay_dj_long_blend" translatable="false">Long blend</string>
     <string name="myplay_dj_echo_out" translatable="false">Echo out</string>
     <string name="myplay_dj_quick_cut" translatable="false">Quick cut</string>
+    <string name="myplay_dj_drop_swap" translatable="false">Drop swap</string>
+    <string name="myplay_dj_simple" translatable="false">Simple mix</string>
+    <string name="myplay_dj_not_checked" translatable="false">not checked yet</string>
+    <string name="myplay_dj_no_beat" translatable="false">no clear beat</string>
+    <string name="myplay_dj_to_drop" translatable="false">to the drop</string>
+    <string name="myplay_dj_to_phrase" translatable="false">to next phrase</string>
+    <string name="myplay_dj_to_bar" translatable="false">to next bar</string>
     <string name="myplay_dj_fade" translatable="false">Fade</string>
     <plurals name="myplay_dj_bars" translatable="false">
         <item quantity="one">%1$d bar</item>

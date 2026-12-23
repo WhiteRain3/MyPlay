@@ -42,38 +42,123 @@ class SongDecoder(private val context: Context, private val dir: File, private v
      * [Pcm.keep] it; the one in [Result.Done] is the caller's to close.
      */
     fun decode(uri: Uri, started: (DecodedSong) -> Unit = {}, cancelled: () -> Boolean = { false }): Result {
-        val from = MediaExtractor()
-        var codec: MediaCodec? = null
+        val to = Storing(started)
+        val why = try { through(uri, to, cancelled) } catch (_: DecodedSong.NoSpace) { Problem.NO_SPACE }
+        return if (why == null) Result.Done(to.song!!) else { to.fail(); Result.Failed(why) }
+    }
+
+    /**
+     * Finds out about a song straight from the phone's decoder: nothing is stored, and its sample rate is changed once
+     * instead of twice.
+     */
+    fun listen(uri: Uri, cancelled: () -> Boolean): Listened {
+        val to = Listening()
+        val why = through(uri, to, cancelled)
+        if (why != null) return Listened(null, why.cantMix)
+        return try { Listened(to.finish(), null) } catch (_: Throwable) { Listened(null, CantMix.FAILED) }
+    }
+
+    /** Where a song's sound goes. */
+    private interface Out {
+        /** Before anything is decoded; a problem ends it. */
+        fun begin(seconds: Double): Problem? = null
+        fun format(rate: Int)
+        /** [n] frames, stereo. */
+        fun add(x: FloatArray, n: Int)
+        /** After each piece. */
+        fun next() {}
+        /** All of it came; the frames there are, at [rate]. */
+        fun end()
+        val frames: Long
+        val rate: Int
+    }
+
+    private inner class Storing(private val started: (DecodedSong) -> Unit) : Out {
         var song: DecodedSong? = null
-        var handed = false
-        fun failed(why: Problem): Result {
+        private var handed = false
+        private var from = 0
+        private var change: Resampler? = null
+        override val rate get() = this@SongDecoder.rate
+        override val frames get() = song?.ready ?: 0
+
+        override fun begin(seconds: Double): Problem? {
+            dir.mkdirs()
+            if (free() < (seconds.coerceAtLeast(300.0) * rate * 4).toLong() + DecodedSong.SPARE_BYTES) return Problem.NO_SPACE
+            song = DecodedSong(dir, (seconds * rate).toLong(), free)
+            return null
+        }
+
+        override fun format(rate: Int) {
+            if (rate == from) return
+            finish()
+            from = rate
+            change = Resampler(rate, this.rate, 2)
+        }
+
+        override fun add(x: FloatArray, n: Int) { change?.run(x, 0, n) { song!!.add(it[0], it[1]) } }
+        private fun finish() { change?.finish { song!!.add(it[0], it[1]) } }
+        override fun next() { song!!.publish(); if (!handed && frames > START_SECONDS * rate) hand() }
+        override fun end() { finish(); song!!.finish(); if (!handed && frames > 0) hand() }
+        private fun hand() { handed = true; started(song!!) }
+
+        fun fail() {
             // One already playing ends where the decoding did, rather than wait for ever.
             if (handed) song?.finish()
             song?.close()
-            return Result.Failed(why)
         }
+    }
+
+    private class Listening : Out {
+        private var finder: SongAnalyzer? = null
+        private var change: Resampler? = null
+        private val one = FloatArray(2)
+        /** Not the file's fault: told apart from a file that can't be read. */
+        private var broke: Throwable? = null
+        override var rate = 1
+        override var frames = 0L
+
+        // Some decoders only find the true rate on the way: the finder keeps the one it began with.
+        override fun format(rate: Int) {
+            if (frames == 0L) { this.rate = rate; finder = null } else change = if (rate == this.rate) null else Resampler(rate, this.rate, 2)
+        }
+
+        override fun add(x: FloatArray, n: Int) {
+            if (broke != null) return
+            try {
+                val f = finder ?: SongAnalyzer(rate, 2).also { finder = it }
+                val c = change
+                if (c == null) { f.feed(x, n); frames += n } else c.run(x, 0, n) { one[0] = it[0]; one[1] = it[1]; f.feed(one, 1); frames++ }
+            } catch (e: Throwable) { broke = e; finder = null }
+        }
+
+        override fun end() {}
+        fun finish(): SongAnalysis { broke?.let { throw it }; return finder!!.finish() }
+    }
+
+    /** Decodes all of [uri] into [to]; what went wrong, or null. */
+    private fun through(uri: Uri, to: Out, cancelled: () -> Boolean): Problem? {
+        val from = MediaExtractor()
+        var codec: MediaCodec? = null
         try {
             from.setDataSource(context, uri, null)
             val track = (0 until from.trackCount).firstOrNull {
                 from.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true
-            } ?: return failed(Problem.UNREADABLE)
+            } ?: return Problem.UNREADABLE
             val format = from.getTrackFormat(track)
             val seconds = if (format.containsKey(MediaFormat.KEY_DURATION)) format.getLong(MediaFormat.KEY_DURATION) / 1e6 else 0.0
-            if (seconds > MAX_SECONDS) return failed(Problem.TOO_LONG)
-            dir.mkdirs()
-            if (free() < (seconds.coerceAtLeast(300.0) * rate * 4).toLong() + DecodedSong.SPARE_BYTES) return failed(Problem.NO_SPACE)
+            if (seconds > MAX_SECONDS) return Problem.TOO_LONG
             from.selectTrack(track)
-            if (from.drmInitData != null || locked(from.sampleFlags)) return failed(Problem.PROTECTED)
-            val made = DecodedSong(dir, (seconds * rate).toLong(), free).also { song = it }
+            if (from.drmInitData != null || locked(from.sampleFlags)) return Problem.PROTECTED
+            to.begin(seconds)?.let { return it }
             val c = MediaCodec.createDecoderByType(format.getString(MediaFormat.KEY_MIME)!!).also { codec = it }
             c.configure(format, null, null, 0)
             c.start()
-            val sound = Sound(made, format)
+            val sound = Sound(to, format)
             val info = MediaCodec.BufferInfo()
             var allIn = false
             var idle = 0
             while (true) {
-                if (cancelled()) return failed(Problem.CANCELLED)
+                if (cancelled()) return Problem.CANCELLED
                 if (!allIn) {
                     val i = c.dequeueInputBuffer(WAIT_US)
                     if (i >= 0) {
@@ -91,52 +176,41 @@ class SongDecoder(private val context: Context, private val dir: File, private v
                 if (o == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) sound.format(c.outputFormat)
                 if (o < 0) {
                     // A decoder that was given everything and says nothing more has stopped working.
-                    if (allIn && ++idle > MAX_IDLE) return failed(Problem.UNREADABLE)
+                    if (allIn && ++idle > MAX_IDLE) return Problem.UNREADABLE
                     continue
                 }
                 idle = 0
                 if (info.size > 0) sound.add(c.getOutputBuffer(o)!!, info.offset, info.size)
                 c.releaseOutputBuffer(o, false)
-                made.publish()
-                if (made.ready > (MAX_SECONDS + 60L) * rate) return failed(Problem.TOO_LONG)
-                if (!handed && made.ready > START_SECONDS * rate) { handed = true; started(made) }
+                to.next()
+                if (to.frames > (MAX_SECONDS + 60L) * to.rate) return Problem.TOO_LONG
                 if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) break
             }
-            sound.finish()
-            made.finish()
-            if (made.frames == 0L) return failed(Problem.UNREADABLE)
-            if (!handed) { handed = true; started(made) }
-            return Result.Done(made)
-        } catch (_: DecodedSong.NoSpace) {
-            return failed(Problem.NO_SPACE)
+            to.end()
+            return if (to.frames == 0L) Problem.UNREADABLE else null
+        } catch (e: DecodedSong.NoSpace) {
+            throw e
         } catch (_: Exception) {
             // Whatever the phone's decoder makes of a bad file. The message could hold its name: not logged.
-            return failed(Problem.UNREADABLE)
+            return Problem.UNREADABLE
         } finally {
             runCatching { codec?.release() }
             runCatching { from.release() }
         }
     }
 
-    /** Turns what the decoder gives (any rate, any number of channels, 16 bit or float) into the mixer's. */
-    private inner class Sound(private val to: DecodedSong, first: MediaFormat) {
+    /** Turns what the decoder gives (any number of channels, 16 bit or float) into two channels of floats. */
+    private class Sound(private val to: Out, first: MediaFormat) {
         private var channels = 0
-        private var inRate = 0
         private var float = false
-        private var change: Resampler? = null
         private var x = FloatArray(0)
 
         init { format(first) }
 
         fun format(f: MediaFormat) {
-            val c = f.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
-            val r = f.getInteger(MediaFormat.KEY_SAMPLE_RATE)
+            channels = f.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
             float = f.containsKey(MediaFormat.KEY_PCM_ENCODING) && f.getInteger(MediaFormat.KEY_PCM_ENCODING) == AudioFormat.ENCODING_PCM_FLOAT
-            channels = c
-            if (r == inRate) return
-            finish()
-            inRate = r
-            change = Resampler(r, rate, 2)
+            to.format(f.getInteger(MediaFormat.KEY_SAMPLE_RATE))
         }
 
         fun add(b: ByteBuffer, offset: Int, size: Int) {
@@ -149,10 +223,8 @@ class SongDecoder(private val context: Context, private val dir: File, private v
                 val at = offset + (i * channels + if (channels > 1) ch else 0) * bytes
                 x[2 * i + ch] = if (float) b.getFloat(at) else b.getShort(at) / 32768f
             }
-            change?.run(x, 0, n) { to.add(it[0], it[1]) }
+            to.add(x, n)
         }
-
-        fun finish() { change?.finish { to.add(it[0], it[1]) } }
     }
 
     companion object {
@@ -164,6 +236,14 @@ class SongDecoder(private val context: Context, private val dir: File, private v
         private const val WAIT_US = 5_000L
         private const val MAX_IDLE = 400
     }
+}
+
+/** What came of listening to a song. Neither: it was broken off, or it is not the song's fault. */
+class Listened(val analysis: SongAnalysis?, val why: CantMix?)
+
+/** Finds out about one song; a stand-in for [SongDecoder.listen] in the tests. */
+fun interface DjListener {
+    fun listen(song: DjSong, cancelled: () -> Boolean): Listened
 }
 
 /** Reads a decoded song through once and finds its beats. Takes a second or more. */

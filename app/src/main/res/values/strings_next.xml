@@ -842,6 +842,10 @@
     <string name="next_dj_checked_label" translatable="false">%1$d of %2$d checked</string>
     <string name="next_dj_last_checked_help" translatable="false">last checked %1$s</string>
     <string name="next_dj_check_now_button_label" translatable="false">Check now</string>
+    <string name="next_dj_check_channel_label" translatable="false">Checking songs</string>
+    <string name="next_dj_check_notice_label" translatable="false">Checking songs</string>
+    <string name="next_dj_check_notice_help" translatable="false">%1$,d of %2$,d</string>
+    <string name="next_dj_check_notice_again_help" translatable="false">Listening again to older ones</string>
     <string name="next_dj_stop_button_label" translatable="false">Stop</string>
     <string name="next_dj_battery_help" translatable="false">Check now uses the battery; while charging it\'s free</string>
     <string name="next_dj_songs_label" translatable="false">Your songs</string>
@@ -922,6 +926,7 @@
     <string name="next_dj_move_long_label" translatable="false">Long blend</string>
     <string name="next_dj_move_echo_label" translatable="false">Echo out</string>
     <string name="next_dj_move_cut_label" translatable="false">Quick cut</string>
+    <string name="next_dj_move_drop_label" translatable="false">Drop swap</string>
     <string name="next_dj_move_fade_label" translatable="false">Fade</string>
     <plurals name="next_dj_bars_help" translatable="false">
         <item quantity="one">%1$d bar</item>

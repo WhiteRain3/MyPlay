@@ -40,8 +40,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import net.prototux.aare.dj.DjProblem
 import net.prototux.aare.dj.DjSong
 import net.prototux.aare.dj.DjState
+import net.prototux.aare.dj.MixPlace
 import net.prototux.aare.dj.MixStyle
 import net.prototux.aare.dj.Move
+import net.prototux.aare.dj.Simple
 import net.prototux.aare.dj.Turn
 import net.prototux.aare.ui.car.CarCall
 import net.prototux.aare.ui.car.CarLayout
@@ -157,6 +159,38 @@ class AutoDjScreenTest {
         rule.runOnIdle { flow.value = mixing.copy(move = null) }
         rule.waitForIdle()
         rule.onNodeWithText("Mixing").assertExists()
+    }
+
+    @Test fun `pushed, it counts down to the next song's turn`() {
+        show(playing.copy(move = Move.BASS_SWAP, moveBeats = 12, asked = true, untilOver = 10.2, place = MixPlace.PHRASE))
+        rule.onNodeWithText("10").assertExists()
+        rule.onNodeWithText("to next phrase").assertExists()
+        shot("pushed")
+        // The next song creeps in already: the count goes on.
+        rule.runOnIdle { flow.value = playing.copy(mixing = true, asked = true, progress = 0.4, move = Move.DROP, moveBeats = 16, untilOver = 4.4, place = MixPlace.DROP) }
+        rule.waitForIdle()
+        rule.onNodeWithText("4").assertExists()
+        rule.onNodeWithText("to the drop").assertExists()
+        shot("pushed-drop")
+        engine.performKeyInput { pressKey(Key.DirectionCenter) }
+        assertEquals("a second push goes through", listOf("mix"), asked)
+        rule.runOnIdle { flow.value = mixing.copy(asked = true, move = Move.DROP, moveBeats = 16) }
+        rule.waitForIdle()
+        rule.onNodeWithText("Drop swap").assertExists()
+        shot("drop-swap")
+    }
+
+    @Test fun `a simple mix says so, and why`() {
+        show(playing.copy(simple = Simple.NOT_CHECKED))
+        rule.onNodeWithText("to simple mix").assertExists()
+        rule.runOnIdle { flow.value = mixing.copy(simple = Simple.NOT_CHECKED) }
+        rule.waitForIdle()
+        rule.onNodeWithText("Simple mix").assertExists()
+        rule.onNodeWithText("not checked yet").assertExists()
+        shot("simple-mix")
+        rule.runOnIdle { flow.value = mixing.copy(simple = Simple.NO_BEAT) }
+        rule.waitForIdle()
+        rule.onNodeWithText("no clear beat").assertExists()
     }
 
     @Test fun `the move on DECK`() {
