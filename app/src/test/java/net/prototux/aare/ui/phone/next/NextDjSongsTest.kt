@@ -2,13 +2,16 @@ package net.prototux.aare.ui.phone.next
 
 import android.net.Uri
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.flow.MutableStateFlow
+import net.prototux.aare.Settings
 import net.prototux.aare.dj.CantMix
 import net.prototux.aare.dj.DjCheckState
 import net.prototux.aare.dj.DjEntry
@@ -50,7 +53,7 @@ class NextDjSongsTest {
         rule.onNodeWithText("The check broke off: it plays, faded only").assertExists()
     }
 
-    @Test fun theCantMixFilterAndTryAgain() {
+    @Test fun theCantMixFilterTryAgainAndHide() {
         val retried = mutableListOf<String>()
         rule.setContent { NextDjSongsPage({ all }, MutableStateFlow(DjCheckState()), { _, id -> retried += id }) }
         waitFor("Can't mix 3")
@@ -58,10 +61,20 @@ class NextDjSongsTest {
         rule.waitForIdle()
         rule.onNodeWithText("Overpass").assertDoesNotExist()
         rule.onNodeWithText("Slow Weather").assertDoesNotExist()
-        rule.onNode(hasText("Lantern Room")).assertExists()
-        rule.onAllNodes(hasText("Try again"))[0].performClick()
+        // Only the failed check is worth trying again; protected and too long offer Hide.
+        rule.onAllNodes(hasText("Try again")).assertCountEquals(1)
+        rule.onNodeWithText("Try again").performClick()
         rule.waitUntil(5_000) { retried.isNotEmpty() }
-        assertEquals(locked.song.id, retried.single())
+        assertEquals(failed.song.id, retried.single())
+        rule.onAllNodes(hasText("Hide"))[0].performClick()
+        rule.waitForIdle()
+        assertEquals(setOf(locked.song.id), Settings(ApplicationProvider.getApplicationContext()).djHidden)
+        rule.onNodeWithText("Lantern Room").assertDoesNotExist()
+        rule.onNodeWithText("Hidden 1").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("Show again").performClick()
+        rule.waitForIdle()
+        assertTrue(Settings(ApplicationProvider.getApplicationContext()).djHidden.isEmpty())
     }
 
     @Test fun searchByTitleOrArtist() {
@@ -84,5 +97,12 @@ class NextDjSongsTest {
         assertEquals(listOf(long), djShown(all, DjFilter.ALL, "SUNDAY"))
         // Every reason has words.
         CantMix.entries.forEach { djReasonRes(it) }
+        assertFalse(djCanRetry(CantMix.PROTECTED))
+        assertFalse(djCanRetry(CantMix.TOO_LONG))
+        assertTrue(djCanRetry(CantMix.FAILED))
+        assertTrue(djCanRetry(CantMix.UNREADABLE))
+        // A hidden song leaves every list but Hidden.
+        assertEquals(listOf(locked), djShown(all, DjFilter.HIDDEN, "", setOf(locked.song.id)))
+        assertEquals(2, djShown(all, DjFilter.CANT_MIX, "", setOf(locked.song.id)).size)
     }
 }

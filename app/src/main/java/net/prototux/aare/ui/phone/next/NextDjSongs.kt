@@ -47,7 +47,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import androidx.core.content.edit
 import net.prototux.aare.R
+import net.prototux.aare.Settings
 import net.prototux.aare.dj.CantMix
 import net.prototux.aare.dj.DjCheck
 import net.prototux.aare.dj.DjCheckState
@@ -56,12 +58,26 @@ import net.prototux.aare.dj.DjLibrary
 import net.prototux.aare.dj.Keys
 
 /** What the song list can be narrowed to. A song with no clear beat is ready but only fades. */
-enum class DjFilter { ALL, READY, TO_CHECK, CANT_MIX, FADE_ONLY }
+enum class DjFilter { ALL, READY, TO_CHECK, CANT_MIX, FADE_ONLY, HIDDEN }
+
+/** Songs the owner hid from the list (ones that will never mix): this phone's song ids, so not backed up. */
+const val KEY_DJ_HIDDEN = "myplay_dj_hidden"
+
+var Settings.djHidden: Set<String>
+    get() = prefs.getStringSet(KEY_DJ_HIDDEN, null).orEmpty()
+    set(v) = prefs.edit { putStringSet(KEY_DJ_HIDDEN, v) }
+
+/** Trying again can help only when the check broke off or the file may have been read wrongly; protected and too long stay so. */
+internal fun djCanRetry(why: CantMix?): Boolean = why != CantMix.PROTECTED && why != CantMix.TOO_LONG
 
 /** True when Auto DJ plays [e] but only fades it in and out: no beat found, or one not trusted. */
 internal fun djFadeOnly(e: DjEntry): Boolean = e.status == DjEntry.Status.READY && (e.facts?.bpm == null || e.facts?.sure != true)
 
-internal fun djMatches(e: DjEntry, f: DjFilter): Boolean = when (f) {
+internal fun djMatches(e: DjEntry, f: DjFilter, hidden: Set<String> = emptySet()): Boolean =
+    if (e.song.id in hidden) f == DjFilter.HIDDEN else djMatchesShown(e, f)
+
+private fun djMatchesShown(e: DjEntry, f: DjFilter): Boolean = when (f) {
+    DjFilter.HIDDEN -> false
     DjFilter.ALL -> true
     DjFilter.READY -> e.status == DjEntry.Status.READY && !djFadeOnly(e)
     DjFilter.TO_CHECK -> e.status == DjEntry.Status.TO_CHECK || e.status == DjEntry.Status.CHECKING
@@ -70,9 +86,9 @@ internal fun djMatches(e: DjEntry, f: DjFilter): Boolean = when (f) {
 }
 
 /** The songs left by [filter] and the typed [query] (title or artist, any case). Pure. */
-internal fun djShown(all: List<DjEntry>, filter: DjFilter, query: String): List<DjEntry> {
+internal fun djShown(all: List<DjEntry>, filter: DjFilter, query: String, hidden: Set<String> = emptySet()): List<DjEntry> {
     val q = query.trim()
-    return all.filter { djMatches(it, filter) && (q.isEmpty() || it.song.title.contains(q, true) || it.song.artist?.contains(q, true) == true) }
+    return all.filter { djMatches(it, filter, hidden) && (q.isEmpty() || it.song.title.contains(q, true) || it.song.artist?.contains(q, true) == true) }
 }
 
 internal fun djReasonRes(why: CantMix): Int = when (why) {
@@ -111,10 +127,12 @@ fun NextDjSongsPage(
     val all by produceState<List<DjEntry>?>(null, state.ready, state.cantMix, state.toCheck, state.checking, again) {
         value = withContext(Dispatchers.IO) { runCatching { load(ctx) }.getOrDefault(emptyList()) }
     }
+    val settings = remember { Settings(ctx) }
+    val hidden by rememberSetting(KEY_DJ_HIDDEN) { djHidden }
     var filter by rememberSaveable { mutableStateOf(DjFilter.ALL) }
     var typed by rememberSaveable { mutableStateOf("") }
     val list = all
-    val shown = remember(list, filter, typed) { list?.let { djShown(it, filter, typed) } }
+    val shown = remember(list, filter, typed, hidden) { list?.let { djShown(it, filter, typed, hidden) } }
     LaunchedEffect(Unit) { DjCheck.refresh(ctx) }
 
     LazyColumn(
@@ -136,7 +154,7 @@ fun NextDjSongsPage(
             Spacer(Modifier.height(10.dp))
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 DjFilter.entries.forEach { f ->
-                    val n = list?.count { djMatches(it, f) }
+                    val n = list?.count { djMatches(it, f, hidden) }
                     if (f == DjFilter.ALL || f == filter || (n ?: 0) > 0) {
                         val word = stringResource(when (f) {
                             DjFilter.ALL -> R.string.next_dj_filter_all_label
@@ -144,6 +162,7 @@ fun NextDjSongsPage(
                             DjFilter.TO_CHECK -> R.string.next_dj_filter_to_check_label
                             DjFilter.CANT_MIX -> R.string.next_dj_filter_cant_mix_label
                             DjFilter.FADE_ONLY -> R.string.next_dj_filter_fade_label
+                            DjFilter.HIDDEN -> R.string.next_dj_filter_hidden_label
                         })
                         NextChip(if (n != null) "$word $n" else word, f == filter) { filter = f }
                     }
@@ -159,7 +178,9 @@ fun NextDjSongsPage(
                 val bottom = if (i == shown.lastIndex) NextSpace.CardRadius else 0.dp
                 Column(Modifier.clip(RoundedCornerShape(top, top, bottom, bottom)).background(NextColors.Surface)) {
                     if (i > 0) NextDivider()
-                    DjSongRow(e) { scope.launch(Dispatchers.IO) { retry(ctx, e.song.id) }.invokeOnCompletion { again++ } }
+                    DjSongRow(e, e.song.id in hidden,
+                        tryAgain = { scope.launch(Dispatchers.IO) { retry(ctx, e.song.id) }.invokeOnCompletion { again++ } },
+                        hide = { on -> settings.djHidden = if (on) settings.djHidden + e.song.id else settings.djHidden - e.song.id })
                 }
             }
         }
@@ -168,7 +189,7 @@ fun NextDjSongsPage(
 }
 
 @Composable
-private fun DjSongRow(e: DjEntry, tryAgain: () -> Unit) {
+private fun DjSongRow(e: DjEntry, isHidden: Boolean, tryAgain: () -> Unit, hide: (Boolean) -> Unit) {
     val ctx = LocalContext.current
     val bad = e.status == DjEntry.Status.CANT_MIX
     val fade = djFadeOnly(e)
@@ -180,7 +201,9 @@ private fun DjSongRow(e: DjEntry, tryAgain: () -> Unit) {
     NextRow(e.song.title, icon = Icons.Outlined.MusicNote, disc = if (bad) DiscTone.WARN else DiscTone.PLAIN,
         note = help.takeIf { it.isNotEmpty() }?.let { RowNote.Help(it) }) {
         when {
-            bad -> NextButton(stringResource(R.string.next_dj_try_again_button_label), tryAgain, kind = ButtonKind.GHOST, small = true)
+            isHidden -> NextButton(stringResource(R.string.next_dj_show_again_button_label), { hide(false) }, kind = ButtonKind.GHOST, small = true)
+            bad && djCanRetry(e.why) -> NextButton(stringResource(R.string.next_dj_try_again_button_label), tryAgain, kind = ButtonKind.GHOST, small = true)
+            bad -> NextButton(stringResource(R.string.next_dj_hide_button_label), { hide(true) }, kind = ButtonKind.GHOST, small = true)
             e.status == DjEntry.Status.CHECKING -> NextTag(stringResource(R.string.next_dj_tag_checking_label), TagKind.INT)
             e.status == DjEntry.Status.TO_CHECK -> NextTag(stringResource(R.string.next_dj_tag_to_check_label), TagKind.MUTE)
             fade -> NextTag(stringResource(R.string.next_dj_tag_fade_label), TagKind.CAUTION)

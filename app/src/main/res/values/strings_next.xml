@@ -861,6 +861,9 @@
     <string name="next_dj_tag_checking_label" translatable="false">Checking</string>
     <string name="next_dj_tag_fade_label" translatable="false">Fade only</string>
     <string name="next_dj_try_again_button_label" translatable="false">Try again</string>
+    <string name="next_dj_hide_button_label" translatable="false">Hide</string>
+    <string name="next_dj_show_again_button_label" translatable="false">Show again</string>
+    <string name="next_dj_filter_hidden_label" translatable="false">Hidden</string>
     <string name="next_dj_why_unreadable_help" translatable="false">Damaged, or a kind of file the phone can\'t read</string>
     <string name="next_dj_why_protected_help" translatable="false">Protected file: the phone can\'t open it</string>
     <string name="next_dj_why_too_long_help" translatable="false">Over 20 minutes: too long to prepare</string>
