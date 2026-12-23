@@ -134,7 +134,9 @@ class NextShellMockups {
             LocalOnBackPressedDispatcherOwner provides owner,
             androidx.activity.compose.LocalActivityResultRegistryOwner provides results,
         ) {
-            if (bare) content() else NextApp(start = route, badges = setOf(NextTab.MORE)) { content() }
+            CompositionLocalProvider(LocalDjIo provides kotlinx.coroutines.Dispatchers.Unconfined) {
+                if (bare) content() else NextApp(start = route, badges = setOf(NextTab.MORE)) { content() }
+            }
         }
     }
 
@@ -268,7 +270,11 @@ class NextShellMockups {
             if (i % net.prototux.aare.dj.Bars.WIDTH == 5 && (t in 34.0..85.0 || t in 95.0..145.0 || t in 225.0..290.0)) 255.toByte() else 0
         })
         val a = net.prototux.aare.dj.SongAnalysis(348.0, 0.0, 348.0, grid, 0.9f, 21, 7, -9f, emptyList(), wave, bars, parts)
-        Page("apps/dj/song") { NextDjSongPage(entry, { _, _ -> a }, { _, _ -> net.prototux.aare.dj.DjSongFix() }, { _, _, _ -> }) }
+        val others = listOf(net.prototux.aare.dj.DjEntry(net.prototux.aare.dj.DjSong(android.net.Uri.parse("content://media/2"), "Overpass", null, 200.0, "2"), net.prototux.aare.dj.DjEntry.Status.READY))
+        Page("apps/dj/song") {
+            NextDjSongPage(entry, { _, _ -> a }, { _, _ -> net.prototux.aare.dj.DjSongFix(mixIn = 30.0) }, { _, _, _ -> }, { others },
+                kotlinx.coroutines.flow.MutableStateFlow(net.prototux.aare.dj.DjPreviewState()), { _, _, _ -> }, {})
+        }
     }
     // DJ-APP stages 4 and 5: sample songs, history and sets.
     private fun djSong(t: String, a: String) = net.prototux.aare.dj.DjSong(android.net.Uri.parse("content://media/$t"), t, a, 240.0, t)
@@ -299,7 +305,9 @@ class NextShellMockups {
         val set = net.prototux.aare.dj.DjSet("1", "Friday drive", "all", djSongs.take(4).map { it.id }, 58 * 60.0)
         override fun all(ctx: android.content.Context) = listOf(set, net.prototux.aare.dj.DjSet("2", "Party · 2 hours", "all", List(31) { "x$it" }, 118 * 60.0))
         override fun songs(ctx: android.content.Context, set: net.prototux.aare.dj.DjSet) = djSongs.take(4)
-        override fun ready(ctx: android.content.Context) = djSongs.map { net.prototux.aare.dj.DjEntry(it, net.prototux.aare.dj.DjEntry.Status.READY) }
+        override fun ready(ctx: android.content.Context) = djSongs.mapIndexed { i, s ->
+            net.prototux.aare.dj.DjEntry(s, net.prototux.aare.dj.DjEntry.Status.READY, facts = net.prototux.aare.dj.DjFacts(124.0, true, 21, listOf(5, 6, 8, 9, 4)[i], -9f, 240.0))
+        }
         override fun plan(ctx: android.content.Context, profile: net.prototux.aare.dj.DjProfile, minutes: Int, locked: Map<Int, String>, stop: () -> Boolean) = again(ctx, djSongs.take(4))
         override fun again(ctx: android.content.Context, songs: List<net.prototux.aare.dj.DjSong>): net.prototux.aare.dj.DjPlan {
             val moves = listOf(net.prototux.aare.dj.Move.BASS_SWAP to 64, net.prototux.aare.dj.Move.LONG to 128, net.prototux.aare.dj.Move.ECHO_OUT to 32)
@@ -314,6 +322,18 @@ class NextShellMockups {
         override val preview = kotlinx.coroutines.flow.MutableStateFlow(heard)
         override fun hear(ctx: android.content.Context, from: net.prototux.aare.dj.DjSong, to: net.prototux.aare.dj.DjSong) {}
         override fun stopHearing() {}
+    }
+
+    @Test fun appsDjStats() = paparazzi.snapshot {
+        val bpms = listOf(84.0, 96.0, 104.0, 112.0, 118.0, 122.0, 124.0, 126.0, 128.0, 135.0, 142.0)
+        val songs = (0 until 160).map { i ->
+            val s = djSong(if (i < djSongs.size) djSongs[i].title else "Song $i", "Artist")
+            net.prototux.aare.dj.DjEntry(if (i < djSongs.size) djSongs[i] else s, net.prototux.aare.dj.DjEntry.Status.READY,
+                facts = net.prototux.aare.dj.DjFacts(bpms[(i * 7 + i / 3) % bpms.size], true, (i * 5 + i / 4) % 24, 6, -9f, 240.0))
+        }
+        val ids = djSongs.map { it.id }
+        val mixes = listOf(0, 0, 0, 2, 2, 1, 0, 2, 1, 3).mapIndexed { i, k -> net.prototux.aare.dj.DjMix(i.toLong(), 0, ids[k], ids[(k + 1) % 5], net.prototux.aare.dj.Move.LONG, 64) }
+        Page("apps/dj/stats") { NextDjStatsPage({ songs }, { mixes }) }
     }
 
     @Test fun appsDjSets() = paparazzi.snapshot { Page("apps/dj/sets") { NextDjSetsPage(MockSets()) } }

@@ -94,6 +94,22 @@ class NextDjSongTest {
         rule.onNodeWithText("Singing (estimate)").assertDoesNotExist()
     }
 
+    @Test fun hearItMixedIntoAnother() {
+        val other = DjEntry(DjSong(Uri.parse("content://media/2"), "Overpass", null, 200.0, "2"), DjEntry.Status.READY)
+        val heard = mutableListOf<Pair<DjSong, DjSong>>()
+        rule.setContent {
+            NextDjSongPage(entry, { _, _ -> analysis }, { _, _ -> DjSongFix() }, { _, _, _ -> }, { listOf(entry, other) },
+                kotlinx.coroutines.flow.MutableStateFlow(net.prototux.aare.dj.DjPreviewState()), { _, a, b -> heard += a to b }, {})
+        }
+        waitFor("Hear it mixed into")
+        rule.onNode(hasText("Hear it mixed into") and hasClickAction()).performClick()
+        // The song itself isn't offered.
+        rule.onAllNodes(hasText("Harbour Lights")).fetchSemanticsNodes().size.let { assertEquals(1, it) }
+        rule.onNodeWithText("Overpass").performClick()
+        rule.waitUntil(5_000) { heard.isNotEmpty() }
+        assertEquals(song to other.song, heard.single())
+    }
+
     @Test fun noSongPicked() {
         rule.setContent { NextDjSongPage(null) }
         rule.onNodeWithText("Pick a song in Your songs").assertExists()

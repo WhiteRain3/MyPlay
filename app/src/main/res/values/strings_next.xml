@@ -990,4 +990,19 @@
     <string name="next_dj_delete_set_label" translatable="false">Delete set</string>
     <string name="next_dj_delete_set_help" translatable="false">The songs stay; only this order goes</string>
     <string name="next_dj_delete_button_label" translatable="false">Delete</string>
+    <!-- DJ-APP follow-ups: energy curve, hearing from a song, numbers -->
+    <string name="next_dj_energy_curve_help" translatable="false">The set\'s energy from song to song</string>
+    <string name="next_dj_hear_into_label" translatable="false">Hear it mixed into</string>
+    <string name="next_dj_hear_into_help" translatable="false">Plays the change on the phone: use headphones</string>
+    <string name="next_dj_hear_pick_label" translatable="false">Pick a song</string>
+    <string name="next_dj_stats_label" translatable="false">Your music in numbers</string>
+    <string name="next_dj_stats_empty_help" translatable="false">Numbers show once songs are checked</string>
+    <string name="next_dj_stats_bpm_label" translatable="false">Speed (BPM)</string>
+    <string name="next_dj_stats_keys_label" translatable="false">Keys (Camelot wheel)</string>
+    <string name="next_dj_stats_keys_help" translatable="false">Neighbours on the wheel mix well into each other</string>
+    <string name="next_dj_stats_most_label" translatable="false">Mixed most</string>
+    <plurals name="next_dj_stats_mixes_label" translatable="false">
+        <item quantity="one">%1$d mix</item>
+        <item quantity="other">%1$d mixes</item>
+    </plurals>
 </resources>

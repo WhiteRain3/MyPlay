@@ -122,6 +122,18 @@ class NextDjSetsTest {
         rule.onNodeWithText("Delete set").assertExists()
     }
 
+    @Test fun theSetsEnergyCurve() {
+        val f = object : DjSetsData by Fake() {
+            override fun ready(ctx: Context) = listOf(a to 3, b to 6, c to 9).map { (s, e) ->
+                DjEntry(s, DjEntry.Status.READY, facts = net.prototux.aare.dj.DjFacts(120.0, true, 21, e, -9f, 200.0))
+            }
+        }
+        rule.setContent { NextDjSetPage(f, null) }
+        rule.onNodeWithText("Plan a set").performClick()
+        waitFor("3. Overpass")
+        rule.onNodeWithTag("dj-energy").assertExists()
+    }
+
     @Test fun moved() {
         assertEquals(listOf(2, 1, 3), djMoved(listOf(1, 2, 3), 0, 1))
         assertEquals(listOf(1, 2, 3), djMoved(listOf(1, 2, 3), 2, 3))

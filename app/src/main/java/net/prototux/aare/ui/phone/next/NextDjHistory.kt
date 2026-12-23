@@ -55,6 +55,9 @@ import net.prototux.aare.dj.Move
 import net.prototux.aare.dj.PhoneSongs
 import net.prototux.aare.dj.djSource
 
+/** Where the DJ pages read storage: the IO threads, or at once in screenshots. */
+internal val LocalDjIo = androidx.compose.runtime.staticCompositionLocalOf<kotlinx.coroutines.CoroutineDispatcher> { Dispatchers.IO }
+
 internal fun djMoveRes(m: Move): Int = when (m) {
     Move.BASS_SWAP -> R.string.next_dj_move_bass_swap_label
     Move.FILTER -> R.string.next_dj_move_filter_label
@@ -142,12 +145,13 @@ fun NextDjHistoryPage(
     stop: () -> Unit = DjPreview::stop,
 ) {
     val ctx = LocalContext.current
+    val io = LocalDjIo.current
     val scope = rememberCoroutineScope()
     var again by remember { mutableIntStateOf(0) }
     val mixes by produceState<List<DjMix>?>(null, again) {
-        value = withContext(Dispatchers.IO) { runCatching { history(ctx).recent(200) }.getOrDefault(emptyList()) }
+        value = withContext(io) { runCatching { history(ctx).recent(200) }.getOrDefault(emptyList()) }
     }
-    val byId by produceState<Map<String, DjSong>>(emptyMap()) { value = withContext(Dispatchers.IO) { songs(ctx) } }
+    val byId by produceState<Map<String, DjSong>>(emptyMap()) { value = withContext(io) { songs(ctx) } }
     val heard by preview.collectAsState()
     var clearing by remember { mutableStateOf(false) }
     DisposableEffect(Unit) { onDispose { stop() } }

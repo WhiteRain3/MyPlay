@@ -42,6 +42,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.Dispatchers
@@ -118,8 +120,9 @@ private fun profileRes(p: DjProfile): Int = when (p) {
 @Composable
 internal fun NextDjSetsPage(data: DjSetsData = PhoneDjSets) {
     val ctx = LocalContext.current
+    val io = LocalDjIo.current
     val nav = LocalNextNavigator.current
-    val sets by produceState<List<DjSet>?>(null) { value = withContext(Dispatchers.IO) { runCatching { data.all(ctx) }.getOrDefault(emptyList()) } }
+    val sets by produceState<List<DjSet>?>(null) { value = withContext(io) { runCatching { data.all(ctx) }.getOrDefault(emptyList()) } }
     LazyColumn(
         Modifier.fillMaxSize().testTag("next-page-apps/dj/sets"),
         state = rememberNextListState(),
@@ -157,6 +160,7 @@ internal fun NextDjSetsPage(data: DjSetsData = PhoneDjSets) {
 @Composable
 internal fun NextDjSetPage(data: DjSetsData = PhoneDjSets, open: DjSet? = DjOpenSet.set) {
     val ctx = LocalContext.current
+    val io = LocalDjIo.current
     val nav = LocalNextNavigator.current
     val scope = rememberCoroutineScope()
     var plan by remember { mutableStateOf<DjPlan?>(null) }
@@ -171,12 +175,12 @@ internal fun NextDjSetPage(data: DjSetsData = PhoneDjSets, open: DjSet? = DjOpen
     var nothing by remember { mutableStateOf(false) }
     val stop = remember { AtomicBoolean(false) }
     val heard by data.preview.collectAsState()
-    val ready by produceState<List<DjEntry>>(emptyList()) { value = withContext(Dispatchers.IO) { runCatching { data.ready(ctx) }.getOrDefault(emptyList()) } }
+    val ready by produceState<List<DjEntry>>(emptyList()) { value = withContext(io) { runCatching { data.ready(ctx) }.getOrDefault(emptyList()) } }
     DisposableEffect(Unit) { onDispose { stop.set(true); data.stopHearing() } }
     // An open set: its songs as saved, and how each goes into the next now.
     androidx.compose.runtime.LaunchedEffect(open) {
         if (open != null) {
-            plan = withContext(Dispatchers.IO) { runCatching { data.again(ctx, data.songs(ctx, open)) }.getOrNull() }
+            plan = withContext(io) { runCatching { data.again(ctx, data.songs(ctx, open)) }.getOrNull() }
             busy = false
         }
     }
@@ -185,7 +189,7 @@ internal fun NextDjSetPage(data: DjSetsData = PhoneDjSets, open: DjSet? = DjOpen
             (first?.let { mapOf(0 to it) } ?: emptyMap())
         busy = true; nothing = false
         scope.launch {
-            val p = withContext(Dispatchers.IO) { runCatching { data.plan(ctx, profile, minutes, keep) { stop.get() } }.getOrNull() }
+            val p = withContext(io) { runCatching { data.plan(ctx, profile, minutes, keep) { stop.get() } }.getOrNull() }
             busy = false
             if (p == null) nothing = true else plan = p
         }
@@ -193,7 +197,7 @@ internal fun NextDjSetPage(data: DjSetsData = PhoneDjSets, open: DjSet? = DjOpen
     fun reorder(songs: List<DjSong>) {
         busy = true
         scope.launch {
-            val p = withContext(Dispatchers.IO) { runCatching { data.again(ctx, songs) }.getOrNull() }
+            val p = withContext(io) { runCatching { data.again(ctx, songs) }.getOrNull() }
             busy = false
             if (p != null) plan = p
         }
@@ -237,6 +241,9 @@ internal fun NextDjSetPage(data: DjSetsData = PhoneDjSets, open: DjSet? = DjOpen
             item { NextSection(djSetLine(ctx, p.songs.size, p.seconds)) }
             item {
                 NextCard(Modifier.testTag("dj-plan")) {
+                    val energy = ready.associate { it.song.id to it.facts?.energy }
+                    DjEnergyCurve(p.songs.map { energy[it.id] })
+                    NextDivider(0.dp)
                     p.songs.forEachIndexed { i, s ->
                         if (i > 0) {
                             val m = p.mixes.getOrNull(i - 1)?.takeIf { it.from == p.songs[i - 1].id && it.to == s.id }
@@ -278,7 +285,7 @@ internal fun NextDjSetPage(data: DjSetsData = PhoneDjSets, open: DjSet? = DjOpen
             stringResource(R.string.next_dj_save_button_label), onDismiss = { naming = false }, maxLength = 60) { name ->
             naming = false
             if (p != null && name.isNotBlank()) scope.launch {
-                saved = withContext(Dispatchers.IO) { runCatching { data.save(ctx, name.trim(), p, saved?.id) }.getOrNull() } ?: saved
+                saved = withContext(io) { runCatching { data.save(ctx, name.trim(), p, saved?.id) }.getOrNull() } ?: saved
             }
         }
     }
@@ -287,10 +294,32 @@ internal fun NextDjSetPage(data: DjSetsData = PhoneDjSets, open: DjSet? = DjOpen
         onConfirm = {
             deleting = false
             val s = saved ?: return@NextConfirm
-            scope.launch { withContext(Dispatchers.IO) { runCatching { data.delete(ctx, s) } }; nav.back() }
+            scope.launch { withContext(io) { runCatching { data.delete(ctx, s) } }; nav.back() }
         },
         onDismiss = { deleting = false }, danger = true,
     )
+}
+
+/** The set's energy from song to song, 1 to 10; unknown songs are skipped. Nothing with under two known. */
+@Composable
+internal fun DjEnergyCurve(energy: List<Int?>) {
+    val known = energy.withIndex().filter { it.value != null && it.value in 1..10 }
+    if (known.size < 2) return
+    val line = NextColors.Ok
+    val grid = NextColors.Edge2
+    val words = stringResource(R.string.next_dj_energy_curve_help)
+    androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(70.dp).padding(horizontal = 16.dp, vertical = 10.dp).testTag("dj-energy")
+        .then(Modifier.semantics { contentDescription = words })) {
+        drawLine(grid, androidx.compose.ui.geometry.Offset(0f, size.height / 2), androidx.compose.ui.geometry.Offset(size.width, size.height / 2), 1f)
+        val path = androidx.compose.ui.graphics.Path()
+        val last = (energy.size - 1).coerceAtLeast(1).toFloat()
+        known.forEachIndexed { k, (i, e) ->
+            val x = i / last * size.width
+            val y = size.height - (e!! - 1) / 9f * size.height
+            if (k == 0) path.moveTo(x, y) else path.lineTo(x, y)
+        }
+        drawPath(path, line, style = androidx.compose.ui.graphics.drawscope.Stroke(4f))
+    }
 }
 
 @Composable

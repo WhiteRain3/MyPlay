@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Album
+import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.CreateNewFolder
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.GraphicEq
@@ -156,6 +157,8 @@ fun NextDjPage(
                 NextDivider()
                 NextValueRow(stringResource(R.string.next_dj_history_label), null, Icons.Outlined.History,
                     note = RowNote.Help(stringResource(R.string.next_dj_history_help))) { nav.open("apps/dj/history") }
+                NextDivider()
+                NextValueRow(stringResource(R.string.next_dj_stats_label), null, Icons.Outlined.BarChart) { nav.open("apps/dj/stats") }
             }
             Spacer(Modifier.height(12.dp))
         }

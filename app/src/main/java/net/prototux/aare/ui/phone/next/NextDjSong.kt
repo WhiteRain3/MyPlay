@@ -22,10 +22,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Login
 import androidx.compose.material.icons.automirrored.outlined.Logout
+import androidx.compose.material.icons.outlined.Headphones
 import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.produceState
@@ -55,6 +57,9 @@ import net.prototux.aare.dj.DjEntry
 import net.prototux.aare.dj.DjFixes
 import net.prototux.aare.dj.DjLibrary
 import net.prototux.aare.dj.DjSongFix
+import net.prototux.aare.dj.DjSong
+import net.prototux.aare.dj.DjPreview
+import net.prototux.aare.dj.DjPreviewState
 import net.prototux.aare.dj.Keys
 import net.prototux.aare.dj.Part
 import net.prototux.aare.dj.SongAnalysis
@@ -115,16 +120,26 @@ fun NextDjSongPage(
     analysis: (Context, String) -> SongAnalysis? = DjLibrary::analysis,
     readFix: (Context, String) -> DjSongFix = { c, id -> DjFixes.of(c).get(id) },
     writeFix: (Context, String, DjSongFix) -> Unit = { c, id, f -> DjFixes.of(c).put(id, f) },
+    others: (Context) -> List<DjEntry> = { c -> DjLibrary.songs(c).filter { it.status == DjEntry.Status.READY } },
+    preview: kotlinx.coroutines.flow.StateFlow<DjPreviewState> = DjPreview.state,
+    hear: (Context, DjSong, DjSong) -> Unit = DjPreview::play,
+    stopHearing: () -> Unit = DjPreview::stop,
 ) {
     val ctx = LocalContext.current
+    val io = LocalDjIo.current
     val scope = rememberCoroutineScope()
     var changed by remember { mutableIntStateOf(0) }
     val id = entry?.song?.id
     val a by produceState<SongAnalysis?>(null, id, changed) {
-        value = id?.let { withContext(Dispatchers.IO) { runCatching { analysis(ctx, it) }.getOrNull() } }
+        value = id?.let { withContext(io) { runCatching { analysis(ctx, it) }.getOrNull() } }
     }
     val fix by produceState<DjSongFix?>(null, id, changed) {
-        value = id?.let { withContext(Dispatchers.IO) { runCatching { readFix(ctx, it) }.getOrDefault(DjSongFix()) } }
+        value = id?.let { withContext(io) { runCatching { readFix(ctx, it) }.getOrDefault(DjSongFix()) } }
+    }
+    val heard by preview.collectAsState()
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { stopHearing() } }
+    val nexts by produceState<List<DjEntry>>(emptyList(), id) {
+        value = if (id == null) emptyList() else withContext(io) { runCatching { others(ctx).filter { it.song.id != id } }.getOrDefault(emptyList()) }
     }
     fun save(f: DjSongFix) {
         val i = id ?: return
@@ -145,6 +160,11 @@ fun NextDjSongPage(
                 modifier = Modifier.padding(start = 4.dp))
             val sub = listOfNotNull(entry.song.artist?.takeIf { it.isNotBlank() }, djClock(a?.duration ?: entry.song.seconds)).joinToString(" · ")
             Text(sub, style = NextType.Value, color = NextColors.Text2, modifier = Modifier.padding(start = 4.dp, top = 2.dp, bottom = 12.dp))
+        }
+        item {
+            val names = nexts.associate { it.song.id to it.song.title } + (entry.song.id to entry.song.title)
+            val gone = stringResource(R.string.next_dj_song_gone_label)
+            DjPreviewCard(heard, { i -> i?.let { names[it] } ?: gone }, stopHearing)
         }
         if (entry.status == DjEntry.Status.CANT_MIX) {
             item {
@@ -239,6 +259,16 @@ fun NextDjSongPage(
                         note = RowNote.Help(stringResource(R.string.next_dj_often_help)), info = stringResource(R.string.next_dj_often_info))
                 }
                 NextGroup(rows)
+            }
+            // Hearing it go into another ready song, on the phone (headphones, at home).
+            if (entry.status == DjEntry.Status.READY && nexts.isNotEmpty()) item {
+                Spacer(Modifier.height(12.dp))
+                NextCard {
+                    NextPickerRow(stringResource(R.string.next_dj_hear_into_label), listOf(Choice<String?>(null, stringResource(R.string.next_dj_hear_pick_label))) +
+                        nexts.map { Choice<String?>(it.song.id, it.song.title) }, null,
+                        { to -> nexts.firstOrNull { it.song.id == to }?.let { hear(ctx, entry.song, it.song) } },
+                        icon = Icons.Outlined.Headphones, note = RowNote.Help(stringResource(R.string.next_dj_hear_into_help)))
+                }
             }
         }
     }

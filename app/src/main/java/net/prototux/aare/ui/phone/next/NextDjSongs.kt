@@ -120,12 +120,13 @@ fun NextDjSongsPage(
     retry: (Context, String) -> Unit = { c, id -> DjLibrary.retry(c, id); DjCheck.checkNow(c) },
 ) {
     val ctx = LocalContext.current
+    val io = LocalDjIo.current
     val scope = rememberCoroutineScope()
     val state by check.collectAsState()
     var again by remember { mutableIntStateOf(0) }
     // Read again as the check moves on: a song done, one started, a run over.
     val all by produceState<List<DjEntry>?>(null, state.ready, state.cantMix, state.toCheck, state.checking, again) {
-        value = withContext(Dispatchers.IO) { runCatching { load(ctx) }.getOrDefault(emptyList()) }
+        value = withContext(io) { runCatching { load(ctx) }.getOrDefault(emptyList()) }
     }
     val settings = remember { Settings(ctx) }
     val hidden by rememberSetting(KEY_DJ_HIDDEN) { djHidden }
