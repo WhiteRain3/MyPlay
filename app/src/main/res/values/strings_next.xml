@@ -899,8 +899,8 @@
     <string name="next_dj_tempo_double_label" translatable="false">Double: %1$d</string>
     <string name="next_dj_tempo_half_label" translatable="false">Half: %1$d</string>
     <string name="next_dj_often_label" translatable="false">How often</string>
-    <string name="next_dj_often_help" translatable="false">Never leaves it out of Auto DJ</string>
-    <string name="next_dj_often_info" translatable="false">Counts from the next start of Auto DJ. You can still pick the song by hand on the two decks. If every song is set to Never, Auto DJ plays them all.</string>
+    <string name="next_dj_often_help" translatable="false">More often, normal, or never in Auto DJ</string>
+    <string name="next_dj_often_info" translatable="false">More often: chosen before others, and it may come again after 20 other songs. Never: left out from the next start of Auto DJ, though you can still pick it by hand on the two decks. If every song is set to Never, Auto DJ plays them all.</string>
     <string name="next_dj_often_normal_label" translatable="false">Normal</string>
     <string name="next_dj_often_never_label" translatable="false">Never</string>
     <!-- DJ-APP stage 5: mix history, and hearing a mix on the phone -->
@@ -938,4 +938,13 @@
     <string name="next_dj_preview_busy_help" translatable="false">Not while Auto DJ plays or a car is connected</string>
     <string name="next_dj_preview_failed_label" translatable="false">Can\'t play this mix</string>
     <string name="next_dj_preview_failed_help" translatable="false">A song can\'t be read, or there\'s no room or sound</string>
+    <string name="next_dj_often_more_label" translatable="false">More often</string>
+    <string name="next_dj_mix_in_label" translatable="false">Mix in from</string>
+    <string name="next_dj_mix_in_help" translatable="false">Where it takes over when it comes in</string>
+    <string name="next_dj_mix_out_label" translatable="false">Mix out from</string>
+    <string name="next_dj_mix_out_help" translatable="false">Where it hands over to the next song</string>
+    <string name="next_dj_mix_points_info" translatable="false">The nearest bar counts. A point the mix can\'t keep is passed over, and pushing Next on the car doesn\'t wait for it.</string>
+    <string name="next_dj_point_found_label" translatable="false">As found</string>
+    <string name="next_dj_point_part_label" translatable="false">%1$s at %2$s</string>
+    <string name="next_dj_point_at_label" translatable="false">At %1$s</string>
 </resources>

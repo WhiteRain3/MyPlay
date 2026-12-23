@@ -60,8 +60,21 @@ class NextDjSongTest {
         rule.onNode(hasText("How often") and hasClickAction()).performClick()
         rule.onNodeWithText("Never").performClick()
         rule.waitUntil(5_000) { saved.last().weight == DjSongFix.Weight.NEVER }
-        // "More often" isn't offered yet: it does nothing until stage 2.
-        rule.onNodeWithText("More often").assertDoesNotExist()
+        rule.onNode(hasText("How often") and hasClickAction()).performClick()
+        rule.onNodeWithText("More often").performClick()
+        rule.waitUntil(5_000) { saved.last().weight == DjSongFix.Weight.MORE }
+    }
+
+    @Test fun mixPointsFromTheParts() {
+        val saved = mutableListOf<DjSongFix>()
+        rule.setContent { NextDjSongPage(entry, { _, _ -> analysis }, { _, _ -> saved.lastOrNull() ?: DjSongFix() }, { _, _, f -> saved += f }) }
+        waitFor("Mix in from")
+        rule.onNode(hasText("Mix in from") and hasClickAction()).performClick()
+        rule.onNodeWithText("Peak at 0:16").performClick()
+        rule.waitUntil(5_000) { saved.lastOrNull()?.mixIn == 16.0 }
+        rule.onNode(hasText("Mix out from") and hasClickAction()).performClick()
+        rule.onNodeWithText("Intro at 0:00").performClick()
+        rule.waitUntil(5_000) { saved.last().mixOut == 0.0 && saved.last().mixIn == 16.0 }
     }
 
     @Test fun singingIsShownAsAnEstimate() {
@@ -97,5 +110,6 @@ class NextDjSongTest {
         assertEquals("5:48", djClock(348.4))
         assertEquals("0:00", djClock(-1.0))
         assertEquals(62.0, djFoundBpm(124.0, 2.0), 0.0)
+        assertEquals(listOf(0.0 to Part.Kind.INTRO, 16.0 to Part.Kind.PEAK), djPoints(analysis))
     }
 }

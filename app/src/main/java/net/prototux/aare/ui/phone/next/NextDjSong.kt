@@ -20,6 +20,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Login
+import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Text
@@ -69,6 +71,11 @@ internal fun djSpans(a: SongAnalysis): List<DjSpan> {
     return a.parts.map { DjSpan(it.kind, g.timeAt(it.beat), g.timeAt(it.end)) }.filter { it.to > it.from }
 }
 
+/** Places to mix at: where each part starts, else the found cues; in seconds, in order. Pure. */
+internal fun djPoints(a: SongAnalysis, spans: List<DjSpan> = djSpans(a)): List<Pair<Double, Part.Kind?>> =
+    if (spans.isNotEmpty()) spans.map { it.from to it.kind }.distinctBy { it.first }
+    else a.cues.map { it.time to null }.distinctBy { it.first }.sortedBy { it.first }
+
 /** "5:48". Pure. */
 internal fun djClock(seconds: Double): String {
     val s = Math.round(seconds.coerceAtLeast(0.0)).toInt()
@@ -97,7 +104,7 @@ private fun partName(k: Part.Kind): Int = when (k) {
 
 /**
  * Apps › DJ › one song (DJ-APP stage 2): its picture with its parts and where somebody seems to sing,
- * tempo, key, energy and loudness, and the owner's fixes: the tempo halved or doubled, and Never. The
+ * tempo, key, energy and loudness, and the owner's fixes: the tempo halved or doubled, where it mixes in and out, and how often it plays. The
  * analysis and fixes are read and written off the main thread; [analysis], [readFix] and [writeFix] are
  * only replaced in tests.
  */
@@ -152,7 +159,7 @@ fun NextDjSongPage(
                     val spans = djSpans(an)
                     val sung = an.sung()
                     val words = stringResource(R.string.next_dj_wave_help)
-                    Wave(an, spans, sung, Modifier.semantics { contentDescription = words })
+                    Wave(an, spans, sung, listOfNotNull(fix?.mixIn, fix?.mixOut), Modifier.semantics { contentDescription = words })
                     FlowRow(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         spans.map { it.kind }.distinct().sortedBy { it.ordinal }.forEach { k ->
@@ -200,12 +207,34 @@ fun NextDjSongPage(
                     ), f.tempoFactor, { save(f.copy(tempoFactor = it)) }, default = 1.0, icon = Icons.Outlined.Speed,
                         note = RowNote.Help(stringResource(R.string.next_dj_tempo_help)))
                 }
+                if (an != null && an.grid != null) {
+                    val points = djPoints(an)
+                    val found = stringResource(R.string.next_dj_point_found_label)
+                    @Composable
+                    fun choices(now: Double?): List<Choice<Double?>> {
+                        val l = listOf<Choice<Double?>>(Choice(null, found)) + points.map { (t, k) ->
+                            Choice<Double?>(t, if (k != null) stringResource(R.string.next_dj_point_part_label, stringResource(partName(k)), djClock(t))
+                                else stringResource(R.string.next_dj_point_at_label, djClock(t)))
+                        }
+                        // A point set before, not one of these: keep it in the list so it can be seen.
+                        return if (now == null || l.any { it.value == now }) l else l + Choice<Double?>(now, stringResource(R.string.next_dj_point_at_label, djClock(now)))
+                    }
+                    rows += {
+                        NextPickerRow(stringResource(R.string.next_dj_mix_in_label), choices(f.mixIn), f.mixIn, { save(f.copy(mixIn = it)) },
+                            default = null, icon = Icons.AutoMirrored.Outlined.Login, note = RowNote.Help(stringResource(R.string.next_dj_mix_in_help)))
+                    }
+                    rows += {
+                        NextPickerRow(stringResource(R.string.next_dj_mix_out_label), choices(f.mixOut), f.mixOut, { save(f.copy(mixOut = it)) },
+                            default = null, icon = Icons.AutoMirrored.Outlined.Logout, note = RowNote.Help(stringResource(R.string.next_dj_mix_out_help)),
+                            info = stringResource(R.string.next_dj_mix_points_info))
+                    }
+                }
                 rows += {
-                    // MORE is kept for later: it does nothing yet.
                     NextPickerRow(stringResource(R.string.next_dj_often_label), listOf(
                         Choice(DjSongFix.Weight.NORMAL, stringResource(R.string.next_dj_often_normal_label)),
+                        Choice(DjSongFix.Weight.MORE, stringResource(R.string.next_dj_often_more_label)),
                         Choice(DjSongFix.Weight.NEVER, stringResource(R.string.next_dj_often_never_label)),
-                    ), if (f.weight == DjSongFix.Weight.NEVER) DjSongFix.Weight.NEVER else DjSongFix.Weight.NORMAL, { save(f.copy(weight = it)) },
+                    ), f.weight, { save(f.copy(weight = it)) },
                         default = DjSongFix.Weight.NORMAL, icon = Icons.Outlined.Tune,
                         note = RowNote.Help(stringResource(R.string.next_dj_often_help)), info = stringResource(R.string.next_dj_often_info))
                 }
@@ -216,9 +245,10 @@ fun NextDjSongPage(
 }
 
 @Composable
-private fun Wave(a: SongAnalysis, spans: List<DjSpan>, sung: List<ClosedFloatingPointRange<Double>>, modifier: Modifier) {
+private fun Wave(a: SongAnalysis, spans: List<DjSpan>, sung: List<ClosedFloatingPointRange<Double>>, marks: List<Double>, modifier: Modifier) {
     val plain = NextColors.Text3
     val voice = NextColors.Text2
+    val mark = NextColors.Int
     Canvas(modifier.fillMaxWidth().height(120.dp).padding(horizontal = 16.dp, vertical = 12.dp)) {
         val frames = a.wave.size / 2
         if (frames == 0 || a.duration <= 0) return@Canvas
@@ -239,6 +269,11 @@ private fun Wave(a: SongAnalysis, spans: List<DjSpan>, sung: List<ClosedFloating
             val x0 = (r.start / a.duration).toFloat().coerceIn(0f, 1f) * size.width
             val x1 = (r.endInclusive / a.duration).toFloat().coerceIn(0f, 1f) * size.width
             if (x1 > x0) drawRoundRect(voice, Offset(x0, size.height * 0.86f), Size(x1 - x0, 6f), CornerRadius(3f))
+        }
+        // The owner's mix in and mix out points.
+        marks.forEach { t ->
+            val x = (t / a.duration).toFloat().coerceIn(0f, 1f) * size.width
+            drawLine(mark, Offset(x, 0f), Offset(x, top), 3f)
         }
     }
 }
