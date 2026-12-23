@@ -57,6 +57,11 @@ class SongDecoderTest {
         assertEquals("nothing is left on the storage", 0, dir.listFiles().orEmpty().size)
     }
 
+    @Test fun `protected songs are told by their flags`() {
+        assertTrue(SongDecoder.locked(android.media.MediaExtractor.SAMPLE_FLAG_ENCRYPTED or android.media.MediaExtractor.SAMPLE_FLAG_SYNC))
+        assertTrue(!SongDecoder.locked(android.media.MediaExtractor.SAMPLE_FLAG_SYNC) && !SongDecoder.locked(-1))
+    }
+
     @Test fun `a song longer than one piece`() {
         val s = DecodedSong(dir, 10)
         val n = DecodedSong.PIECE + 5000

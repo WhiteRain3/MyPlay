@@ -9,14 +9,24 @@ import android.content.Context
 import android.os.Build
 import android.os.PowerManager
 import android.os.Process
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 import net.prototux.aare.DiagLog
 import net.prototux.aare.Settings
 
 /** How far the songs of the chosen source have been looked at. [known] is false until counted. */
-data class DjCheckState(val known: Boolean = false, val ready: Int = 0, val toCheck: Int = 0, val cantMix: Int = 0, val running: Boolean = false, val allowed: Boolean = true) {
+data class DjCheckState(val known: Boolean = false, val ready: Int = 0, val toCheck: Int = 0, val cantMix: Int = 0, val running: Boolean = false, val allowed: Boolean = true,
+    /** The [DjSong.id] being looked at. */
+    val checking: String? = null,
+    /** Running because the owner asked ([DjCheck.checkNow]), not because the phone charges. */
+    val asked: Boolean = false,
+    /** When a song was last looked at, as clock time in ms. */
+    val lastChecked: Long? = null,
+) {
     val total: Int get() = ready + toCheck + cantMix
 }
 
@@ -41,14 +51,27 @@ object DjCheck {
     }
 
     internal fun count(songs: List<DjSong>, store: AnalysisStore, allowed: Boolean = true) {
-        val bad = songs.count { store.isBad(it.id) }
         val ready = songs.count { store.has(it.id) }
-        _state.value = _state.value.copy(known = true, ready = ready, cantMix = bad, toCheck = songs.size - ready - bad, allowed = allowed)
+        val bad = songs.count { !store.has(it.id) && store.why(it.id) != null }
+        _state.update { it.copy(known = true, ready = ready, cantMix = bad, toCheck = songs.size - ready - bad, allowed = allowed, lastChecked = store.lastLooked) }
     }
 
-    internal fun running(on: Boolean) { _state.value = _state.value.copy(running = on) }
+    internal fun running(on: Boolean, asked: Boolean = false) = _state.update { it.copy(running = on, asked = on && asked, checking = null) }
 
-    private fun schedule(app: Context) {
+    /**
+     * Looks at the songs now, charging or not, until all are done, the phone gets warm or [stopNow]. Android may
+     * break it off when the app is left; what remains waits for the charger. Nothing happens when it already runs.
+     */
+    fun checkNow(context: Context) {
+        val app = context.applicationContext
+        // A deadline of now, and nothing to wait for.
+        app.getSystemService(JobScheduler::class.java)?.schedule(JobInfo.Builder(NOW, ComponentName(app, DjCheckService::class.java)).setOverrideDeadline(0).build())
+    }
+
+    /** Ends what [checkNow] began. */
+    fun stopNow(context: Context) { context.applicationContext.getSystemService(JobScheduler::class.java)?.cancel(NOW) }
+
+    internal fun schedule(app: Context) {
         val jobs = app.getSystemService(JobScheduler::class.java) ?: return
         if (jobs.getPendingJob(JOB) != null) return
         jobs.schedule(JobInfo.Builder(JOB, ComponentName(app, DjCheckService::class.java)).setRequiresCharging(true).build())
@@ -58,39 +81,58 @@ object DjCheck {
      * Looks at each song not yet looked at. Stops when [stop] says so; true when all are done.
      */
     internal fun work(songs: List<DjSong>, store: AnalysisStore, decoder: DjDecoder, stop: () -> Boolean): Boolean {
-        for (s in songs) {
-            if (stop()) return false
-            if (store.has(s.id) || store.isBad(s.id)) continue
-            val got = decoder.decode(s, {}, stop)
-            val pcm = got.pcm
-            if (pcm != null) {
-                val a = try { runCatching { analyse(pcm, DjPlayback.RATE, stop) }.getOrNull() } finally { pcm.close() }
-                if (a != null) store.put(s.id, a) else if (stop()) return false
-            } else when (got.why) {
-                SongDecoder.Problem.NO_SPACE, SongDecoder.Problem.CANCELLED -> return false
-                else -> store.markBad(s.id)
-            }
+        count(songs, store)
+        try {
+            return songs.all { s -> !stop() && (store.has(s.id) || store.why(s.id) != null || one(s, store, decoder, stop)) }
+        } finally {
+            // The player learns songs too, meanwhile.
             count(songs, store)
+        }
+    }
+
+    /** False when it was broken off, or there is no room. */
+    private fun one(s: DjSong, store: AnalysisStore, decoder: DjDecoder, stop: () -> Boolean): Boolean {
+        _state.update { it.copy(checking = s.id) }
+        val got = decoder.decode(s, {}, stop)
+        val pcm = got.pcm
+        if (pcm != null) {
+            val a = try { look(s, pcm, DjPlayback.RATE, store, stop) } finally { pcm.close() }
+            if (a == null && stop()) return false
+        } else store.markBad(s.id, (got.why ?: return false).cantMix ?: return false)
+        _state.update {
+            val ready = store.has(s.id)
+            it.copy(ready = it.ready + if (ready) 1 else 0, cantMix = it.cantMix + if (ready) 0 else 1, toCheck = it.toCheck - 1, lastChecked = store.lastLooked)
         }
         return true
     }
 
     private const val JOB = 0x0D1
+    internal const val NOW = 0x0D2
 }
 
+/** Android starts it when the phone charges, or at once for [DjCheck.checkNow]. One look at a time. */
 class DjCheckService : JobService() {
-    @Volatile private var stopped = false
+    private val stops = ConcurrentHashMap<Int, AtomicBoolean>()
 
     override fun onStartJob(params: JobParameters): Boolean {
         val app = applicationContext
-        stopped = false
+        val asked = params.jobId == DjCheck.NOW
+        // The other one is at it. What it leaves over, it leaves to the next charge.
+        if (!busy.compareAndSet(false, true)) return false
+        val stopped = AtomicBoolean().also { stops[params.jobId] = it }
         Thread({
             Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND)
-            DjCheck.running(true)
-            val done = runCatching { DjCheck.work(PhoneSongs(app).songs(Settings(app).djSource), Dj.store(app), Dj.decoder(app)) { stopped || hot() } }.getOrDefault(true)
-            DjCheck.running(false)
+            DjCheck.running(true, asked)
+            val done = try {
+                runCatching { DjCheck.work(PhoneSongs(app).songs(Settings(app).djSource), Dj.store(app), Dj.decoder(app)) { stopped.get() || hot() } }.getOrDefault(true)
+            } finally {
+                DjCheck.running(false)
+                busy.set(false)
+            }
             DiagLog.add("dj: looked at songs, ${if (done) "done" else "more later"} (${DjCheck.state.value.ready} ready, ${DjCheck.state.value.toCheck} to go)")
-            if (!stopped) jobFinished(params, !done)
+            // Asked for, and too warm or no room: not again by itself, but at the next charge.
+            if (asked && !done) DjCheck.schedule(app)
+            if (!stopped.get()) jobFinished(params, !done && !asked)
         }, "myplay-dj-check").start()
         return true
     }
@@ -99,5 +141,11 @@ class DjCheckService : JobService() {
     private fun hot(): Boolean = Build.VERSION.SDK_INT >= 29 &&
         (getSystemService(PowerManager::class.java)?.currentThermalStatus ?: 0) >= PowerManager.THERMAL_STATUS_MODERATE
 
-    override fun onStopJob(params: JobParameters): Boolean { stopped = true; return true }
+    /** Android ends it, or [DjCheck.stopNow]. What was asked for does not come back by itself. */
+    override fun onStopJob(params: JobParameters): Boolean {
+        stops[params.jobId]?.set(true)
+        return params.jobId != DjCheck.NOW
+    }
+
+    private companion object { val busy = AtomicBoolean() }
 }

@@ -275,7 +275,7 @@ class DjPlayback(
             SongDecoder.Problem.CANCELLED, null -> return true
             // Not the song's fault: do not hold it against it, and do not try them all.
             SongDecoder.Problem.NO_SPACE -> { problemLater(mine); return true }
-            else -> { store.markBad(s.id); q.failed(s) }
+            else -> { why.cantMix?.let { store.markBad(s.id, it) }; q.failed(s) }
         }
         main.post { if (mine == run) set(state.copy(cantMix = q.unplayable)) }
         return false
@@ -289,7 +289,7 @@ class DjPlayback(
     }
 
     internal fun learn(s: DjSong, pcm: Pcm, cancelled: () -> Boolean): SongAnalysis? =
-        runCatching { analyse(pcm, rate, cancelled) }.getOrNull()?.also { store.put(s.id, it) }
+        look(s, pcm, rate, store, cancelled)
 
     /** Gets [wanted], or else the best song to follow, ready to be mixed in. Main thread. */
     private fun fetch(wanted: DjSong?, thenMix: Boolean) {
