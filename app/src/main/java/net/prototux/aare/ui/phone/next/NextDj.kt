@@ -98,6 +98,7 @@ fun NextDjPage(
 ) {
     val nav = LocalNextNavigator.current
     val ctx = LocalContext.current
+    val io = LocalDjIo.current
     val settings = remember { Settings(ctx) }
     val phone = remember(songs) { songs ?: PhoneSongs(ctx.applicationContext) }
     val source by rememberSetting("myplay_dj_source") { djSource }
@@ -109,7 +110,7 @@ fun NextDjPage(
     val askMusic = rememberPermission(MUSIC_PERMISSION)
     val state by check.collectAsState()
     val sources by produceState<List<DjSource>?>(null, folders, musicOk) {
-        value = withContext(Dispatchers.IO) {
+        value = withContext(io) {
             runCatching { phone.sources(folders) }.getOrNull()?.plus(runCatching { sets(ctx) }.getOrDefault(emptyList()).map { DjSource(it.playId, it.name, it.songs.size) })
         }
     }

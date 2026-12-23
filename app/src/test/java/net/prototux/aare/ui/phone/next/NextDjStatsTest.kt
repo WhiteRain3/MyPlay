@@ -40,14 +40,14 @@ class NextDjStatsTest {
     }
 
     @Test fun thePage() {
-        rule.setContent { NextDjStatsPage({ songs }, { mixes }) }
+        rule.setDjContent { NextDjStatsPage({ songs }, { mixes }) }
         rule.waitUntil(5_000) { rule.onAllNodes(hasText("Mixed most")).fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithText("Speed (BPM)").assertExists()
         rule.onNodeWithText("3 mixes").assertExists()
     }
 
     @Test fun nothingChecked() {
-        rule.setContent { NextDjStatsPage({ emptyList() }, { emptyList() }) }
+        rule.setDjContent { NextDjStatsPage({ emptyList() }, { emptyList() }) }
         rule.waitUntil(5_000) { rule.onAllNodes(hasText("Numbers show once songs are checked")).fetchSemanticsNodes().isNotEmpty() }
     }
 }

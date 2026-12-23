@@ -45,7 +45,7 @@ class NextDjHistoryTest {
 
     @Test fun eachMixWithItsMove() {
         val h = history()
-        rule.setContent { NextDjHistoryPage({ h }, { songs }, MutableStateFlow(DjPreviewState()), { _, _, _ -> }, {}) }
+        rule.setDjContent { NextDjHistoryPage({ h }, { songs }, MutableStateFlow(DjPreviewState()), { _, _, _ -> }, {}) }
         waitFor("Harbour Lights → Overpass")
         rule.onNodeWithText("Today").assertExists()
         rule.onNodeWithText("Overpass → A song no longer here").assertExists()
@@ -56,7 +56,7 @@ class NextDjHistoryTest {
     @Test fun thumbsAreSaved() {
         val h = history()
         val first = h.recent().last()
-        rule.setContent { NextDjHistoryPage({ h }, { songs }, MutableStateFlow(DjPreviewState()), { _, _, _ -> }, {}) }
+        rule.setDjContent { NextDjHistoryPage({ h }, { songs }, MutableStateFlow(DjPreviewState()), { _, _, _ -> }, {}) }
         waitFor("Harbour Lights → Overpass")
         rule.onNodeWithTag("dj-up-${first.id}").performClick()
         rule.waitUntil(5_000) { h.recent().last().rating == DjMix.Rating.UP }
@@ -67,7 +67,7 @@ class NextDjHistoryTest {
     @Test fun aMixCanBeHeardAgain() {
         val h = history()
         val heard = mutableListOf<Pair<DjSong, DjSong>>()
-        rule.setContent { NextDjHistoryPage({ h }, { songs }, MutableStateFlow(DjPreviewState()), { _, x, y -> heard += x to y }, {}) }
+        rule.setDjContent { NextDjHistoryPage({ h }, { songs }, MutableStateFlow(DjPreviewState()), { _, x, y -> heard += x to y }, {}) }
         waitFor("Harbour Lights → Overpass")
         rule.onNodeWithText("Harbour Lights → Overpass").performClick()
         assertEquals(listOf(a to b), heard)
@@ -79,7 +79,7 @@ class NextDjHistoryTest {
     @Test fun thePreviewCard() {
         val flow = MutableStateFlow(DjPreviewState(DjPreviewState.What.PREPARING, a.id, b.id))
         var stopped = 0
-        rule.setContent { NextDjHistoryPage({ history() }, { songs }, flow, { _, _, _ -> }, { stopped++ }) }
+        rule.setDjContent { NextDjHistoryPage({ history() }, { songs }, flow, { _, _, _ -> }, { stopped++ }) }
         waitFor("Getting the two ready…")
         flow.value = DjPreviewState(DjPreviewState.What.PLAYING, a.id, b.id, Move.LONG, 128, 0.4)
         waitFor("Playing on the phone")
@@ -92,7 +92,7 @@ class NextDjHistoryTest {
 
     @Test fun clearingAsksFirst() {
         val h = history()
-        rule.setContent { NextDjHistoryPage({ h }, { songs }, MutableStateFlow(DjPreviewState()), { _, _, _ -> }, {}) }
+        rule.setDjContent { NextDjHistoryPage({ h }, { songs }, MutableStateFlow(DjPreviewState()), { _, _, _ -> }, {}) }
         waitFor("Clear mix history")
         rule.onNodeWithText("Clear mix history").performClick()
         rule.onNodeWithText("Clear").performClick()

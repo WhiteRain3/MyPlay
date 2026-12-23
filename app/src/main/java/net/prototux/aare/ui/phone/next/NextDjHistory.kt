@@ -179,7 +179,7 @@ fun NextDjHistoryPage(
                                 val b = byId[m.to]
                                 DjMixRow(m, name(m.from), name(m.to), canHear = a != null && b != null,
                                     hear = { if (a != null && b != null) play(ctx, a, b) },
-                                    rate = { r -> scope.launch(Dispatchers.IO) { runCatching { history(ctx).rate(m.id, r) } }.invokeOnCompletion { again++ } })
+                                    rate = { r -> scope.launch(io) { runCatching { history(ctx).rate(m.id, r) } }.invokeOnCompletion { again++ } })
                             }
                         }
                     }
@@ -195,7 +195,7 @@ fun NextDjHistoryPage(
     if (clearing) NextConfirm(
         stringResource(R.string.next_dj_clear_history_label), stringResource(R.string.next_dj_clear_history_help),
         stringResource(R.string.next_dj_clear_button_label),
-        onConfirm = { clearing = false; scope.launch(Dispatchers.IO) { runCatching { history(ctx).clear() } }.invokeOnCompletion { again++ } },
+        onConfirm = { clearing = false; scope.launch(io) { runCatching { history(ctx).clear() } }.invokeOnCompletion { again++ } },
         onDismiss = { clearing = false }, danger = true,
     )
 }

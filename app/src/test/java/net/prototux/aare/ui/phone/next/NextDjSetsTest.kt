@@ -64,7 +64,7 @@ class NextDjSetsTest {
 
     @Test fun theSavedSets() {
         val f = Fake()
-        rule.setContent { NextDjSetsPage(f) }
+        rule.setDjContent { NextDjSetsPage(f) }
         waitFor("Friday drive")
         rule.onNodeWithText("2 songs · 10 min").assertExists()
         rule.onNodeWithText("Play").performClick()
@@ -73,7 +73,7 @@ class NextDjSetsTest {
 
     @Test fun planWithAMoodAndALength() {
         val f = Fake()
-        rule.setContent { NextDjSetPage(f, null) }
+        rule.setDjContent { NextDjSetPage(f, null) }
         rule.onNodeWithText("Party").performClick()
         rule.onNodeWithText("2 hours").performClick()
         rule.onNodeWithText("Plan a set").performClick()
@@ -85,7 +85,7 @@ class NextDjSetsTest {
 
     @Test fun locksMovesAndHearing() {
         val f = Fake()
-        rule.setContent { NextDjSetPage(f, null) }
+        rule.setDjContent { NextDjSetPage(f, null) }
         rule.onNodeWithText("Plan a set").performClick()
         waitFor("3. Overpass")
         // Lock the second song, plan again: it is kept at place 1.
@@ -107,7 +107,7 @@ class NextDjSetsTest {
     // the save itself is DjSets.save. Playing a saved set is checked here.
     @Test fun aSavedSetPlays() {
         val f = Fake()
-        rule.setContent { NextDjSetPage(f, f.sets.single()) }
+        rule.setDjContent { NextDjSetPage(f, f.sets.single()) }
         waitFor("2. Paper Satellites")
         rule.onNodeWithText("Play").performClick()
         assertEquals("1", f.played.single().id)
@@ -115,7 +115,7 @@ class NextDjSetsTest {
 
     @Test fun anOpenSetShowsItsOrder() {
         val f = Fake()
-        rule.setContent { NextDjSetPage(f, f.sets.single()) }
+        rule.setDjContent { NextDjSetPage(f, f.sets.single()) }
         waitFor("2. Paper Satellites")
         rule.onNodeWithText("Friday drive").assertExists()
         assertEquals(listOf(a, b), f.again.single())
@@ -128,7 +128,7 @@ class NextDjSetsTest {
                 DjEntry(s, DjEntry.Status.READY, facts = net.prototux.aare.dj.DjFacts(120.0, true, 21, e, -9f, 200.0))
             }
         }
-        rule.setContent { NextDjSetPage(f, null) }
+        rule.setDjContent { NextDjSetPage(f, null) }
         rule.onNodeWithText("Plan a set").performClick()
         waitFor("3. Overpass")
         rule.onNodeWithTag("dj-energy").assertExists()

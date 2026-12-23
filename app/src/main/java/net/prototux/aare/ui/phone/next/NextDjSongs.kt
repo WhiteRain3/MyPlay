@@ -180,7 +180,7 @@ fun NextDjSongsPage(
                 Column(Modifier.clip(RoundedCornerShape(top, top, bottom, bottom)).background(NextColors.Surface)) {
                     if (i > 0) NextDivider()
                     DjSongRow(e, e.song.id in hidden,
-                        tryAgain = { scope.launch(Dispatchers.IO) { retry(ctx, e.song.id) }.invokeOnCompletion { again++ } },
+                        tryAgain = { scope.launch(io) { retry(ctx, e.song.id) }.invokeOnCompletion { again++ } },
                         hide = { on -> settings.djHidden = if (on) settings.djHidden + e.song.id else settings.djHidden - e.song.id })
                 }
             }

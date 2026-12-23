@@ -38,7 +38,7 @@ class NextDjSongTest {
     private fun waitFor(t: String) = rule.waitUntil(5_000) { rule.onAllNodes(hasText(t)).fetchSemanticsNodes().isNotEmpty() }
 
     @Test fun theNumbersAndParts() {
-        rule.setContent { NextDjSongPage(entry, { _, _ -> analysis }, { _, _ -> DjSongFix() }, { _, _, _ -> }) }
+        rule.setDjContent { NextDjSongPage(entry, { _, _ -> analysis }, { _, _ -> DjSongFix() }, { _, _, _ -> }) }
         waitFor("8A")
         rule.onNodeWithText("Harbour Lights").assertExists()
         rule.onNodeWithText("The Night Shift · 4:00").assertExists()
@@ -51,7 +51,7 @@ class NextDjSongTest {
 
     @Test fun tempoAndNeverAreSaved() {
         val saved = mutableListOf<DjSongFix>()
-        rule.setContent { NextDjSongPage(entry, { _, _ -> analysis }, { _, _ -> saved.lastOrNull() ?: DjSongFix() }, { _, _, f -> saved += f }) }
+        rule.setDjContent { NextDjSongPage(entry, { _, _ -> analysis }, { _, _ -> saved.lastOrNull() ?: DjSongFix() }, { _, _, f -> saved += f }) }
         waitFor("Tempo")
         rule.onNode(hasText("Tempo") and hasClickAction()).performClick()
         rule.onNodeWithText("Double: 240").performClick()
@@ -67,7 +67,7 @@ class NextDjSongTest {
 
     @Test fun mixPointsFromTheParts() {
         val saved = mutableListOf<DjSongFix>()
-        rule.setContent { NextDjSongPage(entry, { _, _ -> analysis }, { _, _ -> saved.lastOrNull() ?: DjSongFix() }, { _, _, f -> saved += f }) }
+        rule.setDjContent { NextDjSongPage(entry, { _, _ -> analysis }, { _, _ -> saved.lastOrNull() ?: DjSongFix() }, { _, _, f -> saved += f }) }
         waitFor("Mix in from")
         rule.onNode(hasText("Mix in from") and hasClickAction()).performClick()
         rule.onNodeWithText("Peak at 0:16").performClick()
@@ -84,12 +84,12 @@ class NextDjSongTest {
         })
         val sung = SongAnalysis(240.0, 0.0, 240.0, grid, 0.9f, 21, 7, -9f, emptyList(), ByteArray(240 * 50 * 2) { 120 }, bars, analysis.parts)
         assertEquals(listOf(8.0..24.0), sung.sung())
-        rule.setContent { NextDjSongPage(entry, { _, _ -> sung }, { _, _ -> DjSongFix() }, { _, _, _ -> }) }
+        rule.setDjContent { NextDjSongPage(entry, { _, _ -> sung }, { _, _ -> DjSongFix() }, { _, _, _ -> }) }
         waitFor("Singing (estimate)")
     }
 
     @Test fun noSingingNoLegend() {
-        rule.setContent { NextDjSongPage(entry, { _, _ -> analysis }, { _, _ -> DjSongFix() }, { _, _, _ -> }) }
+        rule.setDjContent { NextDjSongPage(entry, { _, _ -> analysis }, { _, _ -> DjSongFix() }, { _, _, _ -> }) }
         waitFor("Intro")
         rule.onNodeWithText("Singing (estimate)").assertDoesNotExist()
     }
@@ -97,7 +97,7 @@ class NextDjSongTest {
     @Test fun hearItMixedIntoAnother() {
         val other = DjEntry(DjSong(Uri.parse("content://media/2"), "Overpass", null, 200.0, "2"), DjEntry.Status.READY)
         val heard = mutableListOf<Pair<DjSong, DjSong>>()
-        rule.setContent {
+        rule.setDjContent {
             NextDjSongPage(entry, { _, _ -> analysis }, { _, _ -> DjSongFix() }, { _, _, _ -> }, { listOf(entry, other) },
                 kotlinx.coroutines.flow.MutableStateFlow(net.prototux.aare.dj.DjPreviewState()), { _, a, b -> heard += a to b }, {})
         }
@@ -111,12 +111,12 @@ class NextDjSongTest {
     }
 
     @Test fun noSongPicked() {
-        rule.setContent { NextDjSongPage(null) }
+        rule.setDjContent { NextDjSongPage(null) }
         rule.onNodeWithText("Pick a song in Your songs").assertExists()
     }
 
     @Test fun aSongThatCantBeMixedSaysWhy() {
-        rule.setContent { NextDjSongPage(DjEntry(song, DjEntry.Status.CANT_MIX, CantMix.PROTECTED), { _, _ -> null }, { _, _ -> DjSongFix() }, { _, _, _ -> }) }
+        rule.setDjContent { NextDjSongPage(DjEntry(song, DjEntry.Status.CANT_MIX, CantMix.PROTECTED), { _, _ -> null }, { _, _ -> DjSongFix() }, { _, _, _ -> }) }
         rule.onNodeWithText("Protected file: the phone can't open it").assertExists()
         rule.onNodeWithText("Tempo").assertDoesNotExist()
     }

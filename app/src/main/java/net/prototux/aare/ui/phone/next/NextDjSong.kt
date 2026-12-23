@@ -143,7 +143,7 @@ fun NextDjSongPage(
     }
     fun save(f: DjSongFix) {
         val i = id ?: return
-        scope.launch(Dispatchers.IO) { runCatching { writeFix(ctx, i, f) } }.invokeOnCompletion { changed++ }
+        scope.launch(io) { runCatching { writeFix(ctx, i, f) } }.invokeOnCompletion { changed++ }
     }
 
     LazyColumn(
