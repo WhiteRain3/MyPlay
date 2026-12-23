@@ -1,9 +1,13 @@
 package net.prototux.aare.dj
 
+import kotlin.random.Random
+
 /** Which song comes after which: every song once before any comes again. Pure; any thread. */
-class DjQueue(private val songs: List<DjSong>, var lead: SongOrder.Lead, private val known: (DjSong) -> SongAnalysis?) {
+class DjQueue(private val songs: List<DjSong>, var lead: SongOrder.Lead, private val never: (DjSong) -> Boolean = { false }, private val known: (DjSong) -> SongAnalysis?) {
     private val byId = songs.associateBy { it.id }
-    private val left = LinkedHashSet(songs.map { it.id })
+    /** All that Auto DJ may choose; the owner's own hand may choose any. */
+    private val wanted = songs.filterNot(never).ifEmpty { songs }
+    private val left = LinkedHashSet(wanted.map { it.id })
     private val bad = HashSet<String>()
     private val facts = HashMap<String, SongOrder.Song>()
 
@@ -50,9 +54,12 @@ class DjQueue(private val songs: List<DjSong>, var lead: SongOrder.Lead, private
         return all.sortedBy { it.second }.map { it.first }
     }
 
+    /** Any song to begin with. */
+    @Synchronized fun any(random: Random): DjSong? = wanted.filter { it.id !in bad }.randomOrNull(random)
+
     /** The best song to follow, or null when none but the one playing can be played. */
     @Synchronized fun next(): DjSong? {
-        if (left.isEmpty()) songs.forEach { if (it.id !in bad && it != now) left += it.id }
+        if (left.isEmpty()) wanted.forEach { if (it.id !in bad && it != now) left += it.id }
         val pool = left.mapNotNull { byId[it] }
         return SongOrder.next(now?.let(::facts), pool.map(::facts), lead)?.let { byId[it.id] }
     }

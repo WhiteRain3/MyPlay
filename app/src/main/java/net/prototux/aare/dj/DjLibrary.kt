@@ -32,7 +32,7 @@ data class DjFacts(
     val duration: Double,
 )
 
-/** One song of the library. [why] only when it can't be mixed, [facts] only when it is ready. */
+/** One song of the library. [why] only when it can't be mixed; [facts] when it is ready, or to be looked at again by a better finder. */
 data class DjEntry(val song: DjSong, val status: Status, val why: CantMix? = null, val facts: DjFacts? = null) {
     enum class Status { READY, TO_CHECK, CHECKING, CANT_MIX }
 }
@@ -46,10 +46,10 @@ object DjLibrary {
         val facts = store.facts(s.id)
         val why = if (facts == null) store.why(s.id) else null
         when {
-            facts != null -> DjEntry(s, DjEntry.Status.READY, facts = facts)
-            s.id == checking -> DjEntry(s, DjEntry.Status.CHECKING)
+            facts != null && store.has(s.id) -> DjEntry(s, DjEntry.Status.READY, facts = facts)
+            s.id == checking -> DjEntry(s, DjEntry.Status.CHECKING, facts = facts)
             why != null -> DjEntry(s, DjEntry.Status.CANT_MIX, why)
-            else -> DjEntry(s, DjEntry.Status.TO_CHECK)
+            else -> DjEntry(s, DjEntry.Status.TO_CHECK, facts = facts)
         }
     }
 
