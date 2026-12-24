@@ -27,6 +27,7 @@ import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.PauseCircle
 import androidx.compose.material.icons.outlined.LibraryMusic
 import androidx.compose.material.icons.outlined.Shuffle
 import androidx.compose.material.icons.outlined.TaskAlt
@@ -95,6 +96,7 @@ fun NextDjPage(
     checkNow: (Context) -> Unit = DjCheck::checkNow,
     stopNow: (Context) -> Unit = DjCheck::stopNow,
     sets: (Context) -> List<DjSet> = DjSets::all,
+    pause: (Context, Boolean) -> Unit = DjCheck::pause,
 ) {
     val nav = LocalNextNavigator.current
     val ctx = LocalContext.current
@@ -146,10 +148,10 @@ fun NextDjPage(
             }
             Spacer(Modifier.height(12.dp))
         } else item {
-            DjStatusCard(state, { checkNow(ctx) }, { stopNow(ctx) })
+            DjStatusCard(state, { checkNow(ctx) }, { stopNow(ctx) }, { pause(ctx, it) })
             Spacer(Modifier.height(12.dp))
             NextCard {
-                NextValueRow(stringResource(R.string.next_dj_songs_label), if (state.known) state.total.toString() else null, Icons.AutoMirrored.Outlined.QueueMusic,
+                NextValueRow(stringResource(R.string.next_dj_songs_label), if (state.known) java.text.NumberFormat.getIntegerInstance().format(state.total) else null, Icons.AutoMirrored.Outlined.QueueMusic,
                     note = RowNote.Help(if (state.cantMix > 0) pluralStringResource(R.plurals.next_dj_songs_why_help, state.cantMix, state.cantMix)
                         else stringResource(R.string.next_dj_songs_help))) { nav.open("apps/dj/songs") }
                 NextDivider()
@@ -216,17 +218,33 @@ internal fun djStatusParts(s: DjCheckState, words: DjStatusWords, ago: String?):
     if (s.cantMix > 0) add(words.cantMix(s.cantMix))
     when {
         s.toCheck == 0 -> add(words.allChecked)
-        s.running -> add(words.checkingNow)
+        s.running -> add(s.secondsLeft?.let { words.left(djDuration(it, words)) } ?: words.checkingNow)
+        s.paused -> add(words.paused)
         else -> add(words.whileCharging)
     }
     if (ago != null && !s.running) add(words.lastChecked(ago))
 }
 
-internal class DjStatusWords(val cantMix: (Int) -> String, val allChecked: String, val checkingNow: String, val whileCharging: String, val lastChecked: (String) -> String)
+/** "2 h", "1 h 20 min", "15 min", or "under a minute". Pure but for the words. */
+internal fun djDuration(seconds: Int, words: DjStatusWords): String {
+    val min = (seconds + 59) / 60
+    return when {
+        seconds < 60 -> words.underAMinute
+        min < 60 -> words.minutes(min)
+        min % 60 == 0 || min >= 600 -> words.hours(Math.round(min / 60.0).toInt())
+        else -> words.hoursMinutes(min / 60, min % 60)
+    }
+}
+
+internal class DjStatusWords(
+    val cantMix: (Int) -> String, val allChecked: String, val checkingNow: String, val whileCharging: String, val lastChecked: (String) -> String,
+    val paused: String = "paused", val left: (String) -> String = { "about $it left" }, val underAMinute: String = "under a minute",
+    val minutes: (Int) -> String = { "$it min" }, val hours: (Int) -> String = { "$it h" }, val hoursMinutes: (Int, Int) -> String = { h, m -> "$h h $m min" },
+)
 
 /** "212 of 257 checked", what can't be mixed and when it was last looked at; Check now, or Stop while it runs because asked. */
 @Composable
-private fun DjStatusCard(s: DjCheckState, checkNow: () -> Unit, stopNow: () -> Unit) {
+private fun DjStatusCard(s: DjCheckState, checkNow: () -> Unit, stopNow: () -> Unit, pause: (Boolean) -> Unit) {
     val ctx = LocalContext.current
     NextCard(Modifier.testTag("dj-status")) {
         when {
@@ -241,16 +259,23 @@ private fun DjStatusCard(s: DjCheckState, checkNow: () -> Unit, stopNow: () -> U
                     checkingNow = stringResource(R.string.next_dj_checking_help),
                     whileCharging = stringResource(R.string.next_dj_charging_help),
                     lastChecked = { t -> res.getString(R.string.next_dj_last_checked_help, t) },
+                    paused = stringResource(R.string.next_dj_check_paused_help),
+                    left = { t -> res.getString(R.string.next_dj_time_left_help, t) },
+                    underAMinute = stringResource(R.string.next_dj_under_a_minute_help),
+                    minutes = { m -> res.getString(R.string.next_dj_set_minutes_help, m) },
+                    hours = { h -> res.getString(R.string.next_dj_hours_help, h) },
+                    hoursMinutes = { h, m -> res.getString(R.string.next_dj_hours_minutes_help, h, m) },
                 )
                 val now = System.currentTimeMillis()
                 val ago = s.lastChecked?.let {
                     android.text.format.DateUtils.getRelativeTimeSpanString(minOf(it, now), now, android.text.format.DateUtils.MINUTE_IN_MILLIS).toString()
                 }
                 val checked = s.ready + s.cantMix
-                NextRow(stringResource(R.string.next_dj_checked_label, checked, s.total), icon = Icons.Outlined.TaskAlt,
+                NextRow(stringResource(R.string.next_dj_checked_label, java.text.NumberFormat.getIntegerInstance().format(checked), java.text.NumberFormat.getIntegerInstance().format(s.total)), icon = Icons.Outlined.TaskAlt,
                     note = RowNote.Help(djStatusParts(s, words, ago).joinToString(" · "))) {
                     when {
-                        s.running && s.asked -> NextButton(stringResource(R.string.next_dj_stop_button_label), stopNow, kind = ButtonKind.GHOST, small = true)
+                        // Any check, asked for or because the phone charges.
+                        s.running -> NextButton(stringResource(R.string.next_dj_stop_button_label), stopNow, kind = ButtonKind.GHOST, small = true)
                         !s.running && s.toCheck > 0 -> NextButton(stringResource(R.string.next_dj_check_now_button_label), checkNow, small = true)
                     }
                 }
@@ -263,5 +288,12 @@ private fun DjStatusCard(s: DjCheckState, checkNow: () -> Unit, stopNow: () -> U
             }
         }
     }
-    if (s.known && s.toCheck > 0 && !s.running) NextNote(stringResource(R.string.next_dj_battery_help), Icons.Outlined.BatteryChargingFull)
+    if (s.known && s.toCheck > 0 && !s.running && !s.paused) NextNote(stringResource(R.string.next_dj_battery_help), Icons.Outlined.BatteryChargingFull)
+    if (s.known && s.total > 0) {
+        Spacer(Modifier.height(12.dp))
+        NextCard {
+            NextSwitchRow(stringResource(R.string.next_dj_pause_label), s.paused, pause, Icons.Outlined.PauseCircle,
+                note = RowNote.Help(stringResource(R.string.next_dj_pause_help)))
+        }
+    }
 }

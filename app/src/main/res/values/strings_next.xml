@@ -839,7 +839,7 @@
     <string name="next_dj_only_files_help" translatable="false">Only music files on the phone; not Spotify or YouTube</string>
     <string name="next_backup_area_dj_label" translatable="false">Auto DJ</string>
     <!-- DJ-APP: Check now and the song list -->
-    <string name="next_dj_checked_label" translatable="false">%1$d of %2$d checked</string>
+    <string name="next_dj_checked_label" translatable="false">%1$s of %2$s checked</string>
     <string name="next_dj_last_checked_help" translatable="false">last checked %1$s</string>
     <string name="next_dj_check_now_button_label" translatable="false">Check now</string>
     <string name="next_dj_check_channel_label" translatable="false">Checking songs</string>
@@ -857,11 +857,11 @@
     <string name="next_dj_search_label" translatable="false">Search your songs</string>
     <string name="next_dj_filter_all_label" translatable="false">All</string>
     <string name="next_dj_filter_ready_label" translatable="false">Ready</string>
-    <string name="next_dj_filter_to_check_label" translatable="false">To check</string>
+    <string name="next_dj_filter_to_check_label" translatable="false">Not checked</string>
     <string name="next_dj_filter_cant_mix_label" translatable="false">Can\'t mix</string>
     <string name="next_dj_filter_fade_label" translatable="false">Fade only</string>
     <string name="next_dj_tag_ready_label" translatable="false">Ready</string>
-    <string name="next_dj_tag_to_check_label" translatable="false">To check</string>
+    <string name="next_dj_tag_to_check_label" translatable="false">Not checked</string>
     <string name="next_dj_tag_checking_label" translatable="false">Checking</string>
     <string name="next_dj_tag_fade_label" translatable="false">Fade only</string>
     <string name="next_dj_try_again_button_label" translatable="false">Try again</string>
@@ -1010,4 +1010,12 @@
         <item quantity="one">%1$d mix</item>
         <item quantity="other">%1$d mixes</item>
     </plurals>
+    <!-- DJ-3: pausing the check, and the time left -->
+    <string name="next_dj_pause_label" translatable="false">Pause checking</string>
+    <string name="next_dj_pause_help" translatable="false">Auto DJ may still check the next song it plays</string>
+    <string name="next_dj_check_paused_help" translatable="false">paused</string>
+    <string name="next_dj_time_left_help" translatable="false">about %1$s left</string>
+    <string name="next_dj_under_a_minute_help" translatable="false">under a minute</string>
+    <string name="next_dj_hours_help" translatable="false">%1$d h</string>
+    <string name="next_dj_hours_minutes_help" translatable="false">%1$d h %2$d min</string>
 </resources>

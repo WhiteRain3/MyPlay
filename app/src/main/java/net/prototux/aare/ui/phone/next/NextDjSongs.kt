@@ -118,6 +118,7 @@ fun NextDjSongsPage(
     load: (Context) -> List<DjEntry> = { DjLibrary.songs(it) },
     check: StateFlow<DjCheckState> = DjCheck.state,
     retry: (Context, String) -> Unit = { c, id -> DjLibrary.retry(c, id); DjCheck.checkNow(c) },
+    refresh: (Context) -> Unit = DjCheck::refresh,
 ) {
     val ctx = LocalContext.current
     val io = LocalDjIo.current
@@ -134,7 +135,7 @@ fun NextDjSongsPage(
     var typed by rememberSaveable { mutableStateOf("") }
     val list = all
     val shown = remember(list, filter, typed, hidden) { list?.let { djShown(it, filter, typed, hidden) } }
-    LaunchedEffect(Unit) { DjCheck.refresh(ctx) }
+    LaunchedEffect(Unit) { refresh(ctx) }
 
     LazyColumn(
         Modifier.fillMaxSize().testTag("next-page-apps/dj/songs"),

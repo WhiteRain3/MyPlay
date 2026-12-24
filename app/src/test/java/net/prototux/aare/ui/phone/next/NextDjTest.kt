@@ -69,15 +69,34 @@ class NextDjTest {
         rule.setDjContent { NextDjPage(FakeSongs(), flow, {}, { asked += "now" }, { asked += "stop" }) }
         rule.onNodeWithText("Check now").performClick()
         assertEquals(listOf("now"), asked)
-        // Running because asked: Stop; running because the phone charges: neither.
+        // Stop during any check: asked for, or because the phone charges.
         flow.value = flow.value.copy(running = true, asked = true)
         rule.onNodeWithText("Stop").performClick()
         assertEquals(listOf("now", "stop"), asked)
         flow.value = flow.value.copy(asked = false)
         rule.waitForIdle()
-        rule.onNodeWithText("Stop").assertDoesNotExist()
+        rule.onNodeWithText("Stop").performClick()
+        assertEquals(listOf("now", "stop", "stop"), asked)
         rule.onNodeWithText("Check now").assertDoesNotExist()
         rule.onNodeWithText("checking now").assertExists()
+        // With the time left known.
+        flow.value = flow.value.copy(secondsLeft = 7_200)
+        rule.waitForIdle()
+        rule.onNodeWithText("about 2 h left").assertExists()
+    }
+
+    @Test fun pauseChecking() {
+        val paused = mutableListOf<Boolean>()
+        val flow = MutableStateFlow(DjCheckState(known = true, ready = 70, toCheck = 1_230))
+        rule.setDjContent { NextDjPage(FakeSongs(), flow, {}, {}, {}, { emptyList() }, { _, on -> paused += on; flow.value = flow.value.copy(paused = on) }) }
+        rule.onNodeWithText("70 of 1,300 checked").assertExists()
+        rule.onNodeWithText("Auto DJ may still check the next song it plays").assertExists()
+        rule.onNode(androidx.compose.ui.test.isToggleable() and hasText("Pause checking")).performClick()
+        assertEquals(listOf(true), paused)
+        rule.waitForIdle()
+        rule.onNodeWithText("paused", substring = false).assertExists()
+        // Paused: no battery note for checking while charging.
+        rule.onNodeWithText("Check now uses the battery; while charging it's free").assertDoesNotExist()
     }
 
     @Test fun theStatusPartsRule() {
@@ -86,6 +105,12 @@ class NextDjTest {
             djStatusParts(DjCheckState(known = true, ready = 1, toCheck = 1, cantMix = 2), w, "5 min. ago"))
         assertEquals(listOf("checking now"), djStatusParts(DjCheckState(known = true, toCheck = 1, running = true), w, "now"))
         assertEquals(listOf("all checked"), djStatusParts(DjCheckState(known = true, ready = 3), w, null))
+        assertEquals(listOf("about 1 h 20 min left"), djStatusParts(DjCheckState(known = true, toCheck = 9, running = true, secondsLeft = 4_800), w, "now"))
+        assertEquals(listOf("paused", "last checked 1 h ago"), djStatusParts(DjCheckState(known = true, toCheck = 9, paused = true), w, "1 h ago"))
+        assertEquals("under a minute", djDuration(20, w))
+        assertEquals("15 min", djDuration(14 * 60 + 5, w))
+        assertEquals("2 h", djDuration(7_200, w))
+        assertEquals("12 h", djDuration(12 * 3_600 + 600, w))
     }
 
     @Test fun notCountedYet() {
