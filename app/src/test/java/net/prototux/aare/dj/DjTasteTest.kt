@@ -34,6 +34,7 @@ class DjTasteTest {
     private fun traits(w: Way) = buildMap {
         put(Traits.ANY, 1.0); put(Traits.move(w.move), 1.0); Traits.length(w.move, w.beats)?.let { put(it, 1.0) }
         if (w.spot != Spot.DROP) put(Traits.spot(w.spot), 1.0)
+        put(Traits.DOUBT, 0.0)
     }
 
     /**
@@ -84,6 +85,19 @@ class DjTasteTest {
         val many = spread(DjTaste.of(List(80) { Thumb("mix:$it", 0, it % 3 != 0, 1.0, traits(ways[1 + it % 3])) }, now = 0))
         assertTrue("$none, $many", none in 0.03..0.2 && many < 0.7 * none)
         assertEquals("a plan or a sample is not the place to try things", 0.0, DjTaste.NONE.lean().move(Move.CUT), 0.0)
+    }
+
+    @Test fun `a mix done badly is not a kind of mix disliked`() {
+        fun said(doubt: Double?, up: Boolean = false) = DjTaste.of(List(6) { Thumb("mix:$it", 0, up, 1.0, traits(ways[0]) - Traits.DOUBT + (if (doubt == null) emptyMap() else mapOf(Traits.DOUBT to doubt)), "a$it", "b$it") }, now = 0)
+        val meant = said(0.0).lean()
+        val badly = said(0.9).lean()
+        val before = said(null).lean()
+        assertTrue("${meant.move(Move.DROP)}", meant.move(Move.DROP) > 0.1)
+        assertTrue("${badly.move(Move.DROP)}", badly.move(Move.DROP) < 0.25 * meant.move(Move.DROP))
+        assertTrue("from before the beats were exact ${before.move(Move.DROP)} ${meant.move(Move.DROP)}", before.move(Move.DROP) < 0.4 * meant.move(Move.DROP))
+        assertTrue("doubtful ones are taken less ${badly.doubt(1.0)} ${meant.doubt(1.0)}", badly.doubt(1.0) > meant.doubt(1.0) + 0.2)
+        assertTrue("the pair is not played again soon", said(0.9).of("a1", "b1") > 5)
+        assertEquals("a thumb up means what it says", said(0.0, true).lean().move(Move.DROP), said(null, true).lean().move(Move.DROP), 0.02)
     }
 
     @Test fun `what was said long ago counts less`() {
@@ -139,7 +153,7 @@ class DjTasteTest {
         File(temp.root, "history").writeText("5 ${System.currentTimeMillis()} a b CUT 1 DOWN\n6 ${System.currentTimeMillis()} b c FILTER 32 NONE\n")
         val h = DjHistory(File(temp.root, "history"))
         assertEquals(1, h.learned().thumbs)
-        assertTrue(h.taste().lean().move(Move.CUT) > 0.05)
+        assertTrue("a little: the beats were not exact then", h.taste().lean().move(Move.CUT) in 0.005..0.05)
         h.rate(5, DjMix.Rating.NONE)
         assertEquals(0, h.learned().thumbs)
     }
@@ -223,12 +237,15 @@ class DjTasteTest {
     @Test fun `new songs are worked in now and then`() {
         val all = List(60) { song("s$it", "artist $it") }
         val new = all.takeLast(8).map { it.id }.toSet()
-        fun early(fresh: Set<String>): Int {
-            val q = DjQueue(all, SongOrder.Lead.SMART, fresh = fresh) { null }
+        fun early(fresh: Set<String>, seed: Int): Int {
+            val q = DjQueue(all, SongOrder.Lead.SMART, fresh = fresh, random = Random(seed)) { null }
             q.started(all[0])
             return (1..20).count { val s = q.next()!!; q.started(s); s.id in new }
         }
-        println("new ones in 20 songs: ${early(emptySet())} without, ${early(new)} with")
-        assertTrue(early(new) in 3..6 && early(new) > early(emptySet()))
+        // Which songs come is luck, too: on average.
+        val with = (1..20).map { early(new, it) }
+        val without = (1..20).map { early(emptySet(), it) }.average()
+        println("new ones in 20 songs: $without without, $with with")
+        assertTrue("$without, $with", with.all { it in 2..8 } && with.average() in 3.0..6.0 && with.average() > without + 0.8)
     }
 }

@@ -227,6 +227,7 @@ fun NextDjSongPage(
                 Tile(lufs?.let { Math.round(it).toString().replace('-', '−') } ?: "–", stringResource(R.string.next_dj_tile_lufs_label), Modifier.weight(1f))
             }
             if (bpm == null && an != null) NextNote(stringResource(R.string.next_dj_fade_only_help))
+            else if (entry.facts?.rough == true) NextNote(stringResource(R.string.next_dj_rough_help))
         }
         val f = fix
         if (f != null) {

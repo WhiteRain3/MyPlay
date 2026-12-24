@@ -41,6 +41,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
@@ -58,7 +59,7 @@ import net.prototux.aare.dj.DjLibrary
 import net.prototux.aare.dj.Keys
 
 /** What the song list can be narrowed to. A song with no clear beat is ready but only fades. */
-enum class DjFilter { ALL, NEW, READY, TO_CHECK, CANT_MIX, FADE_ONLY, HIDDEN }
+enum class DjFilter { ALL, NEW, READY, TO_CHECK, CANT_MIX, FADE_ONLY, DUPLICATES, HIDDEN }
 
 /** Songs the owner hid from the list (ones that will never mix): this phone's song ids, so not backed up. */
 const val KEY_DJ_HIDDEN = "myplay_dj_hidden"
@@ -77,7 +78,7 @@ internal fun djMatches(e: DjEntry, f: DjFilter, hidden: Set<String> = emptySet()
     if (e.song.id in hidden) f == DjFilter.HIDDEN else if (f == DjFilter.NEW) e.song.id in new else djMatchesShown(e, f)
 
 private fun djMatchesShown(e: DjEntry, f: DjFilter): Boolean = when (f) {
-    DjFilter.HIDDEN, DjFilter.NEW -> false
+    DjFilter.HIDDEN, DjFilter.NEW, DjFilter.DUPLICATES -> false
     DjFilter.ALL -> true
     DjFilter.READY -> e.status == DjEntry.Status.READY && !djFadeOnly(e)
     DjFilter.TO_CHECK -> e.status == DjEntry.Status.TO_CHECK || e.status == DjEntry.Status.CHECKING
@@ -120,6 +121,11 @@ fun NextDjSongsPage(
     retry: (Context, String) -> Unit = { c, id -> DjLibrary.retry(c, id); DjCheck.checkNow(c) },
     refresh: (Context) -> Unit = DjCheck::refresh,
     newOnes: (Context, List<DjEntry>) -> Set<String> = { c, l -> net.prototux.aare.dj.DjHistory.of(c).newOnes(l.map { it.song }) },
+    twins: (Context) -> List<net.prototux.aare.dj.DjTwinGroup> = { net.prototux.aare.dj.DjTwins.groups(it) },
+    useOnly: (Context, net.prototux.aare.dj.DjTwinGroup, net.prototux.aare.dj.DjSong) -> Unit = net.prototux.aare.dj.DjTwins::useOnly,
+    useAll: (Context, net.prototux.aare.dj.DjTwinGroup) -> Unit = net.prototux.aare.dj.DjTwins::useAll,
+    /** The filter the page opens with: All, or another for the screenshots. */
+    start: DjFilter = DjFilter.ALL,
 ) {
     val ctx = LocalContext.current
     val io = LocalDjIo.current
@@ -134,11 +140,16 @@ fun NextDjSongsPage(
             l to runCatching { newOnes(ctx, l) }.getOrDefault(emptySet())
         }
     }
+    // The same recording in several files: compared off the main thread, read again after a change.
+    var twinsAgain by remember { mutableIntStateOf(0) }
+    val groups by produceState<List<net.prototux.aare.dj.DjTwinGroup>?>(null, twinsAgain) {
+        value = withContext(io) { runCatching { twins(ctx) }.getOrDefault(emptyList()) }
+    }
     val all = read?.first
     val new = read?.second.orEmpty()
     val settings = remember { Settings(ctx) }
     val hidden by rememberSetting(KEY_DJ_HIDDEN) { djHidden }
-    var filter by rememberSaveable { mutableStateOf(DjFilter.ALL) }
+    var filter by rememberSaveable { mutableStateOf(start) }
     var typed by rememberSaveable { mutableStateOf("") }
     val list = all
     val shown = remember(list, filter, typed, hidden, new) { list?.let { djShown(it, filter, typed, hidden, new) } }
@@ -163,7 +174,7 @@ fun NextDjSongsPage(
             Spacer(Modifier.height(10.dp))
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 DjFilter.entries.forEach { f ->
-                    val n = list?.count { djMatches(it, f, hidden, new) }
+                    val n = if (f == DjFilter.DUPLICATES) groups?.size else list?.count { djMatches(it, f, hidden, new) }
                     if (f == DjFilter.ALL || f == filter || (n ?: 0) > 0) {
                         val word = stringResource(when (f) {
                             DjFilter.ALL -> R.string.next_dj_filter_all_label
@@ -173,6 +184,7 @@ fun NextDjSongsPage(
                             DjFilter.CANT_MIX -> R.string.next_dj_filter_cant_mix_label
                             DjFilter.FADE_ONLY -> R.string.next_dj_filter_fade_label
                             DjFilter.HIDDEN -> R.string.next_dj_filter_hidden_label
+                            DjFilter.DUPLICATES -> R.string.next_dj_filter_duplicates_label
                         })
                         NextChip(if (n != null) "$word $n" else word, f == filter) { filter = f }
                     }
@@ -181,6 +193,22 @@ fun NextDjSongsPage(
             Spacer(Modifier.height(10.dp))
         }
         when {
+            filter == DjFilter.DUPLICATES -> {
+                val g = groups
+                if (g == null) item { NextNote(stringResource(R.string.next_dj_songs_loading_help)) }
+                else if (g.isEmpty()) item { NextEmpty(stringResource(R.string.next_dj_twins_none_help)) }
+                else {
+                    item { NextNote(stringResource(R.string.next_dj_twins_help)) ; Spacer(Modifier.height(10.dp)) }
+                    g.forEachIndexed { gi, group ->
+                        item(key = "twins-$gi") {
+                            DjTwinCard(group,
+                                pick = { s -> scope.launch(io) { runCatching { useOnly(ctx, group, s) } }.invokeOnCompletion { twinsAgain++; again++ } },
+                                all = { scope.launch(io) { runCatching { useAll(ctx, group) } }.invokeOnCompletion { twinsAgain++; again++ } })
+                            Spacer(Modifier.height(12.dp))
+                        }
+                    }
+                }
+            }
             shown == null -> item { NextNote(stringResource(R.string.next_dj_songs_loading_help)) }
             shown.isEmpty() -> item { NextEmpty(stringResource(when {
                 list.isNullOrEmpty() -> R.string.next_dj_no_songs_help
@@ -212,7 +240,9 @@ private fun DjSongRow(e: DjEntry, isHidden: Boolean, isNew: Boolean, tryAgain: (
         bad -> stringResource(djReasonRes(e.why ?: CantMix.UNKNOWN))
         fade -> stringResource(R.string.next_dj_fade_only_help)
         // Looked at again after an update: what was known still shows until then.
-        else -> djFactsLine(e, { ctx.getString(R.string.next_dj_bpm_label, it) }, { ctx.getString(R.string.next_dj_energy_label, it) })
+        // Looked at by the older finder: it plays, with safe mixes only, until listened to again.
+        else -> listOf(djFactsLine(e, { ctx.getString(R.string.next_dj_bpm_label, it) }, { ctx.getString(R.string.next_dj_energy_label, it) }),
+            if (e.facts?.rough == true) ctx.getString(R.string.next_dj_rough_help) else "").filter { it.isNotEmpty() }.joinToString(" · ")
     }
     NextRow(e.song.title, icon = Icons.Outlined.MusicNote, disc = if (bad) DiscTone.WARN else DiscTone.PLAIN,
         note = help.takeIf { it.isNotEmpty() }?.let { RowNote.Help(it) }, onClick = { DjPicked.entry = e; nav.open("apps/dj/song") }) {
@@ -225,6 +255,36 @@ private fun DjSongRow(e: DjEntry, isHidden: Boolean, isNew: Boolean, tryAgain: (
             isNew -> NextTag(stringResource(R.string.next_dj_tag_new_label), TagKind.CAUTION)
             fade -> NextTag(stringResource(R.string.next_dj_tag_fade_label), TagKind.CAUTION)
             else -> NextTag(stringResource(R.string.next_dj_tag_ready_label), TagKind.OK)
+        }
+    }
+}
+
+/** One recording in several files: the one Auto DJ plays, and Use only this one (Auto DJ then leaves the others out; they stay in the lists and on the phone). */
+@Composable
+private fun DjTwinCard(g: net.prototux.aare.dj.DjTwinGroup, pick: (net.prototux.aare.dj.DjSong) -> Unit, all: () -> Unit) {
+    val playsId = g.only ?: g.songs.firstOrNull()?.id
+    NextCard(Modifier.testTag("dj-twins")) {
+        NextRow(pluralStringResource(R.plurals.next_dj_twins_files_label, g.songs.size, g.songs.size), icon = Icons.Outlined.MusicNote,
+            note = RowNote.Help(g.songs.firstOrNull()?.title.orEmpty()))
+        g.songs.forEach { s ->
+            NextDivider()
+            val hiddenOne = g.only != null && s.id != g.only
+            val state = when {
+                hiddenOne -> stringResource(R.string.next_dj_twins_hidden_help)
+                g.only == null && s.id == playsId -> stringResource(R.string.next_dj_twins_plays_help)
+                else -> null
+            }
+            // A file picked from a folder has no length yet (0 s): leave it out rather than say 0:00.
+            NextRow(s.title, note = RowNote.Help(listOfNotNull(s.artist?.takeIf { it.isNotBlank() }, s.seconds.takeIf { it > 0 }?.let(::djClock), state).joinToString(" · "))) {
+                if (s.id == g.only) NextTag(stringResource(R.string.next_dj_twins_only_label), TagKind.OK)
+                else NextButton(stringResource(R.string.next_dj_twins_use_label), { pick(s) }, kind = ButtonKind.GHOST, small = true)
+            }
+        }
+        if (g.only != null) {
+            NextDivider()
+            NextRow(stringResource(R.string.next_dj_twins_all_label), note = RowNote.Help(stringResource(R.string.next_dj_twins_all_help))) {
+                NextButton(stringResource(R.string.next_dj_twins_all_button_label), all, kind = ButtonKind.GHOST, small = true)
+            }
         }
     }
 }

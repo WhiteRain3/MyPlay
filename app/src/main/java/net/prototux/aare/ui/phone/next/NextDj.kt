@@ -231,9 +231,10 @@ fun NextDjPage(
 
 /** The text under "212 of 257 checked". Pure, for its test. [ago] words [DjCheckState.lastChecked]. */
 internal fun djStatusParts(s: DjCheckState, words: DjStatusWords, ago: String?): List<String> = buildList {
+    if (s.improving) add(words.improved(s.improved, s.ready))
     if (s.cantMix > 0) add(words.cantMix(s.cantMix))
     when {
-        s.toCheck == 0 -> add(words.allChecked)
+        s.toCheck == 0 && !s.improving -> add(words.allChecked)
         s.running -> add(s.secondsLeft?.let { words.left(djDuration(it, words)) } ?: words.checkingNow)
         s.paused -> add(words.paused)
         else -> add(words.whileCharging)
@@ -256,6 +257,7 @@ internal class DjStatusWords(
     val cantMix: (Int) -> String, val allChecked: String, val checkingNow: String, val whileCharging: String, val lastChecked: (String) -> String,
     val paused: String = "paused", val left: (String) -> String = { "about $it left" }, val underAMinute: String = "under a minute",
     val minutes: (Int) -> String = { "$it min" }, val hours: (Int) -> String = { "$it h" }, val hoursMinutes: (Int, Int) -> String = { h, m -> "$h h $m min" },
+    val improved: (Int, Int) -> String = { a, b -> "$a of $b" },
 )
 
 /** "212 of 257 checked", what can't be mixed and when it was last looked at; Check now, or Stop while it runs because asked. */
@@ -281,30 +283,34 @@ private fun DjStatusCard(s: DjCheckState, checkNow: () -> Unit, stopNow: () -> U
                     minutes = { m -> res.getString(R.string.next_dj_set_minutes_help, m) },
                     hours = { h -> res.getString(R.string.next_dj_hours_help, h) },
                     hoursMinutes = { h, m -> res.getString(R.string.next_dj_hours_minutes_help, h, m) },
+                    improved = { a, b -> res.getString(R.string.next_dj_improved_help, java.text.NumberFormat.getIntegerInstance().format(a), java.text.NumberFormat.getIntegerInstance().format(b)) },
                 )
                 val now = System.currentTimeMillis()
                 val ago = s.lastChecked?.let {
                     android.text.format.DateUtils.getRelativeTimeSpanString(minOf(it, now), now, android.text.format.DateUtils.MINUTE_IN_MILLIS).toString()
                 }
                 val checked = s.ready + s.cantMix
-                NextRow(stringResource(R.string.next_dj_checked_label, java.text.NumberFormat.getIntegerInstance().format(checked), java.text.NumberFormat.getIntegerInstance().format(s.total)), icon = Icons.Outlined.TaskAlt,
+                NextRow(if (s.improving) stringResource(R.string.next_dj_improving_label) else stringResource(R.string.next_dj_checked_label, java.text.NumberFormat.getIntegerInstance().format(checked), java.text.NumberFormat.getIntegerInstance().format(s.total)), icon = Icons.Outlined.TaskAlt,
                     note = RowNote.Help(djStatusParts(s, words, ago).joinToString(" · "))) {
                     when {
                         // Any check, asked for or because the phone charges.
                         s.running -> NextButton(stringResource(R.string.next_dj_stop_button_label), stopNow, kind = ButtonKind.GHOST, small = true)
-                        !s.running && s.toCheck > 0 -> NextButton(stringResource(R.string.next_dj_check_now_button_label), checkNow, small = true)
+                        !s.running && (s.toCheck > 0 || s.improving) -> NextButton(stringResource(R.string.next_dj_check_now_button_label), checkNow, small = true)
                     }
                 }
-                if (s.toCheck > 0) {
+                if (s.toCheck > 0 || s.improving) {
+                    // While improving: how many of the ready songs were listened to again.
+                    val done = if (s.improving) s.improved / s.ready.coerceAtLeast(1).toFloat() else checked / s.total.toFloat()
                     Box(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 14.dp).height(6.dp).clip(RoundedCornerShape(3.dp))
                         .background(NextColors.Track).testTag("dj-progress")) {
-                        Box(Modifier.fillMaxWidth(checked / s.total.toFloat()).height(6.dp).clip(RoundedCornerShape(3.dp)).background(NextColors.Ok))
+                        Box(Modifier.fillMaxWidth(done.coerceIn(0f, 1f)).height(6.dp).clip(RoundedCornerShape(3.dp)).background(NextColors.Ok))
                     }
                 }
             }
         }
     }
-    if (s.known && s.toCheck > 0 && !s.running && !s.paused) NextNote(stringResource(R.string.next_dj_battery_help), Icons.Outlined.BatteryChargingFull)
+    if (s.known && s.improving) NextNote(stringResource(R.string.next_dj_improving_help))
+    if (s.known && (s.toCheck > 0 || s.improving) && !s.running && !s.paused) NextNote(stringResource(R.string.next_dj_battery_help), Icons.Outlined.BatteryChargingFull)
     if (s.known && s.total > 0) {
         Spacer(Modifier.height(12.dp))
         NextCard {

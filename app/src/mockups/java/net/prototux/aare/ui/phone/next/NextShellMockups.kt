@@ -241,7 +241,7 @@ class NextShellMockups {
         val e = net.prototux.aare.dj.DjEntry.Status.READY
         val list = listOf(
             net.prototux.aare.dj.DjEntry(song("Harbour Lights", "The Night Shift"), e, facts = net.prototux.aare.dj.DjFacts(124.0, true, 21, 7, -9f, 348.0)),
-            net.prototux.aare.dj.DjEntry(song("Paper Satellites", "Mira Vale"), e, facts = net.prototux.aare.dj.DjFacts(122.0, true, 16, 6, -10f, 301.0)),
+            net.prototux.aare.dj.DjEntry(song("Paper Satellites", "Mira Vale"), e, facts = net.prototux.aare.dj.DjFacts(122.0, true, 16, 6, -10f, 301.0, rough = true)),
             net.prototux.aare.dj.DjEntry(song("Slow Weather", "Juno Park"), net.prototux.aare.dj.DjEntry.Status.CHECKING),
             net.prototux.aare.dj.DjEntry(song("Overpass", "Kite District"), net.prototux.aare.dj.DjEntry.Status.TO_CHECK),
             net.prototux.aare.dj.DjEntry(song("Lantern Room (Live)", "Ana Morrow"), net.prototux.aare.dj.DjEntry.Status.CANT_MIX, net.prototux.aare.dj.CantMix.PROTECTED),
@@ -363,6 +363,26 @@ class NextShellMockups {
         Page("apps/dj") {
             NextDjPage(MockDjSongs(true), kotlinx.coroutines.flow.MutableStateFlow(net.prototux.aare.dj.DjCheckState(true, 257, 0, 5)), {}, {}, {}, { emptyList() }, { _, _ -> },
                 kotlinx.coroutines.flow.MutableStateFlow(state), {}, {})
+        }
+    }
+
+    @Test fun appsDjImproving() = paparazzi.snapshot {
+        Page("apps/dj") {
+            NextDjPage(MockDjSongs(true), kotlinx.coroutines.flow.MutableStateFlow(net.prototux.aare.dj.DjCheckState(true, 1_300, 0, 4, running = true, toImprove = 1_180, secondsLeft = 5_400)),
+                {}, {}, {}, { emptyList() })
+        }
+    }
+
+    @Test fun appsDjDuplicates() = paparazzi.snapshot {
+        fun s(t: String, a: String, sec: Double, n: String) = net.prototux.aare.dj.DjSong(android.net.Uri.parse("content://media/$n"), t, a, sec, n)
+        val groups = listOf(
+            net.prototux.aare.dj.DjTwinGroup(listOf(s("Harbour Lights", "The Night Shift", 348.0, "h1"), s("Harbour Lights", "The Night Shift", 349.0, "h2"))),
+            listOf(s("Overpass", "Kite District", 301.0, "o1"), s("Overpass (Remastered)", "Kite District", 302.0, "o2"), s("Overpass", "Kite District", 300.0, "o3"))
+                .let { l -> net.prototux.aare.dj.DjTwinGroup(l, only = l[1].id) },
+        )
+        Page("apps/dj/songs") {
+            NextDjSongsPage({ emptyList() }, kotlinx.coroutines.flow.MutableStateFlow(net.prototux.aare.dj.DjCheckState()), { _, _ -> }, {}, { _, _ -> emptySet() },
+                { groups }, { _, _, _ -> }, { _, _ -> }, DjFilter.DUPLICATES)
         }
     }
 

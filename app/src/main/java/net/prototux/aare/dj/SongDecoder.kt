@@ -270,5 +270,5 @@ internal fun look(s: DjSong, pcm: Pcm, rate: Int, store: AnalysisStore, cancelle
         if (!cancelled()) store.markBad(s.id, CantMix.FAILED)
         return null
     }
-    return a?.also { store.put(s.id, it) }
+    return a?.let { store.put(s.id, it); store.get(s.id) ?: it }
 }

@@ -96,6 +96,39 @@ class NextDjSongsTest {
         rule.onNodeWithText("New", substring = false).assertExists()
     }
 
+    @Test fun duplicatesAreShownAsGroups() {
+        val a = song("Overpass"); val b = DjSong(Uri.parse("content://media/Overpass2"), "Overpass", "Kite District", 0.0, "o2")
+        var only: String? = null
+        val picked = mutableListOf<String?>()
+        rule.setDjContent {
+            NextDjSongsPage({ all }, MutableStateFlow(DjCheckState()), { _, _ -> }, {}, { _, _ -> emptySet() },
+                { listOf(net.prototux.aare.dj.DjTwinGroup(listOf(a, b), only)) },
+                { _, _, s -> only = s.id; picked += s.id }, { _, _ -> only = null; picked += null })
+        }
+        rule.onNodeWithText("Duplicates 1").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("In 2 files").assertExists()
+        // No length for a file with none yet.
+        rule.onNode(hasText("0:00", substring = true)).assertDoesNotExist()
+        rule.onNodeWithText("The other files stay on your phone").assertExists()
+        rule.onNode(hasText("plays now", substring = true)).assertExists()
+        // Pick the second file: Auto DJ uses only it now; the first stays, only not played, and nothing is deleted.
+        rule.onAllNodes(hasText("Use only this one"))[1].performClick()
+        rule.waitUntil(5_000) { picked == listOf(b.id) }
+        rule.waitUntil(5_000) { rule.onAllNodes(hasText("not played by Auto DJ", substring = true)).fetchSemanticsNodes().size == 1 }
+        rule.waitUntil(5_000) { rule.onAllNodes(hasText("Only this one")).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("Use all").performClick()
+        rule.waitUntil(5_000) { picked.size == 2 && picked[1] == null }
+    }
+
+    @Test fun aSongNotListenedToAgainSaysSafeMixesOnly() {
+        val rough = DjEntry(song("Glass Engine"), DjEntry.Status.READY, facts = DjFacts(124.0, true, 21, 7, -9f, 200.0, rough = true))
+        rule.setDjContent { NextDjSongsPage({ listOf(rough, ready) }, MutableStateFlow(DjCheckState()), { _, _ -> }, {}) }
+        rule.onNode(hasText("Safe mixes only until re-checked", substring = true)).assertExists()
+        // Only on that one.
+        rule.onAllNodes(hasText("Safe mixes only until re-checked", substring = true)).assertCountEquals(1)
+    }
+
     @Test fun pureRules() {
         assertTrue(djFadeOnly(fade))
         assertFalse(djFadeOnly(ready))
