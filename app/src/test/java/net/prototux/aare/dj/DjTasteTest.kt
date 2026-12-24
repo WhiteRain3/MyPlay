@@ -146,12 +146,13 @@ class DjTasteTest {
 
     @Test fun `a song is new once`() {
         val h = DjHistory(File(temp.root, "history"))
-        h.add(1, "a", "b", Move.CUT, 1)
-        fun heard() = DjHeard(File(temp.root, "heard")) { h.recent() }
-        assertFalse("in the history already", heard().first("b"))
-        assertTrue(heard().first("c"))
-        assertFalse(heard().first("c"))
-        assertEquals(setOf("a", "b", "c"), heard().all())
+        val b = song("b"); val c = song("c")
+        h.add(1, "a", b.id, Move.CUT, 1)
+        fun heard() = DjHeard(File(temp.root, "heard"), h.names) { h.recent() }
+        assertFalse("in the history already", heard().first(b))
+        assertTrue(heard().first(c))
+        assertFalse(heard().first(c))
+        assertEquals(listOf("d"), heard().without(listOf(b, c, song("d"))).map { it.title })
     }
 
     @Test fun `a library of 1,300 songs is not new after an update, what comes later is`() {
@@ -175,6 +176,48 @@ class DjTasteTest {
         val collection = List(900) { song("more$it") }
         h.then.settle(collection) { old + came + albums + collection }
         assertTrue(h.newOnes(old + came + albums + collection).isEmpty())
+    }
+
+    @Test fun `a file whose tags were changed is no new song`() {
+        val h = DjHistory(File(temp.root, "dj/history"))
+        val a = song("a")
+        h.then.settle(listOf(a)) { emptyList() }
+        val heard = DjHeard(File(temp.root, "dj/heard"), h.names) { emptyList() }
+        val later = song("later")
+        assertTrue(heard.first(later))
+        for (s in listOf(a, later)) {
+            val renamed = s.copy(title = "Better title", stamp = "2/9")
+            // Also when the phone has listed all its music anew.
+            val moved = s.copy(uri = Uri.parse("content://t/77${s.title}"), stamp = "2/9")
+            assertTrue(renamed.id != s.id && moved.id != s.id)
+            if (s == a) assertTrue(h.newOnes(listOf(renamed, moved)).isEmpty()) else assertFalse(heard.first(renamed) || heard.first(moved))
+        }
+        assertEquals(setOf(later.id), h.newOnes(listOf(a, later)))
+    }
+
+    @Test fun `songs without a title or a length are not taken for one another`() {
+        val h = DjHistory(File(temp.root, "dj/history"))
+        fun s(at: String, title: String, seconds: Double) = DjSong(Uri.parse("content://t/$at"), title, null, seconds, "1/1")
+        h.then.settle(listOf(s("1", "Track 01", 0.0), s("2", " ", 200.0), s("3", "Track 01", 200.0))) { emptyList() }
+        val heard = DjHeard(File(temp.root, "dj/heard"), h.names) { emptyList() }
+        assertTrue(heard.first(s("1", "Track 01", 0.0)) && heard.first(s("2", " ", 200.0)))
+        for (other in listOf(s("4", "Track 01", 0.0), s("5", " ", 200.0))) {
+            assertEquals(setOf(other.id), h.newOnes(listOf(other)))
+            assertTrue(heard.first(other))
+        }
+        assertTrue("with both it is known", h.newOnes(listOf(s("6", "Track 01", 200.4))).isEmpty())
+        assertFalse("at the same place, too", heard.first(s("1", "Track 02", 0.0).copy(stamp = "2/2")))
+    }
+
+    @Test fun `artists go by another name on every phone`() {
+        fun names(at: String) = DjNames(File(temp.root, "$at/salt"))
+        val one = names("one").artist(" Some Band")!!
+        assertEquals(one, names("one").artist("some band"))
+        assertTrue(one != names("two").artist("Some Band"))
+        assertEquals(null, names("one").artist(" "))
+        val h = DjHistory(File(temp.root, "one/history"))
+        h.rateSong(song("x", "Some Band"), DjMix.Rating.UP)
+        assertTrue(File(temp.root, "one/history-thumbs").readText().let { one in it && "band" !in it.lowercase() })
     }
 
     @Test fun `new songs are worked in now and then`() {
