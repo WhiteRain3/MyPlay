@@ -250,6 +250,36 @@ data class Learnt(val habit: Habit, val strength: Float)
 /** What Auto DJ has learned from [thumbs] thumbs: the strongest first. [moreOften] and [lessOften]: songs with a thumb. */
 data class DjLearned(val thumbs: Int, val likes: List<Learnt>, val dislikes: List<Learnt>, val moreOften: Int, val lessOften: Int)
 
+/**
+ * The songs that were on the phone when this was first asked, by nameless ids: they are not new, whether played or not.
+ * Any other song came later.
+ */
+internal class DjLibraryThen(private val file: File) {
+    /** Settles what is not new: at first the whole [library]; later so many songs at once that "new" would say nothing of them. [some]: those looked at now. */
+    fun settle(some: List<DjSong>, library: () -> List<DjSong>) {
+        if (file.isFile) {
+            val came = added(some)
+            if (came.size <= MANY) return
+            val all = library() + some
+            if (added(all).size * 4 > all.distinctBy { it.id }.size) add(added(all))
+        } else add((library() + some).map { it.id }.toSet())
+    }
+
+    /** Those of [songs] that came later; none while nothing is settled. */
+    fun added(songs: List<DjSong>): Set<String> {
+        val then = synchronized(LOCK) { if (file.isFile) runCatching { file.readLines().toHashSet() }.getOrNull() else null } ?: return emptySet()
+        return songs.map { it.id }.filterTo(HashSet()) { it !in then }
+    }
+
+    private fun add(ids: Set<String>) { synchronized(LOCK) { runCatching { file.parentFile?.mkdirs(); file.appendText(ids.joinToString("") { "$it\n" }) } } }
+
+    private companion object {
+        val LOCK = Any()
+        /** Up to so many songs at once are simply new. */
+        const val MANY = 50
+    }
+}
+
 /** Which songs Auto DJ has ever played, by nameless ids. */
 internal class DjHeard(private val file: File, private val history: () -> List<DjMix>) {
     fun all(): Set<String> = synchronized(LOCK) {

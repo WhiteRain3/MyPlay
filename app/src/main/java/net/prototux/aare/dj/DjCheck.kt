@@ -90,6 +90,9 @@ object DjCheck {
         // Nothing runs yet: a notice still there is from a run that was killed.
         DjCheckNotice(context.applicationContext).gone()
         schedule(context.applicationContext)
+        val app = context.applicationContext
+        // What is on the phone now is not new.
+        counter.execute { runCatching { Dj.library(app).takeIf { it.isNotEmpty() }?.let { l -> Dj.store(app).history.then.settle(l) { l } } } }
     }
 
     private val failures = AtomicInteger()

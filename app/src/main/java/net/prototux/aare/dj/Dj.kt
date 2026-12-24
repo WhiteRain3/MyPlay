@@ -37,13 +37,16 @@ object Dj {
 
     internal fun listener(context: Context): DjListener = DjListener { song, cancelled -> SongDecoder(context, rooms(context), DjPlayback.RATE).listen(song.uri, cancelled) }
 
+    /** Every song there is to play, from the phone's music and the picked folders. Reads the storage. */
+    internal fun library(app: Context): List<DjSong> = PhoneSongs(app).let { p -> (if (p.allowed()) p.songs(DjSource.ALL) else emptyList()) + Settings(app).djFolders.flatMap { p.songs(DjSource.PICKED + it) } }
+
     /** Made by the service, once. */
     fun open(context: Context): DjPlayback = playback ?: run {
         val app = context.applicationContext
         val settings = Settings(app)
         DecodedSong.sweep(rooms(app))
         DjCheck.refresh(app)
-        DjPlayback(PhoneSongs(app), store(app), decoder(app), PhoneOutput(), PhoneFocus(app), Handler(Looper.getMainLooper()), { settings.djOrder }, settings.djStyle)
+        DjPlayback(PhoneSongs(app), store(app), decoder(app), PhoneOutput(), PhoneFocus(app), Handler(Looper.getMainLooper()), { settings.djOrder }, settings.djStyle, library = { library(app) })
             .also { p -> playback = p; p.changed += ::follow; p.desk.parked = { parked() }; followStyle(settings, p) }
     }
 

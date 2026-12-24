@@ -55,7 +55,7 @@ data class DjState(
     val nextArt: ByteArray? = null,
     val lastArt: ByteArray? = null,
     val problem: DjProblem? = null,
-    /** Auto DJ plays [now] for the first time ever, and it has no thumb yet. */
+    /** [now] came to the phone lately, Auto DJ plays it for the first time, and it has no thumb yet. */
     val new: Boolean = false,
     /** The thumb just given. */
     val thumbed: Thumbed? = null,
@@ -95,6 +95,8 @@ class DjPlayback(
     style: MixStyle,
     private val rate: Int = RATE,
     private val random: Random = Random.Default,
+    /** All songs of the phone, whatever is played from. */
+    private val library: () -> List<DjSong> = { emptyList() },
 ) {
     var state = DjState(style = style)
         private set
@@ -145,6 +147,7 @@ class DjPlayback(
             this.source = source
             val all = songs.songs(source)
             if (all.isEmpty()) return@execute problem(mine, DjProblem.NO_SONGS)
+            store.history.then.settle(all, library)
             val q = DjQueue(all, lead(source), { store.fixes.get(it.id).weight }, { store.history.taste() }, fresh(all)) { store.get(it.id) }
             queue = q
             all.filter { store.isBad(it.id) }.forEach(q::failed)
@@ -287,18 +290,18 @@ class DjPlayback(
     }
     @Volatile private var browsing = 0
 
-    /** New on the phone and never played by Auto DJ. */
+    /** Come to the phone since it was first looked at, and never played by Auto DJ. */
     private fun fresh(all: List<DjSong>): Set<String> {
-        val new = all.filter { it.isNew() }
+        val new = store.history.then.added(all)
         if (new.isEmpty()) return emptySet()
         val heard = store.heard.all()
-        return new.map { it.id }.filterTo(HashSet()) { it !in heard }
+        return new - heard
     }
 
     /** Auto DJ plays [t]: for the first time ever? */
     private fun hear(t: Turn) {
         aside {
-            val new = store.heard.first(t.song.id) && t.song.id !in store.history.ratedSongs()
+            val new = store.heard.first(t.song.id) && store.history.then.added(listOf(t.song)).isNotEmpty() && t.song.id !in store.history.ratedSongs()
             if (new) main.post { if (state.now == t) set(state.copy(new = true)) }
         }
     }

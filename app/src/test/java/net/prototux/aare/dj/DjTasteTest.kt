@@ -154,6 +154,29 @@ class DjTasteTest {
         assertEquals(setOf("a", "b", "c"), heard().all())
     }
 
+    @Test fun `a library of 1,300 songs is not new after an update, what comes later is`() {
+        val h = DjHistory(File(temp.root, "dj/history"))
+        val old = List(1300) { song("old$it") }
+        assertTrue("nothing settled yet", h.newOnes(old).isEmpty())
+        // Only a folder is played at first; the rest is no newer for it.
+        h.then.settle(old.take(20)) { old }
+        assertTrue(h.newOnes(old).isEmpty())
+        val came = List(3) { song("new$it") }
+        h.then.settle(old + came) { old + came }
+        assertEquals(came.map { it.id }.toSet(), h.newOnes(old + came))
+        h.rateSong(came[0], DjMix.Rating.UP)
+        assertEquals(2, h.newOnes(old + came).size)
+        // Still so when opened again.
+        assertEquals(2, DjHistory(File(temp.root, "dj/history")).newOnes(old + came).size)
+        // An album or two are new; a whole collection at once (or all songs under other names) is not.
+        val albums = List(60) { song("album$it") }
+        h.then.settle(albums) { old + came + albums }
+        assertEquals(62, h.newOnes(old + came + albums).size)
+        val collection = List(900) { song("more$it") }
+        h.then.settle(collection) { old + came + albums + collection }
+        assertTrue(h.newOnes(old + came + albums + collection).isEmpty())
+    }
+
     @Test fun `new songs are worked in now and then`() {
         val all = List(60) { song("s$it", "artist $it") }
         val new = all.takeLast(8).map { it.id }.toSet()

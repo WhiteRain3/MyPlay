@@ -14,7 +14,8 @@ the thumb's message in the place of the style bar, both to keep clear of the tur
 - A thumb is for the mix while one runs and for 30 s after, else for the song.
 - Next up has the planned song and up to four more, the best first, each with its mix and key. Parked, "All songs" leads to the whole list with the letter ring.
 - "Not this one" takes the song off the list, and it hardly comes after this song again.
-- NEW: Auto DJ plays the song for the first time. After an update that is every song not among the last 500 mixes.
+- NEW: the song came to the phone after this version first ran, and Auto DJ plays it for the first time. All songs there were at first count as seen;
+  so does a whole collection that comes at once (over 50 songs, and more than a quarter of all).
 
 ## How it learns (`DjTaste.kt`)
 
@@ -25,7 +26,7 @@ the thumb's message in the place of the style bar, both to keep clear of the tur
 - To find out what it doesn't know, it leans a little by chance, less where it knows more (Thompson sampling, at about a third).
 - Limits: all thumbs together move a way to mix by 0.6 at most, less than between a good and a poor place. Two voices at once can only be liked less.
   Speeds too far apart are never beat-matched, whatever is liked.
-- Songs new on the phone (a month) and never played are worked in about every fifth song, unless more than a quarter are new.
+- Songs that came since then and were never played are worked in about every fifth song, unless more than a quarter are new.
 - Everything is in small files of nameless ids on the phone. No network. "Clear mix history" clears the thumbs too.
 
 ## Tried

@@ -142,6 +142,8 @@ class DjPlaybackTest {
     private fun thumbs() = store.history.recent().map { it.rating }
 
     @Test fun `a thumb is for the mix while it runs and a while after, then for the song, and can be taken back`() {
+        // The song came to the phone after the first look.
+        store.history.then.settle(library.drop(1)) { emptyList() }
         begun()
         assertTrue("never heard before", dj.state.new || run { until("new") { dj.state.new }; true })
         dj.thumb(true)
@@ -165,6 +167,14 @@ class DjPlaybackTest {
         val m = store.history.recent().last()
         assertEquals(1.0, m.traits.getValue(Traits.move(m.move)), 0.0)
         assertEquals(DjTaste.of(emptyList()).learned().thumbs + 1, store.history.learned().thumbs)
+    }
+
+    @Test fun `what was on the phone at first is not new, though never played`() {
+        begun()
+        until("a is remembered") { library[0].id in store.heard.all() }
+        shadowOf(Looper.getMainLooper()).idleFor(100, TimeUnit.MILLISECONDS)
+        assertFalse(dj.state.new)
+        assertTrue(store.history.newOnes(library).isEmpty())
     }
 
     @Test fun `next up - others to choose from, not this one, and any song at all`() {

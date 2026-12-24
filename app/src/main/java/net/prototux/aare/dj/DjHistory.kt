@@ -42,8 +42,11 @@ class DjHistory(private val file: File) {
     fun ratedSongs(): Map<String, DjMix.Rating> = synchronized(LOCK) { thumbs.all() }.filter { it.aboutSong }
         .associate { it.key.removePrefix(Thumb.SONG) to if (it.up) DjMix.Rating.UP else DjMix.Rating.DOWN }
 
-    /** Those of [songs] that are new on the phone and have no thumb yet, by [DjSong.id]. */
-    fun newOnes(songs: List<DjSong>): Set<String> = ratedSongs().let { rated -> songs.filter { it.isNew() && it.id !in rated }.map { it.id }.toSet() }
+    /** Which songs are not new: all there were at first. */
+    internal val then = DjLibraryThen(File(file.parentFile, "library"))
+
+    /** Those of [songs] that came to the phone since Auto DJ first looked and have no thumb yet, by [DjSong.id]. */
+    fun newOnes(songs: List<DjSong>): Set<String> = ratedSongs().let { rated -> then.added(songs) - rated.keys }
 
     /** "Not this one" after that one: they come together only when little else is left. */
     internal fun notAfter(from: String, to: String) = synchronized(LOCK) { thumbs.put(Thumb("${Thumb.PAIR}$from>$to", System.currentTimeMillis(), false, 1.0, emptyMap(), from, to)) }
