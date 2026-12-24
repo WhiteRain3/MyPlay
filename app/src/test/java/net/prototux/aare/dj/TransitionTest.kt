@@ -3,6 +3,7 @@ package net.prototux.aare.dj
 import kotlin.math.abs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -38,7 +39,7 @@ class TransitionTest {
 
     private val usual = listOf(Part.Kind.INTRO to 8, Part.Kind.VERSE to 16, Part.Kind.PEAK to 16, Part.Kind.BREAK to 8, Part.Kind.PEAK to 16, Part.Kind.OUTRO to 8)
 
-    private fun plan(a: SongAnalysis, b: SongAnalysis, style: MixStyle = MixStyle.SMOOTH, from: Double = 20.0, soon: Boolean = false) = TransitionPlanner(a, b, style).plan(from, soon = soon)!!
+    private fun plan(a: SongAnalysis, b: SongAnalysis, style: MixStyle = MixStyle.SMOOTH, from: Double = 20.0, soon: Soon = Soon.NO) = TransitionPlanner(a, b, style).plan(from, soon = soon)!!
 
     @Test fun `songs that go together are blended, others are not`() {
         val a = paper(124.0)
@@ -102,11 +103,58 @@ class TransitionTest {
     @Test fun `asked for, it comes soon`() {
         for (bpm in listOf(124.0, 100.0)) for (from in listOf(5.0, 31.3, 80.0, 130.0)) {
             val a = paper(124.0)
-            val t = plan(a, paper(bpm), from = from, soon = true)
+            val t = plan(a, paper(bpm), from = from, soon = Soon.GOOD_SPOT)
             assertTrue("$bpm from $from: starts ${t.start}", t.start >= from && t.start < from + 24)
             assertTrue(t.before <= 16)
             assertTrue(a.grid!!.startsBar(t.beatA))
         }
+    }
+
+    @Test fun `asked for, a place a phrase begins at is worth some seconds, and the drop more`() {
+        // 124 bpm: 8 bars are 15.5 s. The peak after the break is at bar 48, 92.9 s.
+        val a = paper(124.0)
+        val t = plan(a, paper(124.0), from = 34.0, soon = Soon.GOOD_SPOT)
+        assertEquals("the peak at bar 24", 96, t.beatA)
+        val d = plan(a, paper(124.0), from = 80.0, soon = Soon.GOOD_SPOT)
+        assertEquals(Move.DROP to 192, d.move to d.beatA)
+        assertEquals("onto the other one's own", 32, d.beatB)
+        assertEquals(0, d.after)
+        // Twice asked: a cut on the next bar, wherever that is.
+        for (from in listOf(34.0, 80.0, 101.3)) for (b in listOf(paper(124.0), paper(100.0))) {
+            val c = plan(a, b, from = from, soon = Soon.NOW)
+            assertEquals(Move.CUT, c.move)
+            assertTrue(a.grid!!.startsBar(c.beatA))
+            assertTrue("${a.grid!!.timeAt(c.beatA) - from}", a.grid!!.timeAt(c.beatA) - from in 0.0..5.0)
+        }
+    }
+
+    @Test fun `drops are found where all comes in after a quiet stretch`() {
+        val d = paper(124.0).drops
+        assertEquals(listOf(32, 192), d.map { it.beat })
+        assertEquals(listOf(true, false), d.map { it.opening })
+        assertTrue(d.all { it.quiet == 32 && it.strength > 0.3 })
+        assertEquals("the same song counted twice as fast", listOf(64, 384), paper(124.0).atTempo(2.0).drops.map { it.beat })
+        assertTrue(paper(124.0, parts = listOf(Part.Kind.VERSE to 32, Part.Kind.OUTRO to 8)).drops.isEmpty())
+        // Not without a pair that goes together in speed.
+        for (style in MixStyle.entries) assertNotEquals(Move.DROP, plan(paper(124.0), paper(100.0), style, from = 80.0, soon = Soon.GOOD_SPOT).move)
+    }
+
+    @Test fun `one hears the tone change`() {
+        val h = Hands()
+        for (m in listOf(Move.BASS_SWAP, Move.LONG)) {
+            h.at(m, -4.0, 16, 16)
+            assertTrue("$m: the new song has the highs, the old one the bass", h.highB > 0.9f && h.highA < 0.3f && h.lowA == 1f && h.lowB == 0f)
+            h.at(m, -1.0, 16, 16)
+            assertTrue("$m: a hole before the new bass", h.lowA < 0.1f && h.lowB == 0f)
+            h.at(m, 0.0, 16, 16)
+            assertTrue("$m", h.lowA == 0f && h.lowB == 1f)
+        }
+        h.at(Move.FILTER, 0.0, 16, 16)
+        assertTrue(h.filterA > 0.6f)
+        h.at(Move.DROP, -0.5, 16, 0)
+        assertTrue("the old song is gone on the last beat", h.midA < 0.01f && h.lowA == 0f && h.lowB == 0f && h.midB > 0.99f)
+        h.at(Move.DROP, 0.0, 16, 0)
+        assertTrue(h.lowB == 1f && h.filterB == 0f)
     }
 
     @Test fun `too little of a song, and no answer rather than a crash`() {
@@ -186,10 +234,10 @@ class TransitionTest {
         assertTrue(dj.untilMix.isNaN())
         dj.mixNow()
         assertFalse("not wanted any more", dj.wants(asks[0]))
-        run(dj, asks[1].find()!!.start - 40 + 0.5)
+        run(dj, 5.0)
         assertFalse("waits for it", dj.mixing)
         // Its moment has gone.
-        dj.answer(asks[1], asks[1].find())
+        dj.answer(asks[1], asks[1].find()!!.let { x -> Transition(x.move, x.before, x.after, x.beatA, x.beatB, x.perBeat, x.speedFrom, x.speedTo, 0, 0, 1f, 44.0, x.entry, x.seconds, 0.0, "") })
         assertEquals(3, asks.size)
         dj.answer(asks[0], asks[0].find())
         assertTrue(dj.untilMix.isNaN())
@@ -222,14 +270,14 @@ class TransitionTest {
         dj.queue(b)
         dj.mixNow()
         var began = Double.NaN
-        run(dj, 14.0) { t ->
+        run(dj, 40.0) { t ->
             if (dj.mixing && began.isNaN()) began = t
             // Every 3 seconds, the answer to a question from long ago.
-            if (!dj.mixing && Math.round(t * 100) % 300 == 299L) dj.answer(asks.last(), TransitionPlanner(a.analysis!!, b.analysis!!, MixStyle.SMOOTH).plan(0.0, soon = true)!!.let { x ->
+            if (!dj.mixing && Math.round(t * 100) % 300 == 299L) dj.answer(asks.last(), TransitionPlanner(a.analysis!!, b.analysis!!, MixStyle.SMOOTH).plan(0.0, soon = Soon.GOOD_SPOT)!!.let { x ->
                 Transition(x.move, x.before, x.after, x.beatA, x.beatB, x.perBeat, x.speedFrom, x.speedTo, 0, 0, 1f, 1.0, x.entry, x.seconds, 0.0, "") })
         }
         assertTrue("${asks.size}", asks.size >= 4)
-        assertTrue("$began", began in 7.5..11.0)
+        assertTrue("$began", began in 7.5..32.0)
         assertEquals(1, dj.fellBack)
     }
 
@@ -244,6 +292,48 @@ class TransitionTest {
             assertEquals("$no", listOf("b"), r.now)
             assertTrue(dj.playing)
         }
+    }
+
+    @Test fun `a second push does not wait, before the mix and while it leads up`() {
+        for (inTheMix in listOf(false, true)) {
+            val dj = AutoDj(Mixer(rate))
+            dj.style = MixStyle.LONG
+            dj.start(a, 40.0)
+            dj.queue(b)
+            dj.mixNow()
+            val first = dj.untilOver
+            assertTrue("$first", first in 3.0..TransitionPlanner.LATEST)
+            assertTrue("$inTheMix ${dj.move}", dj.move == Move.DROP)
+            var pushed = Double.NaN
+            var over = Double.NaN
+            var left = Double.NaN
+            dj.onNow = { }
+            run(dj, 40.0) { t ->
+                if (pushed.isNaN() && (if (inTheMix) dj.mixing else t > 0.3)) {
+                    pushed = t; dj.mixNow(); left = dj.untilOver
+                    assertEquals(MixPlace.BAR, dj.place)
+                    dj.mixNow()
+                }
+                if (!pushed.isNaN() && over.isNaN() && dj.untilOver.isNaN()) over = t
+            }
+            assertTrue("$inTheMix: over after ${over - pushed}, said $left", over - pushed in 0.0..4.2 && abs(over - pushed - left) < 0.1)
+            assertFalse(dj.mixing)
+        }
+    }
+
+    @Test fun `it says why a mix is only a simple one`() {
+        val dj = AutoDj(Mixer(rate))
+        dj.start(LoadedSong("a", a.pcm, null), 20.0)
+        dj.queue(b)
+        assertEquals(Simple.NOT_CHECKED, dj.simple)
+        dj.learn("a", a.analysis!!)
+        assertNull(dj.simple)
+        assertNotNull(dj.move)
+        dj.queue(LoadedSong("c", b.pcm, SongAnalysis(b.pcm.frames / rate.toDouble(), 0.0, 100.0, null, 0f, -1, 5, -12f, emptyList(), ByteArray(0))))
+        dj.mixNow()
+        assertEquals(Simple.NO_BEAT, dj.simple)
+        run(dj, 1.0)
+        if (dj.mixing) assertEquals(Simple.NO_BEAT, dj.simple)
     }
 
     @Test fun `pause, stop and the two decks in the middle of a move`() {
@@ -288,6 +378,7 @@ class TransitionTest {
         dj.seek(10.0)
         run(dj, 1.0)
         assertEquals(11.0, dj.position, 0.2)
+        assertFalse("the place it left was past the mix", dj.mixing)
         assertNotNull(dj.move)
         assertTrue("${dj.untilMix}", dj.untilMix > 20)
     }

@@ -61,7 +61,7 @@ class SetPlannerTest {
         val left = listOf(s("near", "a", 120.0, 0, 5.0), s("a step", "b", 122.0, 7, 5.0))
         assertEquals("near", SetPlanner().next(listOf(now), left)!!.id)
         val asked = ArrayList<String>()
-        val set = SetPlanner { _, b -> asked += b.id; b.id != "near" }
+        val set = SetPlanner { _, b -> asked += b.id; if (b.id != "near") 0.0 else 1.0 }
         assertEquals("a step", set.next(listOf(now), left)!!.id)
         assertEquals("a step", set.next(listOf(now), left)!!.id)
         assertEquals("each pair once", listOf("a step", "near"), asked.sorted())

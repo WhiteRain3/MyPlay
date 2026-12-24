@@ -49,7 +49,7 @@ class DjRestTest {
     @Test fun `mix points by hand are kept, and the mix goes by them`() {
         store.put("a", paper(124.0))
         store.put("b", paper(126.0))
-        fun plan(from: Double = 0.0, soon: Boolean = false) = TransitionPlanner(store.get("a")!!, store.get("b")!!, MixStyle.SMOOTH).plan(from, soon = soon)!!
+        fun plan(from: Double = 0.0, soon: Soon = Soon.NO) = TransitionPlanner(store.get("a")!!, store.get("b")!!, MixStyle.SMOOTH).plan(from, soon = soon)!!
         val found = plan()
         // Bar 30 of the one and bar 20 of the other, or nearly.
         store.fixes.put("a", DjSongFix(mixOut = store.get("a")!!.grid!!.timeAt(121)))
@@ -58,7 +58,7 @@ class DjRestTest {
         assertEquals(120 to 80, plan().run { beatA to beatB })
         // Past it, or asked for: the best place again, but still in at the point by hand.
         assertTrue(plan(from = 100.0).run { beatA > 120 && beatB == 80 })
-        assertTrue(plan(from = 10.0, soon = true).beatA < 80)
+        assertTrue(plan(from = 10.0, soon = Soon.GOOD_SPOT).beatA < 80)
         // Also with the speed put right: the same moment of the song.
         store.fixes.put("a", DjSongFix(0.5, mixOut = store.get("a")!!.mixOut))
         store.get("a")!!.let { a -> assertEquals(BeatGrid.steady(0.1, 124.0).timeAt(120), a.grid!!.timeAt(plan().beatA), 1.0) }
@@ -103,10 +103,10 @@ class DjRestTest {
         assertNotEquals(first, SetPlanner(liking = taste::of).next(all.take(1), all.drop(1)))
         assertEquals("the other way round is another change", 0.0, taste.of(first.id, all[0].id), 0.0)
         assertEquals("when nothing else is left it comes all the same", first, SetPlanner(liking = taste::of).next(all.take(1), listOf(first)))
-        assertTrue(taste.moves.getValue(Move.CUT) in 0.05..0.2)
+        assertTrue(taste.lean().move(Move.CUT) in 0.05..0.2)
         repeat(200) { store.history.add(1, "x", "y", Move.CUT, 1) }
         store.history.recent().forEach { store.history.rate(it.id, DjMix.Rating.DOWN) }
-        assertTrue(store.history.taste().moves.getValue(Move.CUT) in 0.5..DjTaste.MOST)
+        assertTrue(store.history.taste().lean().cost(Move.CUT, 1, Spot.BAR) in 0.4..DjTaste.MOST)
     }
 
     @Test fun `a set goes the way its profile says, and lasts about as long as asked`() {

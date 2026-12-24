@@ -102,7 +102,7 @@ internal class MixPreview(
         val dj = AutoDj(Mixer(rate).apply { onDrop = { it.close() } })
         val out = output()
         try {
-            val lean = store.history.taste().moves
+            val lean = store.history.taste().lean()
             val x = a.analysis?.takeIf { it.sure }
             val y = b.analysis?.takeIf { it.sure }
             val t = if (x == null || y == null) null else runCatching { TransitionPlanner(x, y, style, lean).plan(0.0) }.getOrNull()

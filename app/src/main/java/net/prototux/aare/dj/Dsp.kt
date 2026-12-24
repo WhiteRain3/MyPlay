@@ -64,6 +64,33 @@ internal class Fft(val size: Int) {
     }
 }
 
+/** The same for sound, which has no imaginary part: half the work. Gives the lower half of the spectrum, 0 to [size] / 2. */
+internal class RealFft(val size: Int) {
+    private val half = size / 2
+    private val fft = Fft(half)
+    private val a = FloatArray(half)
+    private val b = FloatArray(half)
+    private val c = FloatArray(half + 1) { cos(2 * PI * it / size).toFloat() }
+    private val s = FloatArray(half + 1) { sin(2 * PI * it / size).toFloat() }
+
+    /** [x] from [from] on times [win]. */
+    fun run(x: FloatArray, from: Int, win: FloatArray, re: FloatArray, im: FloatArray) {
+        for (i in 0 until half) { a[i] = x[from + 2 * i] * win[2 * i]; b[i] = x[from + 2 * i + 1] * win[2 * i + 1] }
+        fft.run(a, b)
+        for (k in 0..half) {
+            val i = if (k == half) 0 else k
+            val j = if (k == 0) 0 else half - k
+            // The even and the odd samples' spectra, taken apart and put together again.
+            val er = (a[i] + a[j]) / 2
+            val ei = (b[i] - b[j]) / 2
+            val or = (b[i] + b[j]) / 2
+            val oi = (a[j] - a[i]) / 2
+            re[k] = er + or * c[k] + oi * s[k]
+            im[k] = ei + oi * c[k] - or * s[k]
+        }
+    }
+}
+
 /** One second-order filter section for interleaved stereo. */
 internal class Biquad(
     private val b0: Double, private val b1: Double, private val b2: Double,
@@ -318,6 +345,10 @@ internal class SincTable(val taps: Int, cutoff: Double, private val phases: Int 
         var i = at - (taps / 2 - 1) * stride
         var a = 0f
         var b = 0f
+        if (m == 0f) {
+            for (k in 0 until taps) { a += t[row + k] * x[i]; i += stride }
+            return a
+        }
         for (k in 0 until taps) {
             a += t[row + k] * x[i]
             b += t[row + taps + k] * x[i]

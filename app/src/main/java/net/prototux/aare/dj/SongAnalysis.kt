@@ -43,6 +43,9 @@ class SongAnalysis(
         enum class Kind { FIRST_BEAT, FULL, BREAK, OUTRO }
     }
 
+    /** Where the song drops, in order. */
+    val drops: List<Drop> by lazy { Drop.of(bars, parts) }
+
     val sure: Boolean get() = grid != null && confidence >= SURE
     fun cue(kind: Cue.Kind): Double? = cues.firstOrNull { it.kind == kind }?.time
 
@@ -110,7 +113,7 @@ class SongAnalysis(
         /** Goes up whenever the finder gets better, so songs are looked at again at the next charge. */
         const val VERSION = 2
         /** Without bars and parts: good enough until then. */
-        private const val PLAIN = 1
+        internal const val PLAIN = 1
 
         /** Null when the bytes are damaged or from another version: the song is simply analysed again. */
         fun fromBytes(b: ByteArray): SongAnalysis? = try {
@@ -144,7 +147,11 @@ class SongAnalysis(
             val loudness = readFloat()
             val cues = List(readByte().toInt()) { Cue(Cue.Kind.entries[readByte().toInt()], readDouble()) }
             val wave = if (!whole) ByteArray(0) else ByteArray(readInt().also { require(it in 0..size) }).also { readFully(it) }
-            if (!whole || version == PLAIN) return SongAnalysis(duration, start, end, grid, confidence, key, energy, loudness, cues, wave, drive = drive)
+            if (!whole) return SongAnalysis(duration, start, end, grid, confidence, key, energy, loudness, cues, wave, drive = drive)
+            if (version == PLAIN) {
+                val find = grid?.let { PartFinder(it, start, end, DrawnBars(wave)::bar) }
+                return SongAnalysis(duration, start, end, grid, confidence, key, energy, loudness, cues, wave, find?.bars ?: Bars.NONE, find?.parts() ?: emptyList(), drive)
+            }
             val bars = Bars.read(this)
             val parts = List(readInt().also { require(it in 0..size) }) { Part(Part.Kind.entries[readByte().toInt()], readInt(), readInt(), readByte().toInt()) }
             SongAnalysis(duration, start, end, grid, confidence, key, energy, loudness, cues, wave, bars, parts, drive)

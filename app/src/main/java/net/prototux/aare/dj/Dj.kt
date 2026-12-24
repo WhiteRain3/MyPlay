@@ -35,12 +35,18 @@ object Dj {
         }
     }
 
+    internal fun listener(context: Context): DjListener = DjListener { song, cancelled -> SongDecoder(context, rooms(context), DjPlayback.RATE).listen(song.uri, cancelled) }
+
+    /** Every song there is to play, from the phone's music and the picked folders. Reads the storage. */
+    internal fun library(app: Context): List<DjSong> = PhoneSongs(app).let { p -> (if (p.allowed()) p.songs(DjSource.ALL) else emptyList()) + Settings(app).djFolders.flatMap { p.songs(DjSource.PICKED + it) } }
+
     /** Made by the service, once. */
     fun open(context: Context): DjPlayback = playback ?: run {
         val app = context.applicationContext
         val settings = Settings(app)
         DecodedSong.sweep(rooms(app))
-        DjPlayback(PhoneSongs(app), store(app), decoder(app), PhoneOutput(), PhoneFocus(app), Handler(Looper.getMainLooper()), { settings.djOrder }, settings.djStyle)
+        DjCheck.refresh(app)
+        DjPlayback(PhoneSongs(app), store(app), decoder(app), PhoneOutput(), PhoneFocus(app), Handler(Looper.getMainLooper()), { settings.djOrder }, settings.djStyle, library = { library(app) })
             .also { p -> playback = p; p.changed += ::follow; p.desk.parked = { parked() }; followStyle(settings, p) }
     }
 
@@ -63,6 +69,7 @@ object Dj {
         if (s.mixing != was.mixing) DiagLog.add(if (s.mixing) "dj: mix starts (${s.style.name.lowercase()})" else "dj: mix over")
         if (s.fellBack > was.fellBack) DiagLog.add("dj: fell back to the plain mix (${s.fellBack} so far)")
         if ((s.decks == null) != (was.decks == null)) DiagLog.add(if (s.decks != null) "dj: two decks" else "dj: Auto DJ has the decks")
+        if (s.thumbed != null && s.thumbed != was.thumbed) DiagLog.add("dj: thumb ${if (s.thumbed.up) "up" else "down"} for a ${if (s.thumbed.move != null) "mix" else "song"}${if (s.thumbed.undone) ", taken back" else ""}")
         if (s.cantMix > was.cantMix) DiagLog.add("dj: ${s.cantMix} songs can't be mixed")
     }
 
@@ -97,6 +104,16 @@ object Dj {
     fun playPause() { playback?.let { if (it.state.playing) it.pause() else it.resume() } }
     fun mixNow() { playback?.mixNow() }
     fun previous() { playback?.previous() }
+    /** Thumb up or down: for the mix while one runs or has just been, else for the song. Again within a few seconds: taken back. */
+    fun thumb(up: Boolean) { playback?.thumb(up) }
+    /** One of [DjState.upNext] comes next. */
+    fun choose(id: String) { playback?.choose(id) }
+    /** Not that one of [DjState.upNext] after this song. */
+    fun notThis(id: String) { playback?.notThis(id) }
+    /** Any song of the phone comes next; false when Auto DJ is not playing. */
+    fun playNext(song: DjSong): Boolean = playback?.playNext(song) == true
+    /** The songs to choose the next one from. */
+    fun browse(query: String, found: (List<DjPick>) -> Unit) { playback?.browse(query, found) }
 
     /** The next longer ([step] 1) or shorter (-1) style; stops at the ends. Kept for next time. */
     fun turnStyle(context: Context, step: Int) {

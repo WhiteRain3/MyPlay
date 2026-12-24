@@ -33,7 +33,7 @@ class SongAnalyzer(inRate: Int, private val channels: Int) {
     private val ring = FloatArray(2 * COARSE)
     private var w = 0
 
-    private val fft = Fft(FINE)
+    private val fft = RealFft(FINE)
     private val fineWin = hann(FINE)
     private val re = FloatArray(FINE)
     private val im = FloatArray(FINE)
@@ -48,7 +48,7 @@ class SongAnalyzer(inRate: Int, private val channels: Int) {
     private var lastLow = 0f
     private var lastAll = 0f
 
-    private val slowFft = Fft(COARSE)
+    private val slowFft = RealFft(COARSE)
     private val slowWin = hann(COARSE)
     private val sre = FloatArray(COARSE)
     private val sim = FloatArray(COARSE)
@@ -105,8 +105,7 @@ class SongAnalyzer(inRate: Int, private val channels: Int) {
 
     private fun fine() {
         val from = w + COARSE - FINE
-        for (i in 0 until FINE) { re[i] = ring[from + i] * fineWin[i]; im[i] = 0f }
-        fft.run(re, im)
+        fft.run(ring, from, fineWin, re, im)
         level.fill(0f)
         for (b in 1 until FINE / 2) if (bandOf[b] >= 0) level[bandOf[b]] += sqrt(re[b] * re[b] + im[b] * im[b])
         var up = 0f
@@ -132,8 +131,7 @@ class SongAnalyzer(inRate: Int, private val channels: Int) {
     }
 
     private fun coarse() {
-        for (i in 0 until COARSE) { sre[i] = ring[w + i] * slowWin[i]; sim[i] = 0f }
-        slowFft.run(sre, sim)
+        slowFft.run(ring, w, slowWin, sre, sim)
         val at = slow.size
         repeat(SLOW_VALUES) { slow.add(0f) }
         for (b in 2 until COARSE / 2) {

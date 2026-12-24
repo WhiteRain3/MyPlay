@@ -108,6 +108,7 @@ object NextSearchIndex {
         SearchEntry(R.string.next_dj_history_label, "apps/dj/history"),
         SearchEntry(R.string.next_dj_sets_label, "apps/dj/sets"),
         SearchEntry(R.string.next_dj_stats_label, "apps/dj/stats"),
+        SearchEntry(R.string.next_dj_learned_label, "apps/dj/learned"),
         SearchEntry(R.string.next_lyrics_switch_label, "car/lyrics"),
         SearchEntry(R.string.next_lyrics_local_label, "car/lyrics"),
         SearchEntry(R.string.next_lyrics_home_label, "car/lyrics"),

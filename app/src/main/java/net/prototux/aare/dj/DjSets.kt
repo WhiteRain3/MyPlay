@@ -128,8 +128,9 @@ object DjSets {
 
     private class Maker(private val store: AnalysisStore, private val style: MixStyle, private val stop: () -> Boolean) {
         val taste = store.history.taste()
+        private val lean = taste.lean()
         private val open = HashMap<String, SongAnalysis?>()
-        private val asked = HashMap<Pair<String, String>, Boolean?>()
+        private val asked = HashMap<Pair<String, String>, Double?>()
         private val lengths = HashMap<String, Double>()
 
         fun length(id: String): Double? = lengths[id]
@@ -147,10 +148,10 @@ object DjSets {
             if (stop()) throw Stopped()
             val a = of(from)?.takeIf { it.sure } ?: return null
             val b = of(to)?.takeIf { it.sure } ?: return null
-            return runCatching { TransitionPlanner(a, b, style, taste.moves).plan(0.0, last = last) }.getOrNull()
+            return runCatching { TransitionPlanner(a, b, style, lean).plan(0.0, last = last) }.getOrNull()
         }
 
-        fun blends(a: SongOrder.Song, b: SongOrder.Song): Boolean? = asked.getOrPut(a.id to b.id) { way(a.id, b.id, MixStyle.SMOOTH, null)?.let { it.move != Move.ECHO_OUT } }
+        fun blends(a: SongOrder.Song, b: SongOrder.Song): Double? = asked.getOrPut(a.id to b.id) { way(a.id, b.id, MixStyle.SMOOTH, null)?.let { SetPlanner.worth(it.move, lean) } }
 
         /** Null when stopped. */
         fun mixes(songs: List<DjSong>): DjPlan? = try {

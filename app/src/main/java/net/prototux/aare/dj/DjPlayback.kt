@@ -38,6 +38,11 @@ data class DjState(
     /** The mix now running or planned, and its length in beats; null while it is not known. */
     val move: Move? = null,
     val moveBeats: Int = 0,
+    /** Seconds until the next song takes the lead, as of [at], and at what sort of place; NaN when not known, or over. */
+    val untilOver: Double = Double.NaN,
+    val place: MixPlace? = null,
+    /** Why the mix now running or planned is only a simple one; null when it is not. */
+    val simple: Simple? = null,
     /** Mixes so far that were made the plain way though a real move was possible. */
     val fellBack: Int = 0,
     /** Seconds into the song, as heard at [at] (elapsed realtime), moving on by [speed] while [playing]. */
@@ -50,11 +55,23 @@ data class DjState(
     val nextArt: ByteArray? = null,
     val lastArt: ByteArray? = null,
     val problem: DjProblem? = null,
+    /** [now] came to the phone lately, Auto DJ plays it for the first time, and it has no thumb yet. */
+    val new: Boolean = false,
+    /** The thumb just given. */
+    val thumbed: Thumbed? = null,
+    /** [next] and some good ones in its place, the best first. Empty while they are looked for. */
+    val upNext: List<UpNext> = emptyList(),
     /** Songs met so far that cannot be mixed. */
     val cantMix: Int = 0,
     /** The two decks, while they are open: then [now] is the song heard more, and there is no [next]. */
     val decks: DecksState? = null,
 )
+
+/** What a thumb was taken for, shown for a moment; until then the same press takes it back. */
+data class Thumbed(val up: Boolean, /** Null: it was for the song. */ val move: Move?, val simple: Boolean = false, val undone: Boolean = false)
+
+/** A song that could come next: [bpm] and [key] where known, [move] how it would be mixed in; null when that is not known. */
+data class UpNext(val song: DjSong, val bpm: Double?, val key: Int, val move: Move? = null, val planned: Boolean = false)
 
 /** Decodes one song; a stand-in for [SongDecoder] in the tests. */
 fun interface DjDecoder {
@@ -78,6 +95,8 @@ class DjPlayback(
     style: MixStyle,
     private val rate: Int = RATE,
     private val random: Random = Random.Default,
+    /** All songs of the phone, whatever is played from. */
+    private val library: () -> List<DjSong> = { emptyList() },
 ) {
     var state = DjState(style = style)
         private set
@@ -128,7 +147,8 @@ class DjPlayback(
             this.source = source
             val all = songs.songs(source)
             if (all.isEmpty()) return@execute problem(mine, DjProblem.NO_SONGS)
-            val q = DjQueue(all, lead(source), { store.fixes.get(it.id).weight }, { store.history.taste() }) { store.get(it.id) }
+            store.history.then.settle(all, library)
+            val q = DjQueue(all, lead(source), { store.fixes.get(it.id).weight }, { store.history.taste() }, fresh(all)) { store.get(it.id) }
             queue = q
             all.filter { store.isBad(it.id) }.forEach(q::failed)
             var s = first?.let { f -> all.firstOrNull { it.id == f } }
@@ -169,13 +189,119 @@ class DjPlayback(
         set(fresh().copy(playing = true, problem = null))
     }
 
-    /** Mix into the next song from the next bar, or as soon as it is ready. */
+    /** Mix into the next song at the next good place, or as soon as it is ready. Once more, before the next song has the lead: on the next bar. */
     fun mixNow() {
         val s = state
-        if (!s.on || s.now == null || s.mixing || s.asked || s.decks != null) return
+        if (!s.on || s.now == null || s.decks != null) return
+        // The next song has the lead already, or is not here yet.
+        if (s.mixing && s.next == null || s.asked && !s.nextReady) return
+        // On to the next one so soon says a little of this one; and so does a mix cut short.
+        if (!s.asked && !s.mixing && s.playing && s.last != null && SystemClock.elapsedRealtime() < (made?.until ?: 0)) s.now.song.let { x -> aside { store.history.hint(false, 0.25, mapOf(Traits.song(x.id) to 1.0)) } }
+        else if (s.mixing && s.move != null) Traits.length(s.move, s.moveBeats)?.let { l -> aside { store.history.hint(false, 0.25, mapOf(l to 1.0)) } }
         if (!s.playing) resume()
-        set(state.copy(asked = true))
+        if (!s.mixing) set(state.copy(asked = true))
         if (s.nextReady) audio?.tell { it.mixNow() }
+    }
+
+    // ---- thumbs ----
+
+    /** A mix made, or about to be; what is said of it early waits until it is. */
+    private class Made(val move: Move?, val simple: Boolean) {
+        /** Its place in the history. The [aside] thread's own. */
+        var id = 0L
+        /** Elapsed realtime until which a thumb is still for it. */
+        var until = Long.MAX_VALUE
+        @Volatile var rating = DjMix.Rating.NONE
+    }
+    private var made: Made? = null
+    private var coming: Made? = null
+
+    /** The last thumb: about a mix or a song. */
+    private class Given(val mix: Made?, val song: DjSong?, val new: Boolean, val rating: DjMix.Rating, val at: Long)
+    private var given: Given? = null
+    private val unthumb = Runnable { set(state.copy(thumbed = null)) }
+
+    /** A thumb: while a mix runs and for a while after, for the mix; else for the song. The same again within a few seconds takes it back. */
+    fun thumb(up: Boolean) {
+        val s = state
+        if (!s.on || s.now == null || s.decks != null) return
+        val now = SystemClock.elapsedRealtime()
+        val said = if (up) DjMix.Rating.UP else DjMix.Rating.DOWN
+        val before = given?.takeIf { now - it.at < TAKE_BACK_MS && it.rating != DjMix.Rating.NONE }
+        val rating = if (before?.rating == said) DjMix.Rating.NONE else said
+        val mix = if (before != null) before.mix else if (s.mixing && s.next != null) coming ?: Made(s.move, s.simple != null).also { coming = it } else made?.takeIf { now < it.until }
+        val song = if (before != null) before.song else if (mix == null) s.now.song else null
+        val new = before?.new ?: s.new
+        if (mix != null) { mix.rating = rating; aside { if (mix.id != 0L) store.history.rate(mix.id, mix.rating) } }
+        else if (song != null) aside { store.history.rateSong(song, rating, new) }
+        given = Given(mix, song, new, rating, now)
+        set(s.copy(thumbed = Thumbed(up, mix?.let { it.move ?: Move.FADE }, mix?.simple == true, rating == DjMix.Rating.NONE), new = s.new && song == null))
+        main.removeCallbacks(unthumb)
+        main.postDelayed(unthumb, TAKE_BACK_MS)
+    }
+
+    // ---- what comes next ----
+
+    /** Chosen while a mix ran: comes after it. */
+    private var wish: DjSong? = null
+
+    /** One of [DjState.upNext] is to come next. */
+    fun choose(id: String) {
+        val s = state
+        val pick = s.upNext.firstOrNull { it.song.id == id }?.song ?: return
+        if (s.next?.song == pick || !playNext(pick)) return
+        val not = s.next?.song
+        aside {
+            store.history.hint(true, 0.25, mapOf(Traits.song(pick.id) to 1.0))
+            if (not != null) store.history.hint(false, 0.1, mapOf(Traits.song(not.id) to 1.0))
+        }
+    }
+
+    /** [song], any on the phone, comes next, mixed in when the time has come. During a mix: after it. */
+    fun playNext(song: DjSong): Boolean {
+        val s = state
+        if (!s.on || s.now == null || s.decks != null || s.now.song == song) return false
+        if (s.mixing) { wish = song; return true }
+        audio?.tell { it.queue(null) }
+        fetch(song, thenMix = false)
+        return true
+    }
+
+    /** Not that one after this one: it goes from the list, and the two hardly come together again. */
+    fun notThis(id: String) {
+        val s = state
+        val now = s.now?.song ?: return
+        val not = s.upNext.firstOrNull { it.song.id == id } ?: return
+        if (!s.on || s.mixing || s.decks != null) return
+        aside { store.history.notAfter(now.id, id) }
+        worker.execute { queue?.skip(not.song) }
+        if (s.next?.song == not.song) {
+            audio?.tell { it.queue(null) }
+            set(state.copy(next = null, nextReady = false, nextArt = null, upNext = s.upNext - not))
+            fetch(null, thenMix = false)
+        } else set(state.copy(upNext = s.upNext - not))
+    }
+
+    /** All that could come next, the best first; only those with [query] in them. [found] is called on the main thread. */
+    fun browse(query: String, found: (List<DjPick>) -> Unit) {
+        val now = state.now?.song
+        val mine = ++browsing
+        aside { val l = if (mine == browsing) queue?.picks(now, query) else null; main.post { if (mine == browsing && l != null) found(l) } }
+    }
+    @Volatile private var browsing = 0
+
+    /** Come to the phone since it was first looked at, and never played by Auto DJ. */
+    private fun fresh(all: List<DjSong>): Set<String> {
+        val new = store.history.then.added(all)
+        return if (new.isEmpty()) new else store.heard.without(all.filter { it.id in new }).map { it.id }.toSet()
+    }
+
+    /** Auto DJ plays [t]: for the first time ever? */
+    private fun hear(t: Turn) {
+        aside {
+            val new = store.heard.first(t.song) && store.history.then.added(listOf(t.song)).isNotEmpty() && t.song.id !in store.history.ratedSongs()
+            if (new) main.post { if (state.now == t) set(state.copy(new = true)) }
+        }
     }
 
     /** This song from its start; in its first seconds, back to the last one with a mix. */
@@ -210,6 +336,8 @@ class DjPlayback(
         pausedForOther = false
         ranOut = false
         goOn = false
+        forget()
+        main.removeCallbacks(unthumb)
         set(DjState(style = state.style, problem = state.problem))
         worker.execute { queue = null }
     }
@@ -249,6 +377,7 @@ class DjPlayback(
 
     /** Auto DJ has the decks back, as [g] says. */
     internal fun taken(g: TwoDecks.Given, turns: Map<String, Turn>, art: Map<String, ByteArray?>) {
+        forget()
         val now = g.now?.let(turns::get) ?: return stop()
         val next = g.next?.let(turns::get)
         handed = next?.song
@@ -307,25 +436,40 @@ class DjPlayback(
         val mine = run
         val turn = ++fetch
         val stale = { mine != run || turn != fetch }
+        val at = state.now?.song to heard()
         if (thenMix) { set(state.copy(next = null, nextReady = false, nextArt = null, asked = true)); audio?.tell { it.queue(null) } }
         worker.execute {
             val q = queue ?: return@execute
             q.lead = lead(source)
-            var s = wanted ?: q.next()
+            val few = q.few(1 + OTHERS)
+            var s = wanted ?: few.firstOrNull()
             while (s != null && !stale()) {
                 val song: DjSong = s
-                main.post { if (!stale()) set(state.copy(next = Turn(++turns, song), nextReady = false, nextArt = null)) }
+                main.post { if (!stale()) set(state.copy(next = Turn(++turns, song), nextReady = false, nextArt = null, upNext = emptyList())) }
                 val got = decoder.decode(song, {}, stale)
                 if (got.pcm != null) {
                     val a = store.get(song.id) ?: learn(song, got.pcm, stale)?.also { q.learned(song) }
-                    val lean = store.history.taste().moves
+                    val lean = store.history.taste().lean(random)
                     // Our one use of it goes on to the deck, or ends here.
                     main.post { if (!stale()) { audio?.tell { it.lean = lean }; ready(song, LoadedSong(song.id, got.pcm, a)); art(song) } else drop(got.pcm) }
+                    val l = offer(listOf(song) + few.filter { it != song }.take(OTHERS), at, lean, stale)
+                    main.post { if (!stale() && state.next?.song == song) set(state.copy(upNext = l)) }
                     return@execute
                 }
                 if (failed(mine, song, q, got.why)) return@execute
                 s = q.next()
             }
+        }
+    }
+
+    /** What each of [songs] would be like after the one playing, [at] so many seconds into it. */
+    private fun offer(songs: List<DjSong>, at: Pair<DjSong?, Double>, lean: Lean, stale: () -> Boolean): List<UpNext> {
+        val x = at.first?.let { store.get(it.id) }?.takeIf { it.sure }
+        val style = state.style
+        return songs.mapIndexed { i, s ->
+            val y = if (stale()) null else store.get(s.id)
+            val t = if (x == null || y == null || !y.sure) null else runCatching { TransitionPlanner(x, y, style, lean).run { plan(at.second) ?: plan(0.0) } }.getOrNull()
+            UpNext(s, y?.takeIf { it.sure }?.grid?.bpm, y?.key ?: -1, t?.move ?: if (x != null && y != null) Move.FADE else null, i == 0)
         }
     }
 
@@ -343,15 +487,20 @@ class DjPlayback(
                 // Null where nothing was mixed: one song had ended before the other began.
                 val move = if (dj.mixing) dj.move ?: Move.BASS_SWAP else null
                 val beats = dj.plan?.beats ?: 0
-                main.post { if (mine == run && !desk.isOpen) { if (move != null) keep(state.now?.song?.id, l.id, move, beats); nowIs(l.id) } }
+                val how = dj.plan?.by
+                val simple = dj.simple != null
+                main.post { if (mine == run && !desk.isOpen) { if (move != null) keep(state.now?.song?.id, l.id, move, beats, how, simple); nowIs(l.id) } }
             }
             dj.onMixed = { main.post { if (mine == run && !desk.isOpen) mixed() } }
             dj.onEnd = { main.post { if (mine == run && !desk.isOpen) ended() } }
             dj.start(loaded)
             if (!play) dj.pause()
         }
-        set(state.copy(loading = false, now = Turn(++turns, s), next = null, nextReady = false, position = 0.0, speed = 1.0,
+        forget()
+        val first = Turn(++turns, s)
+        set(state.copy(loading = false, now = first, next = null, nextReady = false, new = false, upNext = emptyList(), position = 0.0, speed = 1.0,
             duration = loaded.pcm.frames.toDouble() / rate, at = SystemClock.elapsedRealtime(), untilMix = Double.NaN))
+        hear(first)
         art(s)
         main.removeCallbacks(watch)
         main.postDelayed(watch, WATCH_MS)
@@ -376,24 +525,37 @@ class DjPlayback(
     }
 
     /** Remembers a mix that was made. */
-    private fun keep(from: String?, to: String, move: Move, beats: Int) {
+    private fun keep(from: String?, to: String, move: Move, beats: Int, how: Transition?, simple: Boolean) {
         val time = System.currentTimeMillis()
-        if (from != null) worker.execute { store.history.add(time, from, to, move, beats) }
+        val next = state.next?.song?.takeIf { it.id == to }
+        val m = coming ?: Made(move, simple)
+        coming = null
+        made = m
+        if (from != null) aside {
+            m.id = store.history.add(time, from, to, move, beats, Traits.of(move, beats, how, store.get(from), store.get(to), next, store.history.names))
+            if (m.rating != DjMix.Rating.NONE) store.history.rate(m.id, m.rating)
+        }
     }
+
+    /** No mix is being talked about any more. */
+    private fun forget() { made = null; coming = null; given = null; wish = null }
 
     /** The next song has become the louder one. */
     private fun nowIs(id: String) {
         val n = state.next?.takeIf { it.song.id == id } ?: Turn(++turns, handed?.takeIf { it.id == id } ?: return)
         val old = state.now
-        set(state.copy(last = old, now = n, next = null, nextReady = false, lastArt = state.art, art = state.nextArt, nextArt = null, duration = n.song.seconds, position = 0.0, at = 0))
+        set(state.copy(last = old, now = n, next = null, nextReady = false, lastArt = state.art, art = state.nextArt, nextArt = null, duration = n.song.seconds, position = 0.0, at = 0, new = false, upNext = emptyList()))
+        hear(n)
         worker.execute { queue?.started(n.song) }
         if (state.art == null) art(n.song)
         look()
     }
 
     private fun mixed() {
+        coming = null
+        made?.let { if (it.until == Long.MAX_VALUE) it.until = SystemClock.elapsedRealtime() + SOON_SECONDS * 1000L }
         set(fresh().copy(mixing = false, asked = false, progress = 0.0))
-        fetch(null, thenMix = false)
+        fetch(wish.also { wish = null }, thenMix = false)
     }
 
     /** The last song ran out with nothing after it. */
@@ -441,7 +603,7 @@ class DjPlayback(
     /** The state with the audio thread's latest figures. */
     private fun fresh(): DjState {
         val n = audio?.now?.takeIf { it.at > 0 } ?: return state
-        return state.copy(position = n.position, speed = n.speed, untilMix = n.untilMix, mixing = n.mixing, progress = n.progress, mixLeft = n.mixLeft, at = n.at, move = n.move, moveBeats = n.beats, fellBack = n.fellBack)
+        return state.copy(position = n.position, speed = n.speed, untilMix = n.untilMix, mixing = n.mixing, progress = n.progress, mixLeft = n.mixLeft, at = n.at, move = n.move, moveBeats = n.beats, fellBack = n.fellBack, untilOver = n.untilOver, place = n.place, simple = n.simple)
     }
 
     private fun look() { val f = fresh(); if (f != state) set(f) }
@@ -449,6 +611,12 @@ class DjPlayback(
     companion object {
         const val RATE = 48_000
         const val BACK_SECONDS = 5.0
+        /** So long after a mix a thumb is still for it. */
+        const val SOON_SECONDS = 30
+        /** So long a thumb shows, and can be taken back. */
+        const val TAKE_BACK_MS = 4000L
+        /** Songs offered in place of the next one. */
+        const val OTHERS = 4
         private const val WATCH_MS = 250L
         private const val DECKS_MS = 100L
         private const val SLEEP_MS = 10 * 60_000L

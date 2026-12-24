@@ -264,7 +264,13 @@ internal fun DecksLayer(skin: MyPlaySkin, d: DecksState, controls: DeckControls,
         if (side == null) {
             ScreenKeyHandler("two decks", enabled = holds && !picture, pushesWait = true, onBack = onBack, onMenu = { knob.nextMode(); true }, onMedia = knob::media, onKey = knob::key)
             skin.DjScaled { DecksFace(d, knob, c, skin.djCards, modes = holds) }
-        } else LoadLayer(skin, side, d, controls, c, holds && !picture, refocus) { loading = null; knob.restNow() }
+        } else {
+            val deck = d.of(side)
+            val heard = (deck.playing || deck.waiting) && (if (side == Side.A) d.fader < 0.95 else d.fader > 0.05)
+            fun done() { loading = null; knob.restNow() }
+            PickLayer(skin, stringResource(R.string.myplay_decks_load_title, side.name), if (side == Side.A) c.now else c.next, c, holds && !picture, refocus, sureFirst = heard,
+                { query, got -> controls.browse(side, query, got) }, { controls.load(side, it); done() }, ::done)
+        }
     }
 }
 
@@ -585,26 +591,24 @@ private fun DrawScope.sound(a: SongAnalysis, place: Double, per: Float, left: Fl
 
 // ---- putting a song on ----
 
-/** The list of songs for one deck, and the letter ring over it. */
+/** A list of songs to pick one from, and the letter ring over it: only while the car stands. [sureFirst]: it takes a second push. */
 @Composable
-private fun LoadLayer(skin: MyPlaySkin, side: Side, d: DecksState, controls: DeckControls, c: DjColours, active: Boolean, refocus: () -> Unit, onDone: () -> Unit) {
+internal fun PickLayer(skin: MyPlaySkin, title: String, colour: Color, c: DjColours, active: Boolean, refocus: () -> Unit, sureFirst: Boolean,
+    browse: (String, (List<DjPick>) -> Unit) -> Unit, onPick: (DjSong) -> Unit, onDone: () -> Unit) {
     var query by remember { mutableStateOf("") }
     var list by remember { mutableStateOf<List<DjPick>?>(null) }
     var at by remember { mutableIntStateOf(0) }
     var typing by remember { mutableStateOf(false) }
     /** Pushed once onto a deck that is heard: the next push means it. */
     var sure by remember { mutableStateOf(false) }
-    LaunchedEffect(query) { at = 0; sure = false; controls.browse(side, query) { list = it } }
-    val deck = d.of(side)
-    val heard = (deck.playing || deck.waiting) && (if (side == Side.A) d.fader < 0.95 else d.fader > 0.05)
+    LaunchedEffect(query) { at = 0; sure = false; browse(query) { list = it } }
     fun move(by: Int) { sure = false; at = (at + by).coerceIn(0, max(0, (list?.size ?: 0) - 1)) }
     fun load(i: Int) {
         val pick = list?.getOrNull(i) ?: return
         if (i != at) sure = false
         at = i
-        if (heard && !sure) { sure = true; return }
-        controls.load(side, pick.song)
-        onDone()
+        if (sureFirst && !sure) { sure = true; return }
+        onPick(pick.song)
     }
     fun search() { if (skin.letterRing != null) typing = true }
     if (typing) {
@@ -626,10 +630,9 @@ private fun LoadLayer(skin: MyPlaySkin, side: Side, d: DecksState, controls: Dec
         }
         true
     }
-    val colour = if (side == Side.A) c.now else c.next
     skin.DjScaled {
         Box(Modifier.fillMaxSize().testTag(DECKS_LIST_TAG)) {
-            Line(stringResource(R.string.myplay_decks_load_title, side.name), 34, c.text, FontWeight.ExtraBold, Modifier.padding(start = 60.dp, top = 36.dp))
+            Line(title, 34, c.text, FontWeight.ExtraBold, Modifier.padding(start = 60.dp, top = 36.dp))
             Line(stringResource(R.string.myplay_decks_load_hint), 24, c.dim, modifier = Modifier.padding(start = 60.dp, top = 80.dp))
             val shape = if (skin.djCards) RoundedCornerShape(12.dp) else CircleShape
             Box(Modifier.align(Alignment.TopEnd).padding(top = 40.dp, end = 60.dp).widthIn(min = 300.dp, max = 460.dp).height(60.dp).tap(shape, "two_decks_search") { search() }.clip(shape).background(c.glass).border(2.dp, c.edge, shape).padding(horizontal = 26.dp), contentAlignment = Alignment.CenterStart) {

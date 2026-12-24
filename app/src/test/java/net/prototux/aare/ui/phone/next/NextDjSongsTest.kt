@@ -44,7 +44,7 @@ class NextDjSongsTest {
     private fun waitFor(t: String) = rule.waitUntil(5_000) { rule.onAllNodes(hasText(t)).fetchSemanticsNodes().isNotEmpty() }
 
     @Test fun eachSongSaysWhereItStands() {
-        rule.setDjContent { NextDjSongsPage({ all }, MutableStateFlow(DjCheckState()), { _, _ -> }) }
+        rule.setDjContent { NextDjSongsPage({ all }, MutableStateFlow(DjCheckState()), { _, _ -> }, {}) }
         waitFor("Overpass")
         rule.onNodeWithText("Kite District · 126 BPM · 8A · energy 8").assertExists()
         rule.onNodeWithText("No clear beat: it plays, faded in and out").assertExists()
@@ -55,7 +55,7 @@ class NextDjSongsTest {
 
     @Test fun theCantMixFilterTryAgainAndHide() {
         val retried = mutableListOf<String>()
-        rule.setDjContent { NextDjSongsPage({ all }, MutableStateFlow(DjCheckState()), { _, id -> retried += id }) }
+        rule.setDjContent { NextDjSongsPage({ all }, MutableStateFlow(DjCheckState()), { _, id -> retried += id }, {}) }
         waitFor("Can't mix 3")
         rule.onNodeWithText("Can't mix 3").performClick()
         rule.waitForIdle()
@@ -78,12 +78,22 @@ class NextDjSongsTest {
     }
 
     @Test fun searchByTitleOrArtist() {
-        rule.setDjContent { NextDjSongsPage({ all }, MutableStateFlow(DjCheckState()), { _, _ -> }) }
+        rule.setDjContent { NextDjSongsPage({ all }, MutableStateFlow(DjCheckState()), { _, _ -> }, {}) }
         waitFor("Overpass")
         rule.onNodeWithTag("dj-search").performTextInput("juno")
         rule.waitForIdle()
         rule.onNodeWithText("Slow Weather").assertExists()
         rule.onNodeWithText("Overpass").assertDoesNotExist()
+    }
+
+    @Test fun theNewFilter() {
+        rule.setDjContent { NextDjSongsPage({ all }, MutableStateFlow(DjCheckState()), { _, _ -> }, {}, { _, _ -> setOf(ready.song.id) }) }
+        rule.onNodeWithText("New 1").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("Overpass").assertExists()
+        rule.onNodeWithText("Slow Weather").assertDoesNotExist()
+        // A new song says so in its tag.
+        rule.onNodeWithText("New", substring = false).assertExists()
     }
 
     @Test fun pureRules() {
@@ -104,5 +114,6 @@ class NextDjSongsTest {
         // A hidden song leaves every list but Hidden.
         assertEquals(listOf(locked), djShown(all, DjFilter.HIDDEN, "", setOf(locked.song.id)))
         assertEquals(2, djShown(all, DjFilter.CANT_MIX, "", setOf(locked.song.id)).size)
+        assertEquals(listOf(fade), djShown(all, DjFilter.NEW, "", emptySet(), setOf(fade.song.id)))
     }
 }

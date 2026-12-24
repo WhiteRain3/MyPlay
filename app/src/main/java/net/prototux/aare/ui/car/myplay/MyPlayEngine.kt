@@ -176,6 +176,8 @@ private fun EngineShellThemed(
     val djOpen = state.djOpen
     // The two decks (parked only) have the whole screen: no turn, hub, clock or speed over them.
     var decksUp by remember { mutableStateOf(false) }
+    // Its list of songs needs the clock's corner; the turn and the speed stay.
+    var djListUp by remember { mutableStateOf(false) }
     val homeLyricsOn = !djOpen && sources.lyrics.homeOn && sources.lyrics.allowed && plain.song != null
     val homeLyric = homeLyricOf(if (homeLyricsOn) sources.lyrics.state() else null, sources.music.nowPlaying)
     // LY-3: the lines go on a card of their own at the top; the song keeps its title and artist.
@@ -1304,7 +1306,7 @@ private fun EngineShellThemed(
                         onHold = { stop, down -> subInputs++; if (down) { subChosen = stop; subArmed = null; subHold = stop } else if (subHold == stop) subHold = null },
                         Modifier.fillMaxSize().zIndex(5f).background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.45f)))
                 }
-                if (djOpen && home) AutoDjLayer(skin, holds = djHolds, picture = sources.picture, parked = state.videoParked, onDecks = { decksUp = it }, refocus = { runCatching { focus.requestFocus() } }, onClose = { state.djOpen = false }, Modifier.fillMaxSize())
+                if (djOpen && home) AutoDjLayer(skin, holds = djHolds, picture = sources.picture, parked = state.videoParked, onDecks = { decksUp = it }, onList = { djListUp = it }, refocus = { runCatching { focus.requestFocus() } }, onClose = { state.djOpen = false }, Modifier.fillMaxSize())
                 if (home && hand != null && !djOpen) {
                     // N13: the hand, bottom right; it is the hub's stop (a push opens the front card).
                     ringed(STOP_HUB) {
@@ -1369,7 +1371,7 @@ private fun EngineShellThemed(
                         Modifier.align(Alignment.BottomCenter).padding(bottom = with(density) { place.bottom.toDp() })
                             .widthIn(max = with(density) { place.maxWidth.toDp() }).slot(Slot.SONG).testTag(SLOT_MAP_ALERT))
                 }
-                if (statusInSong && slots.song == null && !decksUp) {
+                if (statusInSong && slots.song == null && !decksUp && !djListUp) {
                     // Look C (35): nothing playing: the song's corner holds the status alone.
                     CompositionLocalProvider(LocalRoadIce provides roadIce, LocalOutsideTemp provides outside) {
                         skin.NoSong(edge.align(Alignment.BottomEnd)

@@ -5,7 +5,7 @@ import kotlin.random.Random
 
 /** Which song comes after which: every song once before any comes again. Pure; any thread, but [next] takes its time. */
 class DjQueue(private val songs: List<DjSong>, var lead: SongOrder.Lead, private val weight: (DjSong) -> DjSongFix.Weight = { DjSongFix.Weight.NORMAL },
-    private val taste: () -> DjTaste = { DjTaste.NONE }, private val known: (DjSong) -> SongAnalysis?) {
+    private val taste: () -> DjTaste = { DjTaste.NONE }, fresh: Set<String> = emptySet(), private val known: (DjSong) -> SongAnalysis?) {
     private val byId = songs.associateBy { it.id }
     /** All that Auto DJ may choose; the owner's own hand may choose any. */
     private val wanted = songs.filter { weight(it) != DjSongFix.Weight.NEVER }.ifEmpty { songs }
@@ -15,7 +15,9 @@ class DjQueue(private val songs: List<DjSong>, var lead: SongOrder.Lead, private
     private val facts = HashMap<String, SongOrder.Song>()
     /** What was played, in order. */
     private val played = ArrayList<String>()
-    private val asked = ConcurrentHashMap<Pair<String, String>, Boolean>()
+    private val asked = ConcurrentHashMap<Pair<String, String>, Move>()
+    /** New on the phone and never played: worked in now and then. Where nearly all are new, none is. */
+    private val fresh = if (fresh.size * 4 > songs.size) emptySet() else fresh
 
     var last: DjSong? = null
         private set
@@ -61,6 +63,9 @@ class DjQueue(private val songs: List<DjSong>, var lead: SongOrder.Lead, private
         return all.sortedBy { it.second }.map { it.first }
     }
 
+    /** Not that one, this time round. */
+    @Synchronized fun skip(s: DjSong) { left.remove(s.id) }
+
     /** Any song to begin with. */
     @Synchronized fun any(random: Random): DjSong? = wanted.filter { it.id !in bad }.randomOrNull(random)
 
@@ -68,7 +73,12 @@ class DjQueue(private val songs: List<DjSong>, var lead: SongOrder.Lead, private
      * The best song to follow, or null when none but the one playing can be played. Reads what is known of a few
      * songs and tries mixes of them: not on the main thread, and nobody else waits for the queue meanwhile.
      */
-    fun next(): DjSong? {
+    fun next(): DjSong? = few(1).firstOrNull()
+
+    /** The best [count] to follow, the best first; as [next]. */
+    fun few(count: Int): List<DjSong> {
+        val liked = taste()
+        var due = false
         val before: List<SongOrder.Song>
         val pool: List<SongOrder.Song>
         val by: SongOrder.Lead
@@ -76,26 +86,30 @@ class DjQueue(private val songs: List<DjSong>, var lead: SongOrder.Lead, private
             if (left.isEmpty()) wanted.forEach { if (it.id !in bad && it != now) left += it.id }
             before = played.mapNotNull { byId[it] }.map(::facts)
             // Those wanted more often need not wait until all others were heard, only for a while.
-            if (songs.size > 2 * AGAIN) for (id in more) if (id !in bad && id !in played.takeLast(AGAIN)) left += id
+            if (songs.size > 2 * AGAIN) for (id in more + byId.keys.filter(liked::likes)) if (id !in bad && id !in played.takeLast(AGAIN)) left += id
             pool = left.mapNotNull { byId[it] }.map(::facts)
             by = lead
+            due = played.takeLast(EVERY).none { it in fresh }
         }
         val open = HashMap<String, SongAnalysis?>()
         fun all(id: String) = open.getOrPut(id) { byId[id]?.let(known)?.takeIf { it.sure } }
-        val liked = taste()
-        val set = SetPlanner(by, liking = liked::of) { a, b ->
-            asked[a.id to b.id] ?: run {
+        val lean = liked.lean()
+        val set = SetPlanner(by, liking = { a, b -> liked.of(a, b) - if (due && b.id in fresh) FRESH else 0.0 }) { a, b ->
+            (asked[a.id to b.id] ?: run {
                 val x = all(a.id)
                 val y = all(b.id)
                 // The shape of the best mix, wherever the song playing is now.
-                if (x == null || y == null) null else runCatching { TransitionPlanner(x, y, MixStyle.SMOOTH).plan(0.0) }.getOrNull()?.let { it.move != Move.ECHO_OUT }?.also { asked[a.id to b.id] = it }
-            }
+                if (x == null || y == null) null else runCatching { TransitionPlanner(x, y, MixStyle.SMOOTH).plan(0.0) }.getOrNull()?.move?.also { asked[a.id to b.id] = it }
+            })?.let { SetPlanner.worth(it, lean) }
         }
-        return set.next(before, pool)?.let { byId[it.id] }
+        return set.few(before, pool, count).mapNotNull { byId[it.id] }
     }
 
     private companion object {
         /** A song wanted more often may come again after this many others. */
         const val AGAIN = 20
+        /** A new song about every so many, and what it may cost more than another. */
+        const val EVERY = 4
+        const val FRESH = 1.0
     }
 }

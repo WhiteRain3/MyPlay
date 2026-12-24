@@ -15,6 +15,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -81,6 +82,12 @@ class DjPlaybackTest {
             else -> { started(pcm); Decoded(pcm, null) }
         }
     }
+    /** What [d] decodes, listened to. */
+    private fun hears(d: DjDecoder) = DjListener { s, stop ->
+        val got = d.decode(s, {}, stop)
+        val pcm = got.pcm ?: return@DjListener Listened(null, got.why?.cantMix)
+        try { Listened(analyse(pcm, DjPlayback.RATE, stop), null) } catch (_: Throwable) { Listened(null, CantMix.FAILED) }
+    }
     private val output = Output()
     private val focus = Focus()
     private lateinit var store: AnalysisStore
@@ -132,6 +139,76 @@ class DjPlaybackTest {
         assertTrue(l.all { it.time > 0 && it.rating == DjMix.Rating.NONE })
     }
 
+    private fun thumbs() = store.history.recent().map { it.rating }
+
+    @Test fun `a thumb is for the mix while it runs and a while after, then for the song, and can be taken back`() {
+        // The song came to the phone after the first look.
+        store.history.then.settle(library.drop(1)) { emptyList() }
+        begun()
+        assertTrue("never heard before", dj.state.new || run { until("new") { dj.state.new }; true })
+        dj.thumb(true)
+        assertEquals(Thumbed(up = true, move = null), dj.state.thumbed)
+        assertFalse("rated: not new any more", dj.state.new)
+        until("kept") { store.history.ratedSongs() == mapOf(library[0].id to DjMix.Rating.UP) }
+        dj.thumb(true)
+        assertTrue(dj.state.thumbed!!.undone)
+        until("taken back") { store.history.ratedSongs().isEmpty() }
+        until("gone from the screen") { dj.state.thumbed == null }
+        // Into the mix, before the next song has the lead.
+        output.until = 1e9
+        until("a mix") { dj.state.mixing }
+        output.until = output.frames.toDouble() / DjPlayback.RATE
+        if (dj.state.next != null) assertTrue(store.history.recent().isEmpty())
+        dj.thumb(false)
+        assertNotNull(dj.state.thumbed!!.move)
+        output.until = 1e9
+        until("it is kept with its thumb") { thumbs().lastOrNull() == DjMix.Rating.DOWN }
+        assertTrue("the song has none", store.history.ratedSongs().isEmpty())
+        val m = store.history.recent().last()
+        assertEquals(1.0, m.traits.getValue(Traits.move(m.move)), 0.0)
+        assertEquals(DjTaste.of(emptyList()).learned().thumbs + 1, store.history.learned().thumbs)
+    }
+
+    @Test fun `what was on the phone at first is not new, though never played`() {
+        begun()
+        until("a is remembered") { library[0].id in store.heard.all() }
+        shadowOf(Looper.getMainLooper()).idleFor(100, TimeUnit.MILLISECONDS)
+        assertFalse(dj.state.new)
+        assertTrue(store.history.newOnes(library).isEmpty())
+    }
+
+    @Test fun `next up - others to choose from, not this one, and any song at all`() {
+        begun()
+        until("offers") { dj.state.upNext.size == 3 }
+        assertEquals(listOf("b", "c", "d"), dj.state.upNext.map { it.song.title })
+        assertEquals(listOf(true, false, false), dj.state.upNext.map { it.planned })
+        assertEquals(124.0, dj.state.upNext[1].bpm!!, 0.1)
+        dj.choose(library[2].id)
+        until("c is next") { dj.state.next?.song?.title == "c" && dj.state.nextReady }
+        until("offers again") { dj.state.upNext.firstOrNull()?.song?.title == "c" }
+        dj.notThis(library[2].id)
+        until("another is next") { dj.state.nextReady && dj.state.next?.song?.title != "c" }
+        until("kept") { store.history.taste().of(library[0].id, library[2].id) > 5 }
+        until("offers without it") { dj.state.upNext.isNotEmpty() }
+        assertFalse(dj.state.upNext.any { it.song.title == "c" })
+        assertTrue(dj.playNext(library[3]))
+        until("d is next") { dj.state.next?.song?.title == "d" && dj.state.nextReady }
+        assertFalse("it plays already", dj.playNext(library[0]))
+        output.until = 1e9
+        until("d plays") { dj.state.now?.song?.title == "d" }
+    }
+
+    @Test fun `chosen after a push, it is mixed at a good place and not cut`() {
+        begun()
+        output.until = 3.0
+        until("a few seconds in") { dj.state.position > 2.5 }
+        dj.mixNow()
+        dj.playNext(library[2])
+        until("c is ready") { dj.state.nextReady && dj.state.next?.song?.title == "c" }
+        until("the countdown") { !dj.state.untilOver.isNaN() }
+        assertEquals(MixPlace.PHRASE, dj.state.place)
+    }
+
     @Test fun `mix now, and the last song comes back`() {
         begun()
         assertEquals("b", dj.state.next!!.song.title)
@@ -139,13 +216,15 @@ class DjPlaybackTest {
         until("a few seconds in") { dj.state.position > 2.5 }
         dj.mixNow()
         assertTrue(dj.state.asked)
-        output.until = 12.0
+        until("the countdown") { dj.state.untilOver > 3 }
+        assertEquals(MixPlace.PHRASE, dj.state.place)
+        output.until = 40.0
         until("b") { dj.state.now?.song?.title == "b" }
         until("mix over, next ready") { !dj.state.mixing && dj.state.nextReady }
         assertFalse(dj.state.asked)
         assertEquals("a", dj.state.last!!.song.title)
         // Past its first seconds "previous" is this song's start.
-        output.until = 20.0
+        output.until = output.frames / 48_000.0 + 10
         until("well into b") { dj.state.position > 6 }
         dj.previous()
         assertEquals("b", dj.state.now!!.song.title)
@@ -267,7 +346,7 @@ class DjPlaybackTest {
         until("in") { p.currentPosition > 1000 }
         p.seekToNext()
         assertEquals("only once it is louder", "a", p.mediaMetadata.title)
-        output.until = 9.0
+        output.until = 40.0
         until("b") { p.mediaMetadata.title == "b" }
         until("over") { !dj.state.mixing && dj.state.nextReady }
         assertEquals(listOf("b"), moves)
@@ -299,10 +378,10 @@ class DjPlaybackTest {
     @Test fun `looks at the songs ahead of time`() {
         val fresh = AnalysisStore(File(temp.root, "b"))
         broken += "b"
-        assertFalse(DjCheck.work(library, fresh, decoder) { fresh.has(library[0].id) })
-        assertEquals(DjCheckState(true, 1, 3, 0, checking = library[0].id), DjCheck.state.value.copy(lastChecked = null))
-        assertTrue(DjCheck.work(library, fresh, decoder) { false })
-        assertEquals(DjCheckState(true, 3, 0, 1, checking = library[3].id), DjCheck.state.value.copy(lastChecked = null))
+        assertFalse(DjCheck.work(library, fresh, hears(decoder)) { fresh.has(library[0].id) })
+        assertEquals(DjCheckState(true, 1, 3, 0, checking = library[0].id), DjCheck.state.value.copy(lastChecked = null, secondsLeft = null))
+        assertTrue(DjCheck.work(library, fresh, hears(decoder)) { false })
+        assertEquals(DjCheckState(true, 3, 0, 1, checking = library[3].id), DjCheck.state.value.copy(lastChecked = null, secondsLeft = null))
         assertTrue(DjCheck.state.value.lastChecked!! > 0)
         assertEquals(CantMix.UNREADABLE, fresh.why(library[1].id))
         DjCheck.running(false)
@@ -316,14 +395,14 @@ class DjPlaybackTest {
         var tried = 0
         val d = DjDecoder { _, _, _ -> tried++; Decoded(bad, null) }
         val one = library.take(1)
-        assertTrue(DjCheck.work(one, fresh, d) { false })
-        assertTrue(DjCheck.work(one, fresh, d) { false })
+        assertTrue(DjCheck.work(one, fresh, hears(d)) { false })
+        assertTrue(DjCheck.work(one, fresh, hears(d)) { false })
         assertEquals(1, tried)
-        assertEquals(DjCheckState(true, 0, 0, 1, checking = one[0].id), DjCheck.state.value.copy(lastChecked = null))
+        assertEquals(DjCheckState(true, 0, 0, 1, checking = one[0].id), DjCheck.state.value.copy(lastChecked = null, secondsLeft = null))
         assertEquals(CantMix.FAILED, fresh.why(one[0].id))
         assertFalse(fresh.isBad(one[0].id))
         fresh.forget(one[0].id)
-        assertTrue(DjCheck.work(one, fresh, decoder) { false })
+        assertTrue(DjCheck.work(one, fresh, hears(decoder)) { false })
         assertTrue(fresh.has(one[0].id))
         DjCheck.running(false)
     }
@@ -332,7 +411,7 @@ class DjPlaybackTest {
         val dir = File(temp.root, "d")
         val fresh = AnalysisStore(dir)
         assertNull(fresh.lastLooked)
-        assertTrue(DjCheck.work(library.take(1), fresh, decoder) { false })
+        assertTrue(DjCheck.work(library.take(1), fresh, hears(decoder)) { false })
         fresh.markBad(library[1].id, CantMix.PROTECTED)
         val l = DjLibrary.entries(library, fresh, library[2].id)
         assertEquals(listOf(DjEntry.Status.READY, DjEntry.Status.CANT_MIX, DjEntry.Status.CHECKING, DjEntry.Status.TO_CHECK), l.map { it.status })
@@ -348,7 +427,7 @@ class DjPlaybackTest {
         assertFalse(fresh.has(library[0].id))
         f.writeBytes(byteArrayOf(1))
         assertEquals(DjEntry.Status.TO_CHECK, DjLibrary.entries(library, fresh, null)[0].status)
-        assertTrue(DjCheck.work(library.take(1), fresh, decoder) { false })
+        assertTrue(DjCheck.work(library.take(1), fresh, hears(decoder)) { false })
         assertTrue(fresh.has(library[0].id))
         DjCheck.running(false)
     }
@@ -377,11 +456,72 @@ class DjPlaybackTest {
         val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
         val jobs = app.getSystemService(android.app.job.JobScheduler::class.java)
         DjCheck.checkNow(app)
+        assertEquals(DjCheckNowService::class.java.name, shadowOf(app).nextStartedService.component!!.className)
+        // Where that may not run, as a job.
+        DjCheck.asJob(app)
         val j = jobs.getPendingJob(DjCheck.NOW)!!
         assertFalse(j.isRequireCharging)
         assertEquals(0, j.maxExecutionDelayMillis)
         DjCheck.stopNow(app)
         assertNull(jobs.getPendingJob(DjCheck.NOW))
+        // What is left is for a later charge, not the minute after; it outlives a restart of the phone.
+        val later = jobs.getPendingJob(DjCheck.NOW - 1)!!
+        assertTrue(later.isRequireCharging && later.isPersisted && later.minLatencyMillis > 0)
+        DjCheck.pause(app, true)
+        assertNull("paused: nothing at the charger", jobs.getPendingJob(DjCheck.NOW - 1))
+        DjCheck.schedule(app)
+        assertNull(jobs.getPendingJob(DjCheck.NOW - 1))
+        assertTrue(DjCheck.state.value.paused)
+        DjCheck.pause(app, false)
+        assertFalse(DjCheck.state.value.paused)
+        assertTrue(jobs.getPendingJob(DjCheck.NOW - 1)!!.minLatencyMillis == 0L)
+    }
+
+    @Test fun `the songs wanted first are looked at first, the older finder's last`() {
+        val fresh = AnalysisStore(File(temp.root, "e"))
+        val day = 24 * 3600_000L
+        val now = 2_000_000_000_000
+        fun song(t: String, days: Int) = DjSong(Uri.parse("content://test/$t"), t, null, 100.0, "${(now - days * day) / 1000}/5")
+        val old = song("old", 400); val new = song("new", 2); val newer = song("newer", 1); val liked = song("liked", 400)
+        val never = song("never", 1); val next = song("next", 400); val again = song("again", 1); val done = song("done", 1); val bad = song("bad", 1)
+        fresh.fixes.put(liked.id, DjSongFix(weight = DjSongFix.Weight.MORE))
+        fresh.fixes.put(never.id, DjSongFix(weight = DjSongFix.Weight.NEVER))
+        for (s in listOf(again, done)) fresh.put(s.id, store.get(library[0].id)!!)
+        File(temp.root, "e/${again.id}").let { f -> f.writeBytes(f.readBytes().also { it[3] = 1 }) }
+        fresh.markBad(bad.id, CantMix.PROTECTED)
+        val l = DjCheck.order(listOf(again, never, old, new, bad, liked, newer, done, next), fresh, listOf(next.id), now)
+        assertEquals(listOf("next", "newer", "new", "liked", "old", "never", "again"), l.map { it.title })
+    }
+
+    @Test fun `a notice left by a run that was killed goes when the app starts, and a failed run is tried again`() {
+        val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
+        val notices = shadowOf(app.getSystemService(android.app.NotificationManager::class.java))
+        File(app.noBackupFilesDir, "dj").mkdirs()
+        DjCheckNotice(app).show(DjCheckState(known = true, ready = 3, toCheck = 5))
+        assertNotNull(notices.getNotification(DjCheckNotice.ID))
+        DjCheck.wake(app)
+        assertNull(notices.getNotification(DjCheckNotice.ID))
+        assertFalse(DjCheck.attempt { error("no") })
+        assertFalse("no memory left", DjCheck.attempt { throw OutOfMemoryError() })
+        assertTrue(DjCheck.attempt { true })
+    }
+
+    @Test fun `two at a time find the same, and stop at once`() {
+        val fresh = AnalysisStore(File(temp.root, "f"))
+        broken.clear()
+        assertTrue(DjCheck.work(library, fresh, hears(decoder), threads = 2) { false })
+        assertTrue(library.all { fresh.full(it.id) })
+        assertEquals(0, DjCheck.state.value.toCheck)
+        val none = AnalysisStore(File(temp.root, "g"))
+        val slow = DjListener { _, stop -> while (!stop()) Thread.sleep(5); Listened(null, null) }
+        val halt = java.util.concurrent.atomic.AtomicBoolean()
+        val t = Thread { assertFalse(DjCheck.work(library, none, slow, threads = 2) { halt.get() }) }.apply { start() }
+        Thread.sleep(50)
+        halt.set(true)
+        t.join(2000)
+        assertFalse(t.isAlive)
+        assertTrue("nothing is held against them", library.all { none.why(it.id) == null })
+        DjCheck.running(false)
     }
 
     @Test fun `leftovers of a crash are swept`() {

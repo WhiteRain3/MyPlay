@@ -238,7 +238,7 @@ class DecksScreenTest {
 
     @Test fun `from Auto DJ and back, only while parked`() {
         val state = show(d = null)
-        press(Key.DirectionUp)
+        press(Key.DirectionLeft)
         said("open")
         rule.onNodeWithTag(DECKS_TAG).assertExists()
         rule.onNodeWithTag(AUTO_DJ_TAG).assertDoesNotExist()
@@ -250,7 +250,7 @@ class DecksScreenTest {
         rule.runOnIdle { state.videoParked = false }
         rule.waitForIdle()
         rule.onNodeWithTag(DECKS_OPEN_TAG).assertDoesNotExist()
-        press(Key.DirectionUp)
+        press(Key.DirectionLeft)
         said()
     }
 

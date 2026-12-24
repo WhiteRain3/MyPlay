@@ -87,14 +87,18 @@ private class RealProblems(private val context: Context) : ProblemStore {
  * scrubbed of what looks personal when saved, and stay in the app's own files until shared.
  */
 @Composable
-fun NextProblemsPage(store: ProblemStore? = null) {
+fun NextProblemsPage(
+    store: ProblemStore? = null,
+    /** Where the reports are read: off the main thread in the app; a test runs it at once (no wait on IO threads). */
+    io: kotlinx.coroutines.CoroutineDispatcher = Dispatchers.IO,
+) {
     val ctx = LocalContext.current
     val problems = remember(store) { store ?: RealProblems(ctx.applicationContext) }
     var version by remember { mutableStateOf(0) }
     // A store handed in (a test, a screenshot) is read at once; the real one off the main thread.
     fun load() = problems.list().map { s -> problemSummary(problems.read(s)).let { (v, sc) -> ProblemRow(s, v, sc) } }
     val rows by produceState(remember(store) { store?.let { load() } }, version) {
-        value = withContext(Dispatchers.IO) { load() }
+        value = withContext(io) { load() }
     }
     var open by rememberSaveable { mutableStateOf<String?>(null) }
     var askAll by rememberSaveable { mutableStateOf(false) }
@@ -137,7 +141,7 @@ fun NextProblemsPage(store: ProblemStore? = null) {
         }
     }
     rows?.firstOrNull { it.saved.name == open }?.let { p ->
-        val text by produceState("", p) { value = withContext(Dispatchers.IO) { problems.read(p.saved) } }
+        val text by produceState("", p) { value = withContext(io) { problems.read(p.saved) } }
         NextSheet(when_.format(p.saved.atMs), { open = null }, sub = listOfNotNull(p.version?.let { "MyPlay $it" }, p.screen).joinToString(" · ")) {
             ProblemBody(text, onShare = { problems.share(p.saved) }, onDelete = { problems.delete(p.saved); open = null; version++ })
         }
