@@ -80,6 +80,25 @@ class Bars(
         })
     }
 
+    /** What only listening tells (tune, voice, notes) taken over from bars counted otherwise, by the seconds they share. */
+    internal fun hearing(mine: BeatGrid, old: Bars, theirs: BeatGrid): Bars {
+        if (old.count == 0) return this
+        val d = data.copyOf()
+        for (k in 0 until count) {
+            val a = mine.timeAt(beat(k))
+            val b = mine.timeAt(beat(k + 1))
+            val i0 = old.at(floor(theirs.beatAt(a + 0.01)).toInt()).coerceIn(0, old.count - 1)
+            val i1 = old.at(floor(theirs.beatAt(b - 0.01)).toInt()).coerceIn(i0, old.count - 1)
+            for (v in 4 until WIDTH) {
+                var s = 0.0
+                var all = 1e-9
+                for (i in i0..i1) { val w = max(0.001, min(b, theirs.timeAt(old.beat(i + 1))) - max(a, theirs.timeAt(old.beat(i)))); s += w * old.raw(i, v); all += w }
+                d[k * WIDTH + v] = (s / all).roundToInt().coerceIn(0, 255).toByte()
+            }
+        }
+        return Bars(first, d)
+    }
+
     internal fun write(o: DataOutputStream) { o.writeInt(first); o.writeInt(data.size); o.write(data) }
 
     companion object {
@@ -104,7 +123,11 @@ class Drop(val beat: Int,
     /** 0..1: how much comes in. */
     val strength: Double,
     /** The song's own opening, not a break later on. */
-    val opening: Boolean) {
+    val opening: Boolean,
+    /** The bass was heard to come back right there, on a beat. */
+    val sure: Boolean = true,
+    /** ms after the beat at which its bass was heard to come in: some basses are slower than others. */
+    val late: Double = 0.0) {
     companion object {
         /** Beats of quiet it takes, and how much more bass and sound (dB) must come. */
         const val QUIET = 16
@@ -316,6 +339,62 @@ internal class PartFinder(grid: BeatGrid, start: Double, end: Double, bar: (Doub
     companion object { private const val CUT = 7.0 }
 }
 
+/**
+ * Puts each drop where the bass really comes back. Parts are cut at bars, a bar or two early or late when that makes
+ * them rounder, and a beat off with the bars; for a drop swap it has to be the very beat.
+ */
+internal class DropFinder(private val grid: BeatGrid, wave: ByteArray, private val rises: FloatArray? = null) {
+    private val rate = SongAnalysis.WAVE_RATE.toDouble()
+    private val size = wave.size / 2
+    private val bass = FloatArray(size) { (wave[2 * it + 1].toInt() and 255) / 255f }
+
+    fun drops(bars: Bars, parts: List<Part>): List<Drop> = Drop.of(bars, parts).map(::place).distinctBy { it.beat }
+
+    private fun place(d: Drop): Drop {
+        val beat = grid.period(d.beat.toDouble())
+        val w = (4 * beat * rate).roundToInt()
+        val mid = (grid.timeAt(d.beat) * rate).roundToInt()
+        val a = mid - (AROUND * beat * rate).toInt()
+        val b = mid + (AROUND * beat * rate).toInt()
+        val lost = Drop(d.beat, d.quiet, d.strength, d.opening, sure = false)
+        if (a - w < 0 || b + w > size) return lost
+        // Where four beats of more and four of less bass meet: the square root keeps one kick from deciding.
+        val top = (a - w until b + w).map { bass[it] }.sorted().let { it[it.size * 19 / 20] } + 1e-6f
+        val sum = DoubleArray(b - a + 2 * w + 1)
+        for (i in 0 until sum.size - 1) sum[i + 1] = sum[i] + sqrt(bass[a - w + i] / top)
+        fun step(i: Int) = (sum[i - a + 2 * w] - 2 * sum[i - a + w] + sum[i - a]) / w
+        val at = (a..b).maxBy { step(it) }
+        if (step(at) < STEP) return lost
+        // It may come back in two goes, and nobody can tell which of them counts.
+        val once = (a..b).none { abs(it - at) > 2 * beat * rate && step(it) > ONCE * step(at) }
+        var time = at / rate
+        // To the hit itself.
+        if (rises != null) {
+            val i0 = ((time - 0.3 * beat - SongAnalyzer.ZERO) * SongAnalyzer.FPS).toInt().coerceIn(0, rises.size - 1)
+            val i1 = ((time + 0.3 * beat - SongAnalyzer.ZERO) * SongAnalyzer.FPS).toInt().coerceIn(i0, rises.size - 1)
+            time = (i0..i1).maxBy { rises[it] } / SongAnalyzer.FPS + SongAnalyzer.ZERO
+        }
+        // Where the bass gets louder fastest, told by its level alone: a hit without bass just before is not it.
+        val near = (0.3 * beat * rate).toInt()
+        fun rise(i: Int) = sqrt(bass[i] / top) + sqrt(bass[i + 1] / top) - sqrt(bass[i - 1] / top) - sqrt(bass[i - 2] / top)
+        val louder = (max(2, (time * rate).toInt() - near)..min(size - 2, (time * rate).toInt() + near)).maxByOrNull(::rise)?.let { it / rate } ?: return lost
+        val on = Math.rint(grid.beatAt(time)).toInt()
+        val quiet = d.quiet + on - d.beat
+        return Drop(on, quiet, d.strength, d.opening, rises != null && once && quiet >= Drop.QUIET && abs(grid.timeAt(on) - time) < NEAR && abs(louder - time) < AGREE, (time - grid.timeAt(on)) * 1000)
+    }
+
+    private companion object {
+        /** Beats to either side of the cut to look. */
+        const val AROUND = 8.5
+        /** How much more bass it takes, 0..1. */
+        const val STEP = 0.25
+        const val NEAR = 0.020
+        /** The two ways to tell agree; the drawing is 20 ms coarse. */
+        const val AGREE = 0.030
+        const val ONCE = 0.8
+    }
+}
+
 private class Gathered(private val slow: Floats, private val flux: Floats, private val moving: Floats) {
     private val width = SongAnalyzer.SLOW_VALUES
 
@@ -350,6 +429,70 @@ private class Gathered(private val slow: Floats, private val flux: Floats, priva
         out[5] = if (m.isEmpty()) 0.0 else m[(m.size * 3 / 4).coerceAtMost(m.size - 1)].toDouble()
         for (v in 0 until 12) out[6 + v] = s[v] / top
         return out
+    }
+}
+
+/**
+ * Finds the beats of a song looked at before the finder was any good, from its drawing alone. The beats come out nearly
+ * as well as from listening again (nine songs in ten within 20 ms); which one starts the bar can't often be told, so
+ * such a song is mixed in ways that don't need it until it has been listened to again.
+ */
+internal class DrawnBeats(private val wave: ByteArray, start: Double, end: Double) {
+    private val size = wave.size / 2
+    private val rises: List<FloatArray> = run {
+        fun rise(v: Int, f: (Float) -> Float) = FloatArray(size) { if (it == 0) 0f else max(0f, f(at(it, v)) - f(at(it - 1, v))) }
+        val all = rise(0) { ln(1 + 20 * it) }
+        val low = rise(1) { ln(1 + 40 * it) }
+        listOf(FloatArray(size) { all[it] + low[it] }, all, low, rise(0) { it }, rise(1) { it })
+    }
+    private val seconds = size / FPS
+    val net = Lattice(Hits(rises[0], FPS, ZERO), start, end)
+
+    fun bars(g: BeatGrid) = BarFinder(g, 0.03, seconds - 0.03).apply {
+        for (x in rises) hits(x, FPS, ZERO)
+        val levels = BarFinder.Sums(2, size) { i, v -> 20 * log10(at(i, v) + 1e-3) }
+        for ((v, beats) in listOf(0 to 8, 1 to 8, 1 to 2, 0 to 2)) step(levels, v, FPS, 0.0, beats, 0.1, 0.02)
+        sections(wave)
+    }
+
+    private fun at(i: Int, v: Int) = (wave[2 * i + v].toInt() and 255) / 255f
+
+    companion object {
+        private const val FPS = SongAnalysis.WAVE_RATE.toDouble()
+        private const val ZERO = 0.005
+        /** As [SongAnalyzer.HEARD]. */
+        internal val DRAWN = arrayOf(
+            doubleArrayOf(0.337, 0.057, 0.049, 0.010, -0.021, 0.082, 0.080),
+            doubleArrayOf(0.315, -0.087, 0.119, 0.027, -0.028, 0.128, 0.185),
+            doubleArrayOf(0.285, 0.091, 0.010, 0.012, -0.019, 0.072, 0.016),
+            doubleArrayOf(0.347, -0.216, 0.185, 0.019, -0.030, 0.195, 0.301),
+            doubleArrayOf(0.544, 0.110, 0.020, -0.010, -0.023, 0.101, 0.087),
+            doubleArrayOf(0.610, -0.114, 0.819, -0.228, -0.827, -0.759, -0.399),
+            doubleArrayOf(2.121, 0.330, -0.655, -0.464, -0.861, -0.560, 0.418),
+            doubleArrayOf(0.797, -0.662, 0.476, -0.142, -0.202, 0.511, -0.282),
+            doubleArrayOf(2.207, 0.970, -0.276, -0.682, -0.330, -0.359, -0.030),
+            doubleArrayOf(1.589, -0.079, -0.376, 0.080, -0.211, -0.758, -0.264),
+            doubleArrayOf(1.427, -0.623, -0.250, -0.120, 0.011, 0.169, 0.307),
+        )
+        /** What the first beat once found is worth. */
+        private const val OLD = 1.5
+
+        /** [a], from an older finder, with better beats; its bars and parts cut anew. */
+        fun better(a: SongAnalysis): SongAnalysis {
+            val old = a.grid ?: return a.copy(barSure = 0f, drops = emptyList(), heard = false)
+            val d = DrawnBeats(a.wave, a.start, a.end)
+            val net = d.net.grid ?: return a.copy(confidence = 0f, barSure = 0f, drops = emptyList(), heard = false)
+            val found = d.bars(net).find(DRAWN, old = old.timeAt(old.bar) to OLD)
+            // Phrases stay where they were, as near as the bars allow.
+            val near = Math.rint((found.grid.beatAt(old.timeAt(old.phrase)) - found.grid.bar) / 4).toInt() * 4 + found.grid.bar
+            val g = BeatGrid(found.grid.anchors, found.grid.step, found.grid.bar, Math.floorMod(near, BeatGrid.PHRASE_BEATS))
+            val find = PartFinder(g, a.start, a.end, DrawnBars(a.wave)::bar)
+            val bars = find.bars.hearing(g, a.bars, old)
+            val parts = find.parts()
+            return a.copy(grid = g, confidence = min(a.confidence.toDouble(), SongAnalyzer.sureOf(found.beatSure)).toFloat(), barSure = min(found.barSure, 0.5).toFloat(),
+                bars = bars, parts = parts, drops = DropFinder(g, a.wave).drops(bars, parts), heard = false,
+                cues = a.cues.map { c -> c.copy(time = g.timeAt(Math.rint(g.beatAt(c.time)).toInt())) })
+        }
     }
 }
 

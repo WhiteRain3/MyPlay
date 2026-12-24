@@ -95,16 +95,17 @@ class DjRestTest {
     }
 
     @Test fun `thumbs lean on the choices, and only so far`() {
+        val surely = Traits.of(Move.CUT, 1) + (Traits.DOUBT to 0.0)
         val all = songs(12).map { SongOrder.Song(it.id, it.artist, store.get(it.id)!!.grid!!.bpm, 21, 5, store.get(it.id)!!.drive.toDouble()) }
         val first = SetPlanner().next(all.take(1), all.drop(1))!!
-        store.history.add(1, all[0].id, first.id, Move.CUT, 1)
+        store.history.add(1, all[0].id, first.id, Move.CUT, 1, surely)
         store.history.rate(store.history.recent()[0].id, DjMix.Rating.DOWN)
         val taste = store.history.taste()
         assertNotEquals(first, SetPlanner(liking = taste::of).next(all.take(1), all.drop(1)))
         assertEquals("the other way round is another change", 0.0, taste.of(first.id, all[0].id), 0.0)
         assertEquals("when nothing else is left it comes all the same", first, SetPlanner(liking = taste::of).next(all.take(1), listOf(first)))
         assertTrue(taste.lean().move(Move.CUT) in 0.05..0.2)
-        repeat(200) { store.history.add(1, "x", "y", Move.CUT, 1) }
+        repeat(200) { store.history.add(1, "x", "y", Move.CUT, 1, surely) }
         store.history.recent().forEach { store.history.rate(it.id, DjMix.Rating.DOWN) }
         assertTrue(store.history.taste().lean().cost(Move.CUT, 1, Spot.BAR) in 0.4..DjTaste.MOST)
     }

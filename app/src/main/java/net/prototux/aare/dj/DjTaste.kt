@@ -41,6 +41,8 @@ internal object Traits {
     const val UP = "up"
     const val DOWN = "down"
     const val VOICES = "voices"
+    /** 0..1: how likely it was off the beat. Also tells what was made by the exact finder: before that, nobody knew. */
+    const val DOUBT = "doubt"
     fun move(m: Move) = "move:$m"
     fun spot(s: Spot) = "at:$s"
     fun song(id: String) = "song:$id"
@@ -58,6 +60,7 @@ internal object Traits {
     fun of(move: Move, beats: Int, t: Transition? = null, a: SongAnalysis? = null, b: SongAnalysis? = null, next: DjSong? = null, names: DjNames? = null): Map<String, Double> = buildMap {
         put(ANY, 1.0)
         put(move(move), 1.0)
+        if (t != null) put(DOUBT, t.doubt)
         length(move, beats)?.let { put(it, 1.0) }
         // A drop swap is always at a drop: it need not be said twice.
         if (t != null && t.spot != Spot.DROP) put(spot(t.spot), 1.0)
@@ -143,6 +146,9 @@ class Lean internal constructor(private val of: Map<String, Double>) {
     /** Two voices at once can only be liked less than usual, never more. */
     fun voices(share: Double): Double = share * get(Traits.VOICES).coerceIn(0.0, DjTaste.MOST)
 
+    /** More so where the owner did not like what may have been off the beat. */
+    fun doubt(how: Double): Double = how * (0.5 + get(Traits.DOUBT).coerceIn(0.0, 1.5))
+
     /** Of the kind of move alone. */
     fun move(m: Move): Double = get(Traits.move(m)).coerceIn(-DjTaste.MOST, DjTaste.MOST)
 
@@ -219,15 +225,30 @@ class DjTaste private constructor(private val pairs: Map<Pair<String, String>, D
         /** How far from "no opinion" a trait may well be. */
         private fun prior(trait: String) = when {
             trait == Traits.ANY -> 0.7
+            // How long a mix may be is told quickly.
+            trait == Traits.SHORT || trait == Traits.MIDDLE || trait == Traits.LONG -> 2.0
+            trait == Traits.DOUBT -> 2.0
             trait.startsWith("song:") -> 1.5
             trait.startsWith("artist:") -> 0.7
             else -> 1.0
         }
 
+        /**
+         * A thumb down for a mix that was likely off the beat says that it was done badly, not that such mixes are not
+         * liked: it counts against doubtful ones, and against the two songs. Nothing was known of that before the finder
+         * was exact, when one beat in three was wrong; what turns on a beat gets the benefit of it.
+         */
+        private fun fair(t: Thumb): Thumb {
+            if (t.up || !t.aboutMix) return t
+            val doubt = t.traits[Traits.DOUBT] ?: if (EXACT.any { t.traits.containsKey(it) }) 0.8 else 0.4
+            return t.copy(traits = t.traits.mapValues { (k, x) -> if (k.startsWith("move:") || k.startsWith("at:")) x * (1 - doubt) else x } + (Traits.DOUBT to doubt))
+        }
+        private val EXACT = listOf(Move.DROP, Move.BASS_SWAP, Move.LONG, Move.CUT).map(Traits::move)
+
         internal fun of(said: List<Thumb>, now: Long = System.currentTimeMillis(), called: DjNames? = null): DjTaste {
             if (said.isEmpty()) return NONE
             val pairs = said.filter { it.from != null && it.to != null && !it.key.startsWith(Thumb.HINT) }.sortedBy { it.time }.associate { (it.from!! to it.to!!) to if (it.up) UP else DOWN }
-            val use = said.filter { it.traits.isNotEmpty() }
+            val use = said.filter { it.traits.isNotEmpty() }.map(::fair)
             val names = use.flatMap { it.traits.keys }.distinct()
             val index = names.withIndex().associate { it.value to it.index }
             // Half as much after four months; what was said of a song lasts three times as long.

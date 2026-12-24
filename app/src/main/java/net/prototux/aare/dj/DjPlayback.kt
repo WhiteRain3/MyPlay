@@ -148,7 +148,8 @@ class DjPlayback(
             val all = songs.songs(source)
             if (all.isEmpty()) return@execute problem(mine, DjProblem.NO_SONGS)
             store.history.then.settle(all, library)
-            val q = DjQueue(all, lead(source), { store.fixes.get(it.id).weight }, { store.history.taste() }, fresh(all)) { store.get(it.id) }
+            val twins = store.twins.which(all)
+            val q = DjQueue(all, lead(source), { store.fixes.get(it.id).weight }, { store.history.taste() }, fresh(all), twins, store.twins.hidden(), DjPast.of(store.history.recent(), twins::of), random) { store.get(it.id) }
             queue = q
             all.filter { store.isBad(it.id) }.forEach(q::failed)
             var s = first?.let { f -> all.firstOrNull { it.id == f } }
@@ -197,7 +198,7 @@ class DjPlayback(
         if (s.mixing && s.next == null || s.asked && !s.nextReady) return
         // On to the next one so soon says a little of this one; and so does a mix cut short.
         if (!s.asked && !s.mixing && s.playing && s.last != null && SystemClock.elapsedRealtime() < (made?.until ?: 0)) s.now.song.let { x -> aside { store.history.hint(false, 0.25, mapOf(Traits.song(x.id) to 1.0)) } }
-        else if (s.mixing && s.move != null) Traits.length(s.move, s.moveBeats)?.let { l -> aside { store.history.hint(false, 0.25, mapOf(l to 1.0)) } }
+        else if (s.mixing && s.move != null) Traits.length(s.move, s.moveBeats)?.let { l -> aside { store.history.hint(false, 0.5, mapOf(l to 1.0)) } }
         if (!s.playing) resume()
         if (!s.mixing) set(state.copy(asked = true))
         if (s.nextReady) audio?.tell { it.mixNow() }
@@ -400,7 +401,7 @@ class DjPlayback(
         if (got.pcm == null) return failed(mine, s, q, got.why)
         q.started(s)
         main.post { if (mine == run) state.now?.takeIf { it.song == s }?.let { set(fresh().copy(duration = got.pcm.frames.toDouble() / rate)) } }
-        val a = try { if (known == null) learn(s, got.pcm) { mine != run } else null } finally { got.pcm.close() }
+        val a = try { if (known == null || !known.heard) learn(s, got.pcm) { mine != run } else null } finally { got.pcm.close() }
         if (a != null) {
             q.learned(s)
             main.post { if (mine == run) learned(s.id, a) }
@@ -451,9 +452,19 @@ class DjPlayback(
                     val a = store.get(song.id) ?: learn(song, got.pcm, stale)?.also { q.learned(song) }
                     val lean = store.history.taste().lean(random)
                     // Our one use of it goes on to the deck, or ends here.
+                    val again = a != null && !a.heard
+                    if (again) got.pcm.keep()
                     main.post { if (!stale()) { audio?.tell { it.lean = lean }; ready(song, LoadedSong(song.id, got.pcm, a)); art(song) } else drop(got.pcm) }
-                    val l = offer(listOf(song) + few.filter { it != song }.take(OTHERS), at, lean, stale)
-                    main.post { if (!stale() && state.next?.song == song) set(state.copy(upNext = l)) }
+                    fun tell() {
+                        val l = offer(listOf(song) + few.filter { it != song }.take(OTHERS), at, lean, stale)
+                        main.post { if (!stale() && state.next?.song == song) set(state.copy(upNext = l)) }
+                    }
+                    try {
+                        tell()
+                        // Looked at by an older finder: it can be mixed at once, and better once it is listened to. That takes a while, and ends when another song is asked for.
+                        val better = if (again) learn(song, got.pcm, stale) else null
+                        if (better != null) { q.learned(song); main.post { if (mine == run) learned(song.id, better) }; tell() }
+                    } finally { if (again) got.pcm.close() }
                     return@execute
                 }
                 if (failed(mine, song, q, got.why)) return@execute
