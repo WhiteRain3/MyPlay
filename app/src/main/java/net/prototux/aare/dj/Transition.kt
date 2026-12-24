@@ -68,6 +68,8 @@ class Transition(
     val spot: Spot = Spot.PHRASE,
     /** How much of it has two voices at once, 0..1. */
     val voices: Double = 0.0,
+    /** 0..1: how likely it doesn't fall on the beat it was meant for. */
+    val doubt: Double = 0.0,
 ) {
     val locked: Boolean get() = move == Move.DROP || move == Move.BASS_SWAP || move == Move.FILTER || move == Move.LONG
     val beats: Int get() = before + after
@@ -169,7 +171,24 @@ class TransitionPlanner(private val a: SongAnalysis, private val b: SongAnalysis
     private val hands = Hands()
 
     /** A place to hand over at, and what it costs by itself. */
-    private class Place(val beat: Int, val cost: Double, val why: String, val phrase: Boolean = true, val quiet: Int = 0, val outro: Boolean = false)
+    private class Place(val beat: Int, val cost: Double, val why: String, val phrase: Boolean = true, val quiet: Int = 0, val outro: Boolean = false, val sure: Boolean = true, val late: Double = 0.0)
+
+    /**
+     * Whether [move] may hand over there. What turns on a single beat is only done where both songs were heard to have
+     * it: a drop where the bass really comes back, a downbeat that is all but certain, and the hits of each song close
+     * to its grid around that place. On the wrong beat, nothing a DJ does sounds worse.
+     */
+    private fun lands(move: Move, o: Place, i: Place): Boolean = when (move) {
+        Move.DROP -> o.sure && i.sure && abs(o.late - i.late) <= TOGETHER && min(a.barSure, b.barSure) >= LIKELY && min(a.confidence, b.confidence) >= LIKELY && a.tight(o.beat) && b.tight(i.beat)
+        Move.BASS_SWAP, Move.LONG, Move.CUT -> a.barsSure && b.barsSure && a.tight(o.beat) && b.tight(i.beat)
+        else -> true
+    }
+
+    /** What is left of doubt about the bars, by how much a move depends on them: in an echo the songs are hardly heard together. */
+    private fun doubt(move: Move) = (1 - a.barSure.toDouble() * b.barSure) * (if (move == Move.DROP) 0.3 else if (move == Move.ECHO_OUT) 0.2 else 1.0)
+
+    /** Both songs have a long ending and a long opening for a blend to lie on. */
+    private val longEnds = a.parts.lastOrNull().let { it?.kind == Part.Kind.OUTRO && it.beats >= 32 } && b.parts.firstOrNull().let { it?.kind == Part.Kind.INTRO && it.beats >= 32 }
 
     /**
      * @param from seconds of a before which nothing may start
@@ -186,16 +205,20 @@ class TransitionPlanner(private val a: SongAnalysis, private val b: SongAnalysis
         val out = if (soon != Soon.NO) null else a.mixOut?.let { Place(bar(ga, it), 0.0, "by hand") }?.takeIf { it.beat <= endA + 1 }
         val into = b.mixIn?.let { Place(bar(gb, it), 0.0, "by hand") }?.takeIf { it.beat in 0..(endB - BeatGrid.BAR_BEATS * LEAST).toInt() }
         for ((o, i) in listOf(out to into, null to into, null to null).distinct())
-            best(from, speedA, soon, last, only, perBeat, to, if (o != null) listOf(o) else outs(from, soon), if (i != null) listOf(i) else ins(), if (o == null && i == null) drops(from, soon) else emptyList())?.let { return it }
+            find(from, speedA, soon, last, only, perBeat, to, if (o != null) listOf(o) else outs(from, soon), if (i != null) listOf(i) else ins(), if (o == null && i == null) drops(from, soon) else emptyList())?.let { return it }
         return null
     }
 
     private fun bar(g: BeatGrid, seconds: Double) = g.nextBar(g.timeAt(g.beatAt(seconds) - BeatGrid.BAR_BEATS / 2.0))
 
+    /** Where a cut on the next bar can't be trusted to land, the old song goes out in an echo as soon. */
+    private fun find(from: Double, speedA: Double, soon: Soon, last: Move?, only: Move?, perBeat: Double, to: Double, outs: List<Place>, ins: List<Place>, drops: List<Pair<Place, Place>>): Transition? =
+        best(from, speedA, soon, last, only, perBeat, to, outs, ins, drops) ?: if (soon == Soon.NOW && only == null) best(from, speedA, soon, last, Move.ECHO_OUT, perBeat, to, outs, ins, drops) else null
+
     private fun best(from: Double, speedA: Double, soon: Soon, last: Move?, only: Move?, perBeat: Double, to: Double, outs: List<Place>, ins: List<Place>, drops: List<Pair<Place, Place>>): Transition? {
         var best: Transition? = null
         for (move in Move.entries) {
-            if (move == Move.FADE || only != null && move != only || soon == Soon.NOW && move != Move.CUT) continue
+            if (move == Move.FADE || only != null && move != only || soon == Soon.NOW && move != (only ?: Move.CUT)) continue
             val locks = move != Move.ECHO_OUT && move != Move.CUT
             if (locks && (abs(to - 1) > Deck.MAX_CHANGE || abs(speedA / to - 1) > Deck.MAX_CHANGE)) continue
             val least = LEAST_COST.getValue(move) + lean.least(move) + (if (move == last) 0.4 else 0.0)
@@ -220,13 +243,14 @@ class TransitionPlanner(private val a: SongAnalysis, private val b: SongAnalysis
     private fun lengths(move: Move, soon: Soon): List<Pair<Int, Int>> {
         val asked = soon != Soon.NO
         return when (move) {
-            Move.BASS_SWAP -> if (!asked) listOf(16 to 16, 32 to 16, 16 to 32, 32 to 32) else when (style) {
+            Move.BASS_SWAP -> if (!asked) (if (style == MixStyle.LONG) listOf(16 to 16, 32 to 16, 16 to 32, 32 to 32) else listOf(8 to 8, 16 to 8, 16 to 16, 32 to 16)) else when (style) {
                 MixStyle.QUICK -> listOf(8 to 4)
                 MixStyle.SMOOTH -> listOf(8 to 4, 8 to 8, 16 to 4, 16 to 8)
                 MixStyle.LONG -> listOf(16 to 8, 16 to 16, 32 to 16)
             }
-            Move.FILTER -> if (!asked) listOf(16 to 8, 16 to 16, 32 to 16) else if (style == MixStyle.LONG) listOf(16 to 8, 32 to 8) else listOf(8 to 4, 16 to 4)
-            Move.LONG -> if (asked) emptyList() else listOf(32 to 32, 64 to 32, 32 to 64, 64 to 64)
+            // Two songs together for long, their bars against each other, is worse than any short way out.
+            Move.FILTER -> if (!(a.barsSure && b.barsSure)) listOf(8 to 4) else if (!asked) (if (style == MixStyle.LONG) listOf(16 to 8, 16 to 16, 32 to 16) else listOf(8 to 8, 16 to 8, 16 to 16)) else if (style == MixStyle.LONG) listOf(16 to 8, 32 to 8) else listOf(8 to 4, 16 to 4)
+            Move.LONG -> if (asked) emptyList() else if (style == MixStyle.LONG) listOf(32 to 32, 64 to 32, 32 to 64, 64 to 64) else if (style == MixStyle.SMOOTH && longEnds) listOf(32 to 16, 32 to 32) else emptyList()
             Move.DROP -> listOf(8 to 0, 16 to 0, 32 to 0)
             Move.ECHO_OUT -> listOf((2 * Hands.ECHO_BEATS).toInt() to 8)
             else -> listOf(1 to 0)
@@ -244,11 +268,11 @@ class TransitionPlanner(private val a: SongAnalysis, private val b: SongAnalysis
             // The first drops belong to the song itself, unless somebody asks.
             if (soon == Soon.NO && (d.opening || at < EARLIEST_DROP)) return@mapNotNull null
             val c = if (soon == Soon.NO) 5 * max(0.0, 0.5 - at) else 0.02 * wait
-            Place(d.beat, c - 0.5 * d.strength, "drop", quiet = d.quiet)
+            Place(d.beat, c - 0.5 * d.strength, "drop", quiet = d.quiet, sure = d.sure, late = d.late)
         }
         val ins = b.drops.mapNotNull { d ->
             val at = (d.beat - firstB) / (endB - firstB)
-            if (at > 0.6) null else Place(d.beat, 0.8 * at - 0.5 * d.strength, "drop", quiet = d.quiet)
+            if (at > 0.6) null else Place(d.beat, 0.8 * at - 0.5 * d.strength, "drop", quiet = d.quiet, sure = d.sure, late = d.late)
         }
         return outs.flatMap { o -> ins.map { o to it } }
     }
@@ -323,6 +347,7 @@ class TransitionPlanner(private val a: SongAnalysis, private val b: SongAnalysis
     }
 
     private fun weigh(move: Move, before: Int, after: Int, o: Place, i: Place, perBeat: Double, speedA: Double, to: Double, soon: Soon, last: Move?, from: Double): Transition? {
+        if (!lands(move, o, i)) return null
         val locks = move != Move.ECHO_OUT && move != Move.CUT
         var cost = o.cost + i.cost
         var loopA = 0
@@ -386,14 +411,16 @@ class TransitionPlanner(private val a: SongAnalysis, private val b: SongAnalysis
         val length = before + after
         val cStyle = when (style) {
             MixStyle.QUICK -> if (locks) 0.7 * log2(length / 8.0) else -0.6
-            MixStyle.SMOOTH -> if (locks) 0.3 * abs(log2(length / if (soon == Soon.NO) 40.0 else 16.0)) else 0.0
+            MixStyle.SMOOTH -> if (locks) log2(length / if (soon == Soon.NO) 24.0 else 16.0).let { if (it > 0) 0.6 * it else -0.3 * it } else 0.0
             MixStyle.LONG -> if (move == Move.DROP) 0.3 * log2(32.0 / length) else if (locks) 0.7 * max(0.0, log2(96.0 / length)) else 0.6
         }
         // Nothing to stop short, once the song has already died away.
         if (!locks) cost += 0.25 * (heard(a, o.beat, -2..-1).let { level(a) - a.loudness - it } - 3).coerceIn(0.0, 8.0) + (if (endA - o.beat < 16) 1.0 else 0.0)
         val spot = if (move == Move.DROP) Spot.DROP else if (o.outro) Spot.OUTRO else if (o.phrase) Spot.PHRASE else Spot.BAR
         val share = if (bars == 0) 0.0 else voices / bars
-        cost += cVoices + cKey + cPull + cGap + cFall + cMove + cStyle + (if (move == last) 0.4 else 0.0) + lean.cost(move, length, spot) + lean.voices(share)
+        val doubt = doubt(move)
+        if (move == Move.FILTER && !(a.barsSure && b.barsSure)) cost += ASTRAY
+        cost += cVoices + cKey + cPull + cGap + cFall + cMove + cStyle + lean.doubt(doubt) + (if (move == last) 0.4 else 0.0) + lean.cost(move, length, spot) + lean.voices(share)
         val start = ga.timeAt(o.beat - before)
         val beat = 60 / ga.bpm
         val entry = when {
@@ -406,7 +433,7 @@ class TransitionPlanner(private val a: SongAnalysis, private val b: SongAnalysis
             move, before, after, o.beat, i.beat, perBeat, speedA, if (locks) to else speedA, loopA, loopB, dbToGain(lift).toFloat(), start, entry,
             (before + after) * beat / ((speedA + (if (locks) to else speedA)) / 2), cost,
             "out: %s; in: %s; places %.1f+%.1f voices %.1f key %.1f (%.1f apart) speed %.1f level %.1f+%.1f move %.1f style %.1f".format(o.why, i.why, o.cost, i.cost, cVoices, cKey, far, cPull, cGap, cFall, cMove, cStyle),
-            o.phrase, spot, share,
+            o.phrase, spot, share, doubt,
         )
     }
 
@@ -426,6 +453,12 @@ class TransitionPlanner(private val a: SongAnalysis, private val b: SongAnalysis
     private val levels = HashMap<SongAnalysis, Double>()
 
     companion object {
+        /** A drop is heard where it is; the bars need only not speak against it. */
+        private const val LIKELY = 0.5f
+        /** The most ms the two basses of a drop swap may come in apart. */
+        private const val TOGETHER = 12.0
+        /** What two songs together cost when their bars may well not fall together. */
+        private const val ASTRAY = 1.2
         /** Beats that go round when an opening or an ending is too short. */
         const val LOOP = 16
         /** A song dropped in starts this many seconds early, so the deck is open when the drum hits. */

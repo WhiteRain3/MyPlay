@@ -5,6 +5,7 @@ import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.File
 import java.util.concurrent.atomic.AtomicLong
+import kotlin.math.min
 import kotlin.math.roundToInt
 import net.prototux.aare.Settings
 
@@ -102,15 +103,20 @@ object DjSets {
     internal fun plan(songs: List<DjSong>, store: AnalysisStore, style: MixStyle, profile: DjProfile, minutes: Int, locked: Map<Int, String>, stop: () -> Boolean = { false }): DjPlan? {
         val maker = Maker(store, style, stop)
         val keep = locked.values.toSet()
-        val some = songs.filter { !store.isBad(it.id) && (it.id in keep || store.fixes.get(it.id).weight != DjSongFix.Weight.NEVER) }
+        val twins = store.twins.which(songs)
+        // One file of each recording: the one kept by hand, or the one that Auto DJ plays.
+        val kept = keep.map(twins::of).toSet()
+        val head = twins.groups.associate { g -> twins.of(g[0].id) to g[0].id }
+        val some = songs.filter { s -> !store.isBad(s.id) && (s.id in keep || twins.of(s.id) !in kept && head.getOrDefault(twins.of(s.id), s.id) == s.id && store.fixes.get(s.id).weight != DjSongFix.Weight.NEVER) }
         if (some.isEmpty()) return null
+        val past = DjPast.of(store.history.recent(), twins::of)
         val byId = some.associateBy { it.id }
         val facts = some.map(maker::facts)
         val want = 60.0 * minutes
         val least = (locked.filterValues { it in byId }.keys.maxOrNull() ?: 0) + 1
         fun fit(n: Int) = n.coerceAtLeast(least).coerceIn(1, some.size)
         fun set(count: Int): DjPlan? {
-            val planner = SetPlanner(shape = profile.shape(count), liking = maker.taste::of, blends = maker::blends)
+            val planner = SetPlanner(shape = profile.shape(count), liking = { a, b -> maker.taste.of(a, b) + min(1.5, 0.3 * (past.plays[twins.of(b.id)] ?: 0.0)) }, blends = maker::blends)
             val order = runCatching { planner.plan(emptyList(), facts, count, locked) }.getOrElse { if (it is Stopped) return null else throw it }
             return maker.mixes(order.map { byId.getValue(it.id) })
         }

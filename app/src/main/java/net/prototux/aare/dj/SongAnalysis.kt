@@ -38,22 +38,33 @@ class SongAnalysis(
     /** Where the owner wants it mixed in and out, in seconds. Not part of what was found, and not saved with it. */
     val mixIn: Double? = null,
     val mixOut: Double? = null,
+    /** 0..1: how likely [grid]'s bars start where the song's do. What needs that asks for [barsSure]. */
+    val barSure: Float = confidence,
+    /** Where the song drops, in order. */
+    val drops: List<Drop> = Drop.of(bars, parts),
+    /** Listened to by this finder; if not, [DrawnBeats] made the best of what an older one left. */
+    val heard: Boolean = true,
+    /** For each bar, how many ms the hits around it lie off the grid; [UNHEARD] where there are too few to tell. Empty: not known. */
+    private val loose: ByteArray = ByteArray(0),
 ) {
     data class Cue(val kind: Kind, val time: Double) {
         enum class Kind { FIRST_BEAT, FULL, BREAK, OUTRO }
     }
 
-    /** Where the song drops, in order. */
-    val drops: List<Drop> by lazy { Drop.of(bars, parts) }
-
     val sure: Boolean get() = grid != null && confidence >= SURE
+    /** Sure enough of the bars to change over on a single beat. */
+    val barsSure: Boolean get() = sure && heard && barSure >= BAR_SURE
+    /** The song's own hits were heard to lie on the grid around [beat]. */
+    fun tight(beat: Int): Boolean = loose.isEmpty() || (loose.getOrNull(bars.at(beat))?.toInt() ?: UNHEARD) <= NEAR
     fun cue(kind: Cue.Kind): Double? = cues.firstOrNull { it.kind == kind }?.time
 
-    /** The same song with its grid put right by hand; then it is trusted. The bars and parts went by the old grid and are left out. */
-    fun withGrid(g: BeatGrid) = SongAnalysis(duration, start, end, g, 1f, key, energy, loudness, cues, wave, drive = drive, mixIn = mixIn, mixOut = mixOut)
+    internal fun copy(
+        grid: BeatGrid? = this.grid, confidence: Float = this.confidence, cues: List<Cue> = this.cues, bars: Bars = this.bars, parts: List<Part> = this.parts,
+        mixIn: Double? = this.mixIn, mixOut: Double? = this.mixOut, barSure: Float = this.barSure, drops: List<Drop> = this.drops, heard: Boolean = this.heard, loose: ByteArray = this.loose,
+    ) = SongAnalysis(duration, start, end, grid, confidence, key, energy, loudness, cues, wave, bars, parts, drive, mixIn, mixOut, barSure, drops, heard, loose)
 
     /** With the owner's mix points. */
-    fun mixedAt(from: Double?, to: Double?) = if (from == null && to == null) this else SongAnalysis(duration, start, end, grid, confidence, key, energy, loudness, cues, wave, bars, parts, drive, from, to)
+    fun mixedAt(from: Double?, to: Double?) = if (from == null && to == null) this else copy(mixIn = from, mixOut = to)
 
     /** Counted twice ([factor] 2) or half (0.5) as fast; the same song in every other way. */
     fun atTempo(factor: Double): SongAnalysis {
@@ -67,7 +78,12 @@ class SongAnalysis(
             fun to(beat: Int) = b.beat(Math.round((g.beatAt(grid.timeAt(beat)) - b.first) / BeatGrid.BAR_BEATS).toInt().coerceIn(0, b.count))
             Part(p.kind, to(p.beat), to(p.end) - to(p.beat), p.energy).takeIf { it.beats > 0 }
         }
-        return SongAnalysis(duration, start, end, g, confidence, key, energy, loudness, cues, wave, b, p, drive, mixIn, mixOut)
+        val d = drops.map { d ->
+            if (twice) Drop(2 * d.beat, 2 * d.quiet, d.strength, d.opening, d.sure, d.late)
+            else { val at = g.beatAt(grid.timeAt(d.beat)); val on = Math.rint(at).toInt(); Drop(on, d.quiet / 2, d.strength, d.opening, d.sure && abs(at - on) < 0.01, d.late) }
+        }
+        return copy(grid = g, bars = b, parts = p, drops = d, loose = if (loose.isEmpty()) loose else ByteArray(b.count) { k ->
+            loose.getOrElse(bars.at(Math.rint(grid.beatAt(g.timeAt(b.beat(k)))).toInt())) { UNHEARD.toByte() } })
     }
 
     /** Where somebody seems to sing, or a lead moves like a voice, in seconds; an estimate, bar by bar. */
@@ -87,7 +103,7 @@ class SongAnalysis(
     fun toBytes(): ByteArray {
         val bytes = ByteArrayOutputStream(wave.size + 256)
         DataOutputStream(bytes).run {
-            writeInt(VERSION)
+            writeInt(VERSION); writeBoolean(heard)
             writeDouble(duration); writeDouble(start); writeDouble(end)
             writeInt(grid?.step ?: 0)
             grid?.let { g ->
@@ -101,6 +117,10 @@ class SongAnalysis(
             bars.write(this)
             writeInt(parts.size)
             parts.forEach { writeByte(it.kind.ordinal); writeInt(it.beat); writeInt(it.beats); writeByte(it.energy) }
+            writeFloat(barSure)
+            writeInt(drops.size)
+            drops.forEach { writeInt(it.beat); writeInt(it.quiet); writeDouble(it.strength); writeBoolean(it.opening); writeBoolean(it.sure); writeDouble(it.late) }
+            writeInt(loose.size); write(loose)
             flush()
         }
         return bytes.toByteArray()
@@ -108,19 +128,27 @@ class SongAnalysis(
 
     companion object {
         const val SURE = 0.5f
+        const val BAR_SURE = 0.6f
+        internal const val UNHEARD = 127
+        /** ms the hits may lie off the grid where a mix changes over on one beat. Two songs may add up to twice this; most are within 3. */
+        private const val NEAR = 10
         const val WAVE_RATE = 50
 
         /** Goes up whenever the finder gets better, so songs are looked at again at the next charge. */
-        const val VERSION = 2
+        const val VERSION = 3
         /** Without bars and parts: good enough until then. */
         internal const val PLAIN = 1
 
         /** Null when the bytes are damaged or from another version: the song is simply analysed again. */
         fun fromBytes(b: ByteArray): SongAnalysis? = try {
-            read(DataInputStream(ByteArrayInputStream(b)), b.size.toLong(), whole = true)
+            val version = DataInputStream(ByteArrayInputStream(b)).readInt()
+            read(DataInputStream(ByteArrayInputStream(b)), b.size.toLong(), whole = true)?.let { if (version == VERSION) it else DrawnBeats.better(it) }
         } catch (_: Exception) {
             null
         }
+
+        /** The tempo an older finder gave; null when these are not an older finder's. */
+        internal fun oldTempo(b: ByteArray): Double? = DataInputStream(ByteArrayInputStream(b)).let { i -> if (i.readInt() == VERSION) null else facts(DataInputStream(ByteArrayInputStream(b)), b.size.toLong())?.bpm ?: 0.0 }
 
         internal fun facts(from: DataInputStream, size: Long): DjFacts? =
             read(from, size, whole = false)?.run { DjFacts(grid?.bpm, sure, key, energy, loudness, duration) }
@@ -128,7 +156,8 @@ class SongAnalysis(
         /** Not [whole]: without the wave, which is most of it. */
         private fun read(from: DataInputStream, size: Long, whole: Boolean): SongAnalysis? = from.run {
             val version = readInt()
-            if (version != VERSION && version != PLAIN) return null
+            if (version !in PLAIN..VERSION) return null
+            val heard = version != VERSION || readBoolean()
             val duration = readDouble()
             val start = readDouble()
             val end = readDouble()
@@ -154,7 +183,12 @@ class SongAnalysis(
             }
             val bars = Bars.read(this)
             val parts = List(readInt().also { require(it in 0..size) }) { Part(Part.Kind.entries[readByte().toInt()], readInt(), readInt(), readByte().toInt()) }
-            SongAnalysis(duration, start, end, grid, confidence, key, energy, loudness, cues, wave, bars, parts, drive)
+            val a = SongAnalysis(duration, start, end, grid, confidence, key, energy, loudness, cues, wave, bars, parts, drive)
+            if (version != VERSION) return a
+            val barSure = readFloat()
+            val drops = List(readInt().also { require(it in 0..size) }) { Drop(readInt(), readInt(), readDouble(), readBoolean(), readBoolean(), readDouble()) }
+            val loose = ByteArray(readInt().also { require(it in 0..size) }).also { readFully(it) }
+            a.copy(barSure = barSure, drops = drops, heard = heard, loose = loose)
         }
     }
 }
