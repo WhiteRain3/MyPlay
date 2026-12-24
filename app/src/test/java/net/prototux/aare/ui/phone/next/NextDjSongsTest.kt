@@ -97,7 +97,7 @@ class NextDjSongsTest {
     }
 
     @Test fun duplicatesAreShownAsGroups() {
-        val a = song("Overpass"); val b = DjSong(Uri.parse("content://media/Overpass2"), "Overpass", "Kite District", 201.0, "o2")
+        val a = song("Overpass"); val b = DjSong(Uri.parse("content://media/Overpass2"), "Overpass", "Kite District", 0.0, "o2")
         var only: String? = null
         val picked = mutableListOf<String?>()
         rule.setDjContent {
@@ -108,14 +108,16 @@ class NextDjSongsTest {
         rule.onNodeWithText("Duplicates 1").performClick()
         rule.waitForIdle()
         rule.onNodeWithText("In 2 files").assertExists()
+        // No length for a file with none yet.
+        rule.onNode(hasText("0:00", substring = true)).assertDoesNotExist()
         rule.onNodeWithText("The other files stay on your phone").assertExists()
         rule.onNode(hasText("plays now", substring = true)).assertExists()
-        // Pick the second file: it's the only one used now, the first is hidden from the lists, and nothing is deleted.
+        // Pick the second file: Auto DJ uses only it now; the first stays, only not played, and nothing is deleted.
         rule.onAllNodes(hasText("Use only this one"))[1].performClick()
         rule.waitUntil(5_000) { picked == listOf(b.id) }
-        rule.waitUntil(5_000) { rule.onAllNodes(hasText("hidden from the lists", substring = true)).fetchSemanticsNodes().size == 1 }
+        rule.waitUntil(5_000) { rule.onAllNodes(hasText("not played by Auto DJ", substring = true)).fetchSemanticsNodes().size == 1 }
         rule.waitUntil(5_000) { rule.onAllNodes(hasText("Only this one")).fetchSemanticsNodes().isNotEmpty() }
-        rule.onNodeWithText("Show all").performClick()
+        rule.onNodeWithText("Use all").performClick()
         rule.waitUntil(5_000) { picked.size == 2 && picked[1] == null }
     }
 

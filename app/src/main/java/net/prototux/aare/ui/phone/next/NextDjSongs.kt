@@ -259,7 +259,7 @@ private fun DjSongRow(e: DjEntry, isHidden: Boolean, isNew: Boolean, tryAgain: (
     }
 }
 
-/** One recording in several files: the one Auto DJ plays, and Use only this one for the others (they are hidden, never deleted). */
+/** One recording in several files: the one Auto DJ plays, and Use only this one (Auto DJ then leaves the others out; they stay in the lists and on the phone). */
 @Composable
 private fun DjTwinCard(g: net.prototux.aare.dj.DjTwinGroup, pick: (net.prototux.aare.dj.DjSong) -> Unit, all: () -> Unit) {
     val playsId = g.only ?: g.songs.firstOrNull()?.id
@@ -274,7 +274,8 @@ private fun DjTwinCard(g: net.prototux.aare.dj.DjTwinGroup, pick: (net.prototux.
                 g.only == null && s.id == playsId -> stringResource(R.string.next_dj_twins_plays_help)
                 else -> null
             }
-            NextRow(s.title, note = RowNote.Help(listOfNotNull(s.artist?.takeIf { it.isNotBlank() }, djClock(s.seconds), state).joinToString(" · "))) {
+            // A file picked from a folder has no length yet (0 s): leave it out rather than say 0:00.
+            NextRow(s.title, note = RowNote.Help(listOfNotNull(s.artist?.takeIf { it.isNotBlank() }, s.seconds.takeIf { it > 0 }?.let(::djClock), state).joinToString(" · "))) {
                 if (s.id == g.only) NextTag(stringResource(R.string.next_dj_twins_only_label), TagKind.OK)
                 else NextButton(stringResource(R.string.next_dj_twins_use_label), { pick(s) }, kind = ButtonKind.GHOST, small = true)
             }
