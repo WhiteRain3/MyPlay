@@ -66,6 +66,7 @@ internal class TwinFinder(private val store: AnalysisStore, private val file: Fi
             val name = plainName(song)
         }
         val ones = all.distinctBy { it.id }.mapIndexed { i, s -> One(i, s) }
+        tidy(all)
         val to = IntArray(ones.size) { it }
         fun root(i: Int): Int { var r = i; while (to[r] != r) r = to[r]; return r }
         val sorted = ones.filter { it.seconds > 0 }.sortedBy { it.seconds }
@@ -112,6 +113,14 @@ internal class TwinFinder(private val store: AnalysisStore, private val file: Fi
         return KNOWN[key]?.takeIf { it.stamp == stamp } as Known? ?: Known(id, stamp).also { KNOWN[key] = it }
     }
 
+    /** Files that were changed or are gone have left something behind. Not at each call: some ask for a part of the library only. */
+    private fun tidy(all: List<DjSong>) {
+        if (KNOWN.size <= 2 * all.size + SPARE) return
+        val here = all.map { store.name + "/" + it.id }.toSet()
+        KNOWN.keys.retainAll(here)
+        LIKE.clear()
+    }
+
     /** The drawing by quarters of a second. */
     private fun curve(id: String): Array<FloatArray>? {
         val w = store.wave(id) ?: return null
@@ -135,6 +144,9 @@ internal class TwinFinder(private val store: AnalysisStore, private val file: Fi
         private val LOCK = Any()
         private val LIKE = ConcurrentHashMap<String, Double>()
         private val KNOWN = ConcurrentHashMap<String, TwinFinder.Known>()
+        /** So many more than twice the songs are kept. */
+        internal const val SPARE = 200
+        internal val kept get() = KNOWN.size
         /** Seconds two files of one recording may differ in length. */
         private const val LENGTH = 2.0
         /** How alike they must run, with the same name and without. */

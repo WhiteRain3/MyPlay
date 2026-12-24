@@ -112,6 +112,14 @@ class DjTwinsTest {
         assertTrue(List(6) { p.next()!!.also(p::started) }.none { it in g })
     }
 
+    @Test fun `files that are gone are forgotten in time`() {
+        val here = listOf(heard(song("a", "Blue"), 1), heard(song("b", "Blue"), 1))
+        for (n in 0 until 5) store.twins.which(here + List(100) { song("old$n-$it", seconds = 100.0 + 5 * it) })
+        store.twins.which(here)
+        assertTrue("${TwinFinder.kept}", TwinFinder.kept <= 2 * here.size + TwinFinder.SPARE)
+        assertEquals(setOf(setOf("a", "b")), groups(here))
+    }
+
     @Test fun `a large library is sorted quickly, and at once the second time`() {
         val r = Random(5)
         val all = List(1300) { i -> val s = 150.0 + r.nextInt(1200) / 10.0; heard(song("s$i"), i, s, bpm = 118.0 + r.nextInt(12)) }
