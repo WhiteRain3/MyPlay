@@ -30,6 +30,8 @@ data class DjFacts(
     val loudness: Float,
     /** Seconds, as decoded. */
     val duration: Double,
+    /** Looked at by an older finder: only safe mixes until it has been listened to again. */
+    val rough: Boolean = false,
 )
 
 /** One song of the library. [why] only when it can't be mixed; [facts] when it is ready, or to be looked at again by a better finder. */

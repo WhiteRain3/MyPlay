@@ -157,6 +157,46 @@ class TransitionTest {
         assertTrue(h.lowB == 1f && h.filterB == 0f)
     }
 
+    @Test fun `what turns on one beat is done only where both songs are sure of it`() {
+        val a = paper(124.0)
+        fun moves(x: SongAnalysis, y: SongAnalysis) = Move.entries.filter { it != Move.FADE && TransitionPlanner(x, y, MixStyle.LONG).plan(0.0, only = it) != null }.toSet()
+        val safe = setOf(Move.FILTER, Move.ECHO_OUT)
+        assertEquals(Move.entries.toSet() - Move.FADE, moves(a, a))
+        for (bad in listOf(a.copy(barSure = 0.4f), a.copy(loose = ByteArray(a.bars.count) { 11 }), a.copy(loose = ByteArray(a.bars.count) { SongAnalysis.UNHEARD.toByte() }))) {
+            assertEquals(safe, moves(bad, a))
+            assertEquals(safe, moves(a, bad))
+        }
+        // Only an older finder looked at it; where its drops are is not known well enough.
+        assertEquals(safe, moves(a, a.copy(heard = false, drops = a.drops.map { Drop(it.beat, it.quiet, it.strength, it.opening, sure = false) })))
+        // One bass comes in on the beat and the other 15 ms after it: together that is heard.
+        assertFalse(Move.DROP in moves(a, a.copy(drops = a.drops.map { Drop(it.beat, it.quiet, it.strength, it.opening, late = 15.0) })))
+        // "Now" is answered all the same.
+        assertEquals(Move.CUT, plan(a, a, soon = Soon.NOW).move)
+        assertEquals(Move.ECHO_OUT, plan(a, a.copy(barSure = 0.4f), soon = Soon.NOW).move)
+        assertTrue(plan(a, a.copy(barSure = 0.4f)).doubt > plan(a, a).doubt)
+    }
+
+    @Test fun `the same move does not come again and again`() {
+        val a = paper(124.0)
+        val doubtful = a.copy(barSure = 0.5f)
+        for (style in MixStyle.entries) {
+            val moves = ArrayList<Move>()
+            repeat(12) {
+                val last = moves.lastOrNull()
+                moves += TransitionPlanner(a, doubtful, style).plan(0.0, last = last, row = maxOf(1, moves.takeLastWhile { m -> m == last }.size))!!.move
+            }
+            assertTrue("$style: $moves", moves.windowed(4).none { it.distinct().size == 1 })
+            assertTrue("$style: $moves", moves.windowed(3).none { l -> l.all { it == Move.ECHO_OUT } })
+        }
+    }
+
+    @Test fun `mixes are short unless long ones are asked for`() {
+        for (bpm in listOf(120.0, 124.0, 127.0)) for (key in listOf(21, 4, 9)) {
+            val t = plan(paper(124.0), paper(bpm, key = key))
+            assertTrue("${t.move} ${t.beats}", t.beats <= 32)
+        }
+    }
+
     @Test fun `too little of a song, and no answer rather than a crash`() {
         assertNull(TransitionPlanner(paper(124.0), paper(124.0, parts = listOf(Part.Kind.VERSE to 4)), MixStyle.SMOOTH).plan(0.0))
         assertNull(TransitionPlanner(paper(124.0), paper(124.0), MixStyle.SMOOTH).plan(1e6))
@@ -167,7 +207,8 @@ class TransitionTest {
 
     private fun song(id: String, bpm: Double, seed: Long): LoadedSong {
         val m = MadeUpSongs.band(MadeUpSongs.steady(bpm, 32 * 7 + 1), rate, parts = intArrayOf(1, 2, 2, 0, 2, 2, 1), seed = seed)
-        return LoadedSong(id, MemoryPcm(m.sound), MadeUpSongs.analyse(m))
+        // The bars of so plain a song are anybody's guess; here they are told.
+        return LoadedSong(id, MemoryPcm(m.sound), MadeUpSongs.analyse(m).let { a -> a.copy(barSure = 1f, drops = a.drops.map { Drop(it.beat, it.quiet, it.strength, it.opening) }) })
     }
 
     private val a by lazy { song("a", 124.0, 1) }
@@ -204,7 +245,7 @@ class TransitionTest {
             if (move == Move.FADE) continue
             val mixer = Mixer(rate)
             val dj = AutoDj(mixer)
-            dj.onAsk = { dj.answer(it, TransitionPlanner(a.analysis!!, next.analysis!!, MixStyle.SMOOTH).plan(dj.position + 1, only = move)) }
+            dj.onAsk = { dj.answer(it, TransitionPlanner(a.analysis!!, next.analysis!!, if (move == Move.LONG) MixStyle.LONG else MixStyle.SMOOTH).plan(dj.position + 1, only = move)) }
             dj.start(a, 40.0)
             dj.queue(next)
             val t = dj.plan!!.by!!

@@ -58,8 +58,13 @@ data class DjCheckState(val known: Boolean = false, val ready: Int = 0, val toCh
     val paused: Boolean = false,
     /** Seconds until all are looked at, at the speed of the last ones; null when not running or not known yet. */
     val secondsLeft: Int? = null,
+    /** Of those [ready], looked at by an older finder: they are mixed in safe ways until they have been listened to again. */
+    val toImprove: Int = 0,
 ) {
     val total: Int get() = ready + toCheck + cantMix
+    /** "Improving beat timing · [improved] of [ready]", once all have been looked at once. */
+    val improving: Boolean get() = toCheck == 0 && toImprove > 0
+    val improved: Int get() = ready - toImprove
 }
 
 /**
@@ -106,8 +111,9 @@ object DjCheck {
     internal fun count(songs: List<DjSong>, store: AnalysisStore, allowed: Boolean = true) {
         var ready = 0
         var bad = 0
-        for (s in songs) if (store.has(s.id)) ready++ else if (store.why(s.id) != null) bad++
-        _state.update { it.copy(known = true, ready = ready, cantMix = bad, toCheck = songs.size - ready - bad, allowed = allowed, lastChecked = store.lastLooked) }
+        var old = 0
+        for (s in songs) if (store.has(s.id)) { ready++; if (!store.full(s.id)) old++ } else if (store.why(s.id) != null) bad++
+        _state.update { it.copy(known = true, ready = ready, cantMix = bad, toCheck = songs.size - ready - bad, allowed = allowed, lastChecked = store.lastLooked, toImprove = old) }
     }
 
     internal fun running(on: Boolean, asked: Boolean = false) = _state.update { it.copy(running = on, asked = on && asked, checking = null, secondsLeft = null) }
@@ -161,26 +167,31 @@ object DjCheck {
     }
 
     /**
-     * What to look at and in which order: [first] (what is to be played now), songs new on the phone, the ones the owner
-     * likes or played lately, the rest; then again those an older finder looked at. Songs never to be played come last.
+     * What to look at and in which order: [first] (what is to be played now), songs new on the phone, the ones in a set
+     * or that the owner likes or played lately, the rest; then again those an older finder looked at. Songs never to be
+     * played come last, and files of a recording of which another file is played.
      */
     internal fun order(songs: List<DjSong>, store: AnalysisStore, first: List<String> = emptyList(), now: Long = System.currentTimeMillis()): List<DjSong> {
         val soon = first.withIndex().associate { it.value to it.index }
         val lately = store.history.recent(LATELY).flatMap { listOf(it.from, it.to) }.toSet()
+        val liked = store.history.ratedSongs().filterValues { it == DjMix.Rating.UP }.keys + store.sets.all().flatMap { it.songs }
+        val spare = store.twins.which(songs).groups.flatMap { it.drop(1) }.map { it.id }.toSet() + store.twins.hidden()
         fun rank(s: DjSong): Int {
             if (s.id in soon) return 0
+            if (s.id in spare) return 5
             val weight = store.fixes.get(s.id).weight
             return when {
                 weight == DjSongFix.Weight.NEVER -> 4
                 s.isNew(now) -> 1
-                weight == DjSongFix.Weight.MORE || s.id in lately -> 2
+                weight == DjSongFix.Weight.MORE || s.id in lately || s.id in liked -> 2
                 else -> 3
             }
         }
         val todo = songs.filter { store.why(it.id) == null && !store.full(it.id) }.map { it to rank(it) }
             .sortedWith(compareBy({ it.second }, { soon[it.first.id] ?: 0 }, { if (it.second == 1) -it.first.changed else 0L })).map { it.first }
         val (again, fresh) = todo.partition { store.has(it.id) }
-        return fresh + again
+        // What is about to be played, even if looked at before; it is worth more now than one for another day.
+        return again.filter { it.id in soon } + fresh + again.filter { it.id !in soon }
     }
 
     /**
@@ -202,7 +213,7 @@ object DjCheck {
                 if (!store.full(s.id) && !one(s, store, listener, halt)) { broken.set(true); return }
                 val n = done.incrementAndGet()
                 val now = SystemClock.elapsedRealtime()
-                if (n >= 3) _state.update { it.copy(secondsLeft = if (it.toCheck == 0) null else ((now - began) / 1000.0 / n * it.toCheck).toInt()) }
+                if (n >= 3) _state.update { s -> val left = if (s.toCheck > 0) s.toCheck else s.toImprove; s.copy(secondsLeft = if (left == 0) null else ((now - began) / 1000.0 / n * left).toInt()) }
                 var left = rest(now - from)
                 while (left > 0 && !halt()) { Thread.sleep(min(left, 200)); left -= 200 }
             }
@@ -225,7 +236,8 @@ object DjCheck {
         val a = got.analysis
         // One that was looked at before keeps what was found then, whatever goes wrong now; it is not tried for ever.
         if (a != null) store.put(s.id, a) else if (had) return !stop() else store.markBad(s.id, got.why ?: return false)
-        if (!had) _state.update { it.copy(ready = it.ready + if (a != null) 1 else 0, cantMix = it.cantMix + if (a != null) 0 else 1, toCheck = max(0, it.toCheck - 1), lastChecked = store.lastLooked) }
+        if (had) _state.update { it.copy(toImprove = max(0, it.toImprove - 1), lastChecked = store.lastLooked) }
+        else _state.update { it.copy(ready = it.ready + if (a != null) 1 else 0, cantMix = it.cantMix + if (a != null) 0 else 1, toCheck = max(0, it.toCheck - 1), lastChecked = store.lastLooked) }
         return true
     }
 
@@ -273,15 +285,17 @@ internal class DjCheckRun(private val app: Context, private val asked: Boolean) 
         }
         val threads = if (Runtime.getRuntime().availableProcessors() >= 6) 2 else 1
         var was = 0
+        var old = 0
         val done = try {
             DjCheck.attempt {
                 val songs = PhoneSongs(app).songs(Settings(app).djSource)
                 val store = Dj.store(app)
                 DjCheck.count(songs, store)
                 was = DjCheck.state.value.toCheck
+                old = DjCheck.state.value.toImprove
                 // Nothing to do is nothing to tell.
                 if (DjCheck.order(songs, store).isEmpty()) return@attempt true
-                DiagLog.add("dj check: started ${if (asked) "by hand" else "on charge"} ($was of ${songs.size} to go, $threads at a time)")
+                DiagLog.add("dj check: started ${if (asked) "by hand" else "on charge"} ($was of ${songs.size} to go, $old to improve, $threads at a time)")
                 val note = DjCheckNotice(app)
                 note.show(DjCheck.state.value)
                 val told = CoroutineScope(Dispatchers.Default).launch { DjCheck.state.collectLatest { note.show(it); delay(NOTICE_MS) } }
@@ -295,7 +309,7 @@ internal class DjCheckRun(private val app: Context, private val asked: Boolean) 
         }
         val s = DjCheck.state.value
         val seconds = (SystemClock.elapsedRealtime() - began) / 1000
-        if (why != null || was > 0) DiagLog.add("dj check: ${if (done) "done" else why ?: "no room or no song could be read"}; ${was - s.toCheck} songs in $seconds s, ${s.ready} ready, ${s.toCheck} to go, ${s.cantMix} can't be mixed")
+        if (why != null || was > 0 || old > 0) DiagLog.add("dj check: ${if (done) "done" else why ?: "no room or no song could be read"}; ${was - s.toCheck} songs and ${old - s.toImprove} improved in $seconds s, ${s.ready} ready, ${s.toCheck} to go, ${s.cantMix} can't be mixed")
         // Asked for and broken off: not again by itself, but at the next charge.
         if (asked && !done) DjCheck.schedule(app)
         return done
@@ -383,7 +397,7 @@ class DjCheckNowService : Service() {
     }
 }
 
-/** "Checking songs · 120 of 1,300", with Stop, while it runs. */
+/** "Checking songs · 120 of 1,300", or "Improving beat timing · ..." when all were looked at once, with Stop, while it runs. */
 internal class DjCheckNotice(private val app: Context) {
     private val nm = app.getSystemService(NotificationManager::class.java)
 
@@ -391,10 +405,11 @@ internal class DjCheckNotice(private val app: Context) {
         nm?.createNotificationChannel(NotificationChannel(CHANNEL, app.getString(R.string.next_dj_check_channel_label), NotificationManager.IMPORTANCE_LOW))
         val stop = PendingIntent.getBroadcast(app, ID, Intent(app, DjCheckStop::class.java), PendingIntent.FLAG_IMMUTABLE)
         val done = s.ready + s.cantMix
+        val again = s.toCheck == 0
         return Notification.Builder(app, CHANNEL).setSmallIcon(R.drawable.ic_notification).setOngoing(true).setOnlyAlertOnce(true)
-            .setContentTitle(app.getString(R.string.next_dj_check_notice_label))
-            .setContentText(if (s.toCheck > 0) app.getString(R.string.next_dj_check_notice_help, done, s.total) else app.getString(R.string.next_dj_check_notice_again_help))
-            .setProgress(s.total, done, s.toCheck == 0)
+            .setContentTitle(app.getString(if (again) R.string.next_dj_improve_notice_label else R.string.next_dj_check_notice_label))
+            .setContentText(if (again) app.getString(R.string.next_dj_check_notice_help, s.improved, s.ready) else app.getString(R.string.next_dj_check_notice_help, done, s.total))
+            .setProgress(if (again) s.ready else s.total, if (again) s.improved else done, false)
             .addAction(Notification.Action.Builder(null, app.getString(R.string.next_dj_stop_button_label), stop).build())
             .build()
     }
