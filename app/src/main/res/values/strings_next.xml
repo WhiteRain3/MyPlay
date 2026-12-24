@@ -1078,4 +1078,22 @@
     <string name="next_dj_filter_new_label" translatable="false">New</string>
     <string name="next_dj_tag_new_label" translatable="false">New</string>
     <string name="next_dj_new_none_help" translatable="false">No new songs since this version came</string>
+    <!-- DJ-4: improving beat timing, duplicates -->
+    <string name="next_dj_improving_label" translatable="false">Improving beat timing</string>
+    <string name="next_dj_improved_help" translatable="false">%1$s of %2$s</string>
+    <string name="next_dj_improving_help" translatable="false">Songs already play meanwhile, with safe mixes</string>
+    <string name="next_dj_filter_duplicates_label" translatable="false">Duplicates</string>
+    <string name="next_dj_twins_help" translatable="false">The other files stay on your phone</string>
+    <string name="next_dj_twins_none_help" translatable="false">No song is here twice</string>
+    <plurals name="next_dj_twins_files_label" translatable="false">
+        <item quantity="one">In %1$d file</item>
+        <item quantity="other">In %1$d files</item>
+    </plurals>
+    <string name="next_dj_twins_plays_help" translatable="false">plays now</string>
+    <string name="next_dj_twins_only_label" translatable="false">Only this one</string>
+    <string name="next_dj_twins_use_label" translatable="false">Use only this one</string>
+    <string name="next_dj_twins_hidden_help" translatable="false">hidden from the lists</string>
+    <string name="next_dj_twins_all_label" translatable="false">Show all files again</string>
+    <string name="next_dj_twins_all_help" translatable="false">Still only one of them plays</string>
+    <string name="next_dj_twins_all_button_label" translatable="false">Show all</string>
 </resources>

@@ -113,6 +113,20 @@ class NextDjTest {
         rule.onNodeWithTag("dj-next-up").assertDoesNotExist()
     }
 
+    @Test fun improvingBeatTiming() {
+        // All looked at once; 1,180 of 1,300 ready ones still to be listened to again.
+        val flow = MutableStateFlow(DjCheckState(known = true, ready = 1_300, toImprove = 1_180, running = true, secondsLeft = 3_600))
+        rule.setDjContent { NextDjPage(FakeSongs(), flow, {}, {}, {}, { emptyList() }) }
+        rule.onNodeWithText("Improving beat timing").assertExists()
+        rule.onNodeWithText("120 of 1,300 · about 1 h left").assertExists()
+        rule.onNodeWithText("Songs already play meanwhile, with safe mixes").assertExists()
+        rule.onNodeWithText("Stop").assertExists()
+        // Not running: Check now can start it.
+        flow.value = flow.value.copy(running = false, secondsLeft = null)
+        rule.waitForIdle()
+        rule.onNodeWithText("Check now").assertExists()
+    }
+
     @Test fun pauseChecking() {
         val paused = mutableListOf<Boolean>()
         val flow = MutableStateFlow(DjCheckState(known = true, ready = 70, toCheck = 1_230))
@@ -135,6 +149,7 @@ class NextDjTest {
         assertEquals(listOf("all checked"), djStatusParts(DjCheckState(known = true, ready = 3), w, null))
         assertEquals(listOf("about 1 h 20 min left"), djStatusParts(DjCheckState(known = true, toCheck = 9, running = true, secondsLeft = 4_800), w, "now"))
         assertEquals(listOf("paused", "last checked 1 h ago"), djStatusParts(DjCheckState(known = true, toCheck = 9, paused = true), w, "1 h ago"))
+        assertEquals(listOf("120 of 1300", "checking now"), djStatusParts(DjCheckState(known = true, ready = 1_300, toImprove = 1_180, running = true), w, null))
         assertEquals("under a minute", djDuration(20, w))
         assertEquals("15 min", djDuration(14 * 60 + 5, w))
         assertEquals("2 h", djDuration(7_200, w))

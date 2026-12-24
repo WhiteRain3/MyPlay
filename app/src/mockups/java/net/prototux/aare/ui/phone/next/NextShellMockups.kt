@@ -366,6 +366,26 @@ class NextShellMockups {
         }
     }
 
+    @Test fun appsDjImproving() = paparazzi.snapshot {
+        Page("apps/dj") {
+            NextDjPage(MockDjSongs(true), kotlinx.coroutines.flow.MutableStateFlow(net.prototux.aare.dj.DjCheckState(true, 1_300, 0, 4, running = true, toImprove = 1_180, secondsLeft = 5_400)),
+                {}, {}, {}, { emptyList() })
+        }
+    }
+
+    @Test fun appsDjDuplicates() = paparazzi.snapshot {
+        fun s(t: String, a: String, sec: Double, n: String) = net.prototux.aare.dj.DjSong(android.net.Uri.parse("content://media/$n"), t, a, sec, n)
+        val groups = listOf(
+            net.prototux.aare.dj.DjTwinGroup(listOf(s("Harbour Lights", "The Night Shift", 348.0, "h1"), s("Harbour Lights", "The Night Shift", 349.0, "h2"))),
+            listOf(s("Overpass", "Kite District", 301.0, "o1"), s("Overpass (Remastered)", "Kite District", 302.0, "o2"), s("Overpass", "Kite District", 300.0, "o3"))
+                .let { l -> net.prototux.aare.dj.DjTwinGroup(l, only = l[1].id) },
+        )
+        Page("apps/dj/songs") {
+            NextDjSongsPage({ emptyList() }, kotlinx.coroutines.flow.MutableStateFlow(net.prototux.aare.dj.DjCheckState()), { _, _ -> }, {}, { _, _ -> emptySet() },
+                { groups }, { _, _, _ -> }, { _, _ -> }, DjFilter.DUPLICATES)
+        }
+    }
+
     @Test fun appsDjNoMusic() = paparazzi.snapshot { Page("apps/dj") { NextDjPage(MockDjSongs(false), refresh = {}) } }
     @Test fun moreProblemsNone() = paparazzi.snapshot { Page("more/diagnostics/problems") { NextProblemsPage(MockProblems(0)) } }
     @Test fun moreProblemsOpen() = paparazzi.snapshot {

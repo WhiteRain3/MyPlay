@@ -96,6 +96,29 @@ class NextDjSongsTest {
         rule.onNodeWithText("New", substring = false).assertExists()
     }
 
+    @Test fun duplicatesAreShownAsGroups() {
+        val a = song("Overpass"); val b = DjSong(Uri.parse("content://media/Overpass2"), "Overpass", "Kite District", 201.0, "o2")
+        var only: String? = null
+        val picked = mutableListOf<String?>()
+        rule.setDjContent {
+            NextDjSongsPage({ all }, MutableStateFlow(DjCheckState()), { _, _ -> }, {}, { _, _ -> emptySet() },
+                { listOf(net.prototux.aare.dj.DjTwinGroup(listOf(a, b), only)) },
+                { _, _, s -> only = s.id; picked += s.id }, { _, _ -> only = null; picked += null })
+        }
+        rule.onNodeWithText("Duplicates 1").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("In 2 files").assertExists()
+        rule.onNodeWithText("The other files stay on your phone").assertExists()
+        rule.onNode(hasText("plays now", substring = true)).assertExists()
+        // Pick the second file: it's the only one used now, the first is hidden from the lists, and nothing is deleted.
+        rule.onAllNodes(hasText("Use only this one"))[1].performClick()
+        rule.waitUntil(5_000) { picked == listOf(b.id) }
+        rule.waitUntil(5_000) { rule.onAllNodes(hasText("hidden from the lists", substring = true)).fetchSemanticsNodes().size == 1 }
+        rule.waitUntil(5_000) { rule.onAllNodes(hasText("Only this one")).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("Show all").performClick()
+        rule.waitUntil(5_000) { picked.size == 2 && picked[1] == null }
+    }
+
     @Test fun pureRules() {
         assertTrue(djFadeOnly(fade))
         assertFalse(djFadeOnly(ready))
