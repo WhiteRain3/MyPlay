@@ -137,6 +137,12 @@ class NextDjSongTest {
         rule.onNodeWithText("Play next").assertDoesNotExist()
     }
 
+    @Test fun aRoughSongSaysSafeMixesOnly() {
+        val rough = entry.copy(facts = entry.facts!!.copy(rough = true))
+        rule.setDjContent { NextDjSongPage(rough, { _, _ -> analysis }, { _, _ -> DjSongFix() }, { _, _, _ -> }) }
+        rule.onNodeWithText("Safe mixes only until re-checked").assertExists()
+    }
+
     @Test fun noSongPicked() {
         rule.setDjContent { NextDjSongPage(null) }
         rule.onNodeWithText("Pick a song in Your songs").assertExists()

@@ -241,7 +241,7 @@ class NextShellMockups {
         val e = net.prototux.aare.dj.DjEntry.Status.READY
         val list = listOf(
             net.prototux.aare.dj.DjEntry(song("Harbour Lights", "The Night Shift"), e, facts = net.prototux.aare.dj.DjFacts(124.0, true, 21, 7, -9f, 348.0)),
-            net.prototux.aare.dj.DjEntry(song("Paper Satellites", "Mira Vale"), e, facts = net.prototux.aare.dj.DjFacts(122.0, true, 16, 6, -10f, 301.0)),
+            net.prototux.aare.dj.DjEntry(song("Paper Satellites", "Mira Vale"), e, facts = net.prototux.aare.dj.DjFacts(122.0, true, 16, 6, -10f, 301.0, rough = true)),
             net.prototux.aare.dj.DjEntry(song("Slow Weather", "Juno Park"), net.prototux.aare.dj.DjEntry.Status.CHECKING),
             net.prototux.aare.dj.DjEntry(song("Overpass", "Kite District"), net.prototux.aare.dj.DjEntry.Status.TO_CHECK),
             net.prototux.aare.dj.DjEntry(song("Lantern Room (Live)", "Ana Morrow"), net.prototux.aare.dj.DjEntry.Status.CANT_MIX, net.prototux.aare.dj.CantMix.PROTECTED),

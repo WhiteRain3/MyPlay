@@ -119,6 +119,14 @@ class NextDjSongsTest {
         rule.waitUntil(5_000) { picked.size == 2 && picked[1] == null }
     }
 
+    @Test fun aSongNotListenedToAgainSaysSafeMixesOnly() {
+        val rough = DjEntry(song("Glass Engine"), DjEntry.Status.READY, facts = DjFacts(124.0, true, 21, 7, -9f, 200.0, rough = true))
+        rule.setDjContent { NextDjSongsPage({ listOf(rough, ready) }, MutableStateFlow(DjCheckState()), { _, _ -> }, {}) }
+        rule.onNode(hasText("Safe mixes only until re-checked", substring = true)).assertExists()
+        // Only on that one.
+        rule.onAllNodes(hasText("Safe mixes only until re-checked", substring = true)).assertCountEquals(1)
+    }
+
     @Test fun pureRules() {
         assertTrue(djFadeOnly(fade))
         assertFalse(djFadeOnly(ready))

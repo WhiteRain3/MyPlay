@@ -1096,4 +1096,5 @@
     <string name="next_dj_twins_all_label" translatable="false">Show all files again</string>
     <string name="next_dj_twins_all_help" translatable="false">Still only one of them plays</string>
     <string name="next_dj_twins_all_button_label" translatable="false">Show all</string>
+    <string name="next_dj_rough_help" translatable="false">Safe mixes only until re-checked</string>
 </resources>

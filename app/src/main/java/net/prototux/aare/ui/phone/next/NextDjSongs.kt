@@ -240,7 +240,9 @@ private fun DjSongRow(e: DjEntry, isHidden: Boolean, isNew: Boolean, tryAgain: (
         bad -> stringResource(djReasonRes(e.why ?: CantMix.UNKNOWN))
         fade -> stringResource(R.string.next_dj_fade_only_help)
         // Looked at again after an update: what was known still shows until then.
-        else -> djFactsLine(e, { ctx.getString(R.string.next_dj_bpm_label, it) }, { ctx.getString(R.string.next_dj_energy_label, it) })
+        // Looked at by the older finder: it plays, with safe mixes only, until listened to again.
+        else -> listOf(djFactsLine(e, { ctx.getString(R.string.next_dj_bpm_label, it) }, { ctx.getString(R.string.next_dj_energy_label, it) }),
+            if (e.facts?.rough == true) ctx.getString(R.string.next_dj_rough_help) else "").filter { it.isNotEmpty() }.joinToString(" · ")
     }
     NextRow(e.song.title, icon = Icons.Outlined.MusicNote, disc = if (bad) DiscTone.WARN else DiscTone.PLAIN,
         note = help.takeIf { it.isNotEmpty() }?.let { RowNote.Help(it) }, onClick = { DjPicked.entry = e; nav.open("apps/dj/song") }) {
