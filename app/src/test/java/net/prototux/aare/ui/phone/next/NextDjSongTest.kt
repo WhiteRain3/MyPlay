@@ -5,6 +5,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import net.prototux.aare.dj.BeatGrid
@@ -108,6 +109,32 @@ class NextDjSongTest {
         rule.onNodeWithText("Overpass").performClick()
         rule.waitUntil(5_000) { heard.isNotEmpty() }
         assertEquals(song to other.song, heard.single())
+    }
+
+    @Test fun aThumbForTheSongAndPlayNext() {
+        val rated = mutableListOf<net.prototux.aare.dj.DjMix.Rating>()
+        val next = mutableListOf<DjSong>()
+        rule.setDjContent {
+            NextDjSongPage(entry, { _, _ -> analysis }, { _, _ -> DjSongFix() }, { _, _, _ -> }, { emptyList() },
+                kotlinx.coroutines.flow.MutableStateFlow(net.prototux.aare.dj.DjPreviewState()), { _, _, _ -> }, {},
+                { _, _ -> rated.lastOrNull() ?: net.prototux.aare.dj.DjMix.Rating.NONE }, { _, _, r -> rated += r },
+                kotlinx.coroutines.flow.MutableStateFlow(net.prototux.aare.dj.DjState(on = true)), { next += it; true })
+        }
+        rule.onNodeWithTag("dj-song-up").performClick()
+        rule.waitUntil(5_000) { rated.lastOrNull() == net.prototux.aare.dj.DjMix.Rating.UP }
+        rule.waitUntil(5_000) { rule.onAllNodes(hasText("Plays more often")).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("Play next").performClick()
+        assertEquals(listOf(song), next)
+    }
+
+    @Test fun noPlayNextWhileAutoDjIsOff() {
+        rule.setDjContent {
+            NextDjSongPage(entry, { _, _ -> analysis }, { _, _ -> DjSongFix() }, { _, _, _ -> }, { emptyList() },
+                kotlinx.coroutines.flow.MutableStateFlow(net.prototux.aare.dj.DjPreviewState()), { _, _, _ -> }, {},
+                { _, _ -> net.prototux.aare.dj.DjMix.Rating.NONE }, { _, _, _ -> }, kotlinx.coroutines.flow.MutableStateFlow(net.prototux.aare.dj.DjState()), { true })
+        }
+        rule.onNodeWithTag("dj-song-thumbs").assertExists()
+        rule.onNodeWithText("Play next").assertDoesNotExist()
     }
 
     @Test fun noSongPicked() {

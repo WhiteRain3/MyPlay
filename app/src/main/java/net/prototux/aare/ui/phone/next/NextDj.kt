@@ -6,6 +6,11 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Text
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.outlined.ThumbDown
+import androidx.compose.material.icons.outlined.Psychology
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -97,7 +102,11 @@ fun NextDjPage(
     stopNow: (Context) -> Unit = DjCheck::stopNow,
     sets: (Context) -> List<DjSet> = DjSets::all,
     pause: (Context, Boolean) -> Unit = DjCheck::pause,
+    dj: StateFlow<net.prototux.aare.dj.DjState> = net.prototux.aare.dj.Dj.state,
+    choose: (String) -> Unit = net.prototux.aare.dj.Dj::choose,
+    notThis: (String) -> Unit = net.prototux.aare.dj.Dj::notThis,
 ) {
+    val playing by dj.collectAsState()
     val nav = LocalNextNavigator.current
     val ctx = LocalContext.current
     val io = LocalDjIo.current
@@ -148,6 +157,10 @@ fun NextDjPage(
             }
             Spacer(Modifier.height(12.dp))
         } else item {
+            if (playing.on) {
+                DjNextUp(playing, choose, notThis)
+                Spacer(Modifier.height(12.dp))
+            }
             DjStatusCard(state, { checkNow(ctx) }, { stopNow(ctx) }, { pause(ctx, it) })
             Spacer(Modifier.height(12.dp))
             NextCard {
@@ -162,6 +175,9 @@ fun NextDjPage(
                     note = RowNote.Help(stringResource(R.string.next_dj_history_help))) { nav.open("apps/dj/history") }
                 NextDivider()
                 NextValueRow(stringResource(R.string.next_dj_stats_label), null, Icons.Outlined.BarChart) { nav.open("apps/dj/stats") }
+                NextDivider()
+                NextValueRow(stringResource(R.string.next_dj_learned_label), null, Icons.Outlined.Psychology,
+                    note = RowNote.Help(stringResource(R.string.next_dj_learned_help))) { nav.open("apps/dj/learned") }
             }
             Spacer(Modifier.height(12.dp))
         }
@@ -295,5 +311,43 @@ private fun DjStatusCard(s: DjCheckState, checkNow: () -> Unit, stopNow: () -> U
             NextSwitchRow(stringResource(R.string.next_dj_pause_label), s.paused, pause, Icons.Outlined.PauseCircle,
                 note = RowNote.Help(stringResource(R.string.next_dj_pause_help)))
         }
+    }
+}
+
+/** "Drop swap · 8A", "Simple mix · 9A", "not checked yet". */
+internal fun djUpNextLine(ctx: Context, u: net.prototux.aare.dj.UpNext): String = listOfNotNull(
+    when (u.move) {
+        null -> ctx.getString(R.string.next_dj_up_not_checked_help)
+        net.prototux.aare.dj.Move.FADE -> ctx.getString(R.string.next_dj_up_simple_help)
+        else -> ctx.getString(djMoveRes(u.move))
+    },
+    net.prototux.aare.dj.Keys.camelot(u.key),
+).joinToString(" · ")
+
+/** While Auto DJ plays: the song now and the ones that could come next, best first; tap one to have it next, or not this one. */
+@Composable
+private fun DjNextUp(s: net.prototux.aare.dj.DjState, choose: (String) -> Unit, notThis: (String) -> Unit) {
+    val ctx = LocalContext.current
+    val notWord = stringResource(R.string.next_dj_not_this_label)
+    NextCard(Modifier.testTag("dj-next-up")) {
+        s.now?.let { NextRow(it.song.title, icon = Icons.Outlined.GraphicEq, note = RowNote.Help(stringResource(R.string.next_dj_now_playing_help))) }
+        if (s.upNext.isEmpty()) {
+            NextDivider()
+            NextRow(stringResource(R.string.next_dj_up_looking_help))
+        }
+        s.upNext.forEachIndexed { i, u ->
+            NextDivider()
+            NextRow(u.song.title, note = RowNote.Help(djUpNextLine(ctx, u)), onClick = { choose(u.song.id) },
+                tag = if (u.planned) ({ NextTag(stringResource(R.string.next_dj_planned_label), TagKind.CAUTION) }) else null,
+                lead = { Box(Modifier.size(NextSpace.IconDisc), contentAlignment = androidx.compose.ui.Alignment.Center) {
+                    Text("${i + 1}", style = NextType.Label, color = NextColors.Text2)
+                } }) {
+                androidx.compose.material3.IconButton({ notThis(u.song.id) }, Modifier.testTag("dj-not-${u.song.id}")) {
+                    Icon(Icons.Outlined.ThumbDown, notWord, tint = NextColors.Text3)
+                }
+            }
+        }
+        NextNote(stringResource(R.string.next_dj_up_help))
+        Spacer(Modifier.height(10.dp))
     }
 }

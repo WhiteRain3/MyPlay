@@ -58,7 +58,7 @@ import net.prototux.aare.dj.DjLibrary
 import net.prototux.aare.dj.Keys
 
 /** What the song list can be narrowed to. A song with no clear beat is ready but only fades. */
-enum class DjFilter { ALL, READY, TO_CHECK, CANT_MIX, FADE_ONLY, HIDDEN }
+enum class DjFilter { ALL, NEW, READY, TO_CHECK, CANT_MIX, FADE_ONLY, HIDDEN }
 
 /** Songs the owner hid from the list (ones that will never mix): this phone's song ids, so not backed up. */
 const val KEY_DJ_HIDDEN = "myplay_dj_hidden"
@@ -73,11 +73,11 @@ internal fun djCanRetry(why: CantMix?): Boolean = why != CantMix.PROTECTED && wh
 /** True when Auto DJ plays [e] but only fades it in and out: no beat found, or one not trusted. */
 internal fun djFadeOnly(e: DjEntry): Boolean = e.status == DjEntry.Status.READY && (e.facts?.bpm == null || e.facts?.sure != true)
 
-internal fun djMatches(e: DjEntry, f: DjFilter, hidden: Set<String> = emptySet()): Boolean =
-    if (e.song.id in hidden) f == DjFilter.HIDDEN else djMatchesShown(e, f)
+internal fun djMatches(e: DjEntry, f: DjFilter, hidden: Set<String> = emptySet(), new: Set<String> = emptySet()): Boolean =
+    if (e.song.id in hidden) f == DjFilter.HIDDEN else if (f == DjFilter.NEW) e.song.id in new else djMatchesShown(e, f)
 
 private fun djMatchesShown(e: DjEntry, f: DjFilter): Boolean = when (f) {
-    DjFilter.HIDDEN -> false
+    DjFilter.HIDDEN, DjFilter.NEW -> false
     DjFilter.ALL -> true
     DjFilter.READY -> e.status == DjEntry.Status.READY && !djFadeOnly(e)
     DjFilter.TO_CHECK -> e.status == DjEntry.Status.TO_CHECK || e.status == DjEntry.Status.CHECKING
@@ -86,9 +86,9 @@ private fun djMatchesShown(e: DjEntry, f: DjFilter): Boolean = when (f) {
 }
 
 /** The songs left by [filter] and the typed [query] (title or artist, any case). Pure. */
-internal fun djShown(all: List<DjEntry>, filter: DjFilter, query: String, hidden: Set<String> = emptySet()): List<DjEntry> {
+internal fun djShown(all: List<DjEntry>, filter: DjFilter, query: String, hidden: Set<String> = emptySet(), new: Set<String> = emptySet()): List<DjEntry> {
     val q = query.trim()
-    return all.filter { djMatches(it, filter, hidden) && (q.isEmpty() || it.song.title.contains(q, true) || it.song.artist?.contains(q, true) == true) }
+    return all.filter { djMatches(it, filter, hidden, new) && (q.isEmpty() || it.song.title.contains(q, true) || it.song.artist?.contains(q, true) == true) }
 }
 
 internal fun djReasonRes(why: CantMix): Int = when (why) {
@@ -119,6 +119,7 @@ fun NextDjSongsPage(
     check: StateFlow<DjCheckState> = DjCheck.state,
     retry: (Context, String) -> Unit = { c, id -> DjLibrary.retry(c, id); DjCheck.checkNow(c) },
     refresh: (Context) -> Unit = DjCheck::refresh,
+    newOnes: (Context, List<DjEntry>) -> Set<String> = { c, l -> net.prototux.aare.dj.DjHistory.of(c).newOnes(l.map { it.song }) },
 ) {
     val ctx = LocalContext.current
     val io = LocalDjIo.current
@@ -126,15 +127,21 @@ fun NextDjSongsPage(
     val state by check.collectAsState()
     var again by remember { mutableIntStateOf(0) }
     // Read again as the check moves on: a song done, one started, a run over.
-    val all by produceState<List<DjEntry>?>(null, state.ready, state.cantMix, state.toCheck, state.checking, again) {
-        value = withContext(io) { runCatching { load(ctx) }.getOrDefault(emptyList()) }
+    // The songs, and which of them are new, in one read.
+    val read by produceState<Pair<List<DjEntry>, Set<String>>?>(null, state.ready, state.cantMix, state.toCheck, state.checking, again) {
+        value = withContext(io) {
+            val l = runCatching { load(ctx) }.getOrDefault(emptyList())
+            l to runCatching { newOnes(ctx, l) }.getOrDefault(emptySet())
+        }
     }
+    val all = read?.first
+    val new = read?.second.orEmpty()
     val settings = remember { Settings(ctx) }
     val hidden by rememberSetting(KEY_DJ_HIDDEN) { djHidden }
     var filter by rememberSaveable { mutableStateOf(DjFilter.ALL) }
     var typed by rememberSaveable { mutableStateOf("") }
     val list = all
-    val shown = remember(list, filter, typed, hidden) { list?.let { djShown(it, filter, typed, hidden) } }
+    val shown = remember(list, filter, typed, hidden, new) { list?.let { djShown(it, filter, typed, hidden, new) } }
     LaunchedEffect(Unit) { refresh(ctx) }
 
     LazyColumn(
@@ -156,10 +163,11 @@ fun NextDjSongsPage(
             Spacer(Modifier.height(10.dp))
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 DjFilter.entries.forEach { f ->
-                    val n = list?.count { djMatches(it, f, hidden) }
+                    val n = list?.count { djMatches(it, f, hidden, new) }
                     if (f == DjFilter.ALL || f == filter || (n ?: 0) > 0) {
                         val word = stringResource(when (f) {
                             DjFilter.ALL -> R.string.next_dj_filter_all_label
+                            DjFilter.NEW -> R.string.next_dj_filter_new_label
                             DjFilter.READY -> R.string.next_dj_filter_ready_label
                             DjFilter.TO_CHECK -> R.string.next_dj_filter_to_check_label
                             DjFilter.CANT_MIX -> R.string.next_dj_filter_cant_mix_label
@@ -174,13 +182,17 @@ fun NextDjSongsPage(
         }
         when {
             shown == null -> item { NextNote(stringResource(R.string.next_dj_songs_loading_help)) }
-            shown.isEmpty() -> item { NextEmpty(stringResource(if (list.isNullOrEmpty()) R.string.next_dj_no_songs_help else R.string.next_dj_songs_none_help)) }
+            shown.isEmpty() -> item { NextEmpty(stringResource(when {
+                list.isNullOrEmpty() -> R.string.next_dj_no_songs_help
+                filter == DjFilter.NEW -> R.string.next_dj_new_none_help
+                else -> R.string.next_dj_songs_none_help
+            })) }
             else -> itemsIndexed(shown, key = { _, e -> e.song.id }) { i, e ->
                 val top = if (i == 0) NextSpace.CardRadius else 0.dp
                 val bottom = if (i == shown.lastIndex) NextSpace.CardRadius else 0.dp
                 Column(Modifier.clip(RoundedCornerShape(top, top, bottom, bottom)).background(NextColors.Surface)) {
                     if (i > 0) NextDivider()
-                    DjSongRow(e, e.song.id in hidden,
+                    DjSongRow(e, e.song.id in hidden, e.song.id in new,
                         tryAgain = { scope.launch(io) { retry(ctx, e.song.id) }.invokeOnCompletion { again++ } },
                         hide = { on -> settings.djHidden = if (on) settings.djHidden + e.song.id else settings.djHidden - e.song.id })
                 }
@@ -191,7 +203,7 @@ fun NextDjSongsPage(
 }
 
 @Composable
-private fun DjSongRow(e: DjEntry, isHidden: Boolean, tryAgain: () -> Unit, hide: (Boolean) -> Unit) {
+private fun DjSongRow(e: DjEntry, isHidden: Boolean, isNew: Boolean, tryAgain: () -> Unit, hide: (Boolean) -> Unit) {
     val ctx = LocalContext.current
     val bad = e.status == DjEntry.Status.CANT_MIX
     val fade = djFadeOnly(e)
@@ -210,6 +222,7 @@ private fun DjSongRow(e: DjEntry, isHidden: Boolean, tryAgain: () -> Unit, hide:
             bad -> NextButton(stringResource(R.string.next_dj_hide_button_label), { hide(true) }, kind = ButtonKind.GHOST, small = true)
             e.status == DjEntry.Status.CHECKING -> NextTag(stringResource(R.string.next_dj_tag_checking_label), TagKind.INT)
             e.status == DjEntry.Status.TO_CHECK -> NextTag(stringResource(R.string.next_dj_tag_to_check_label), TagKind.MUTE)
+            isNew -> NextTag(stringResource(R.string.next_dj_tag_new_label), TagKind.CAUTION)
             fade -> NextTag(stringResource(R.string.next_dj_tag_fade_label), TagKind.CAUTION)
             else -> NextTag(stringResource(R.string.next_dj_tag_ready_label), TagKind.OK)
         }

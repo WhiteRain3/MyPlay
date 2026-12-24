@@ -5,6 +5,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
@@ -83,6 +84,33 @@ class NextDjTest {
         flow.value = flow.value.copy(secondsLeft = 7_200)
         rule.waitForIdle()
         rule.onNodeWithText("about 2 h left").assertExists()
+    }
+
+    @Test fun nextUpWhileAutoDjPlays() {
+        val songs = listOf("Glass Harbour", "Copper Sky", "Low Tide").map { net.prototux.aare.dj.DjSong(Uri.parse("content://media/$it"), it, null, 200.0, it) }
+        val playing = net.prototux.aare.dj.DjState(on = true, now = net.prototux.aare.dj.Turn(1, songs[0]), upNext = listOf(
+            net.prototux.aare.dj.UpNext(songs[1], 124.0, 21, net.prototux.aare.dj.Move.DROP, planned = true),
+            net.prototux.aare.dj.UpNext(songs[2], 120.0, 16, null),
+        ))
+        val chosen = mutableListOf<String>()
+        val refused = mutableListOf<String>()
+        rule.setDjContent {
+            NextDjPage(FakeSongs(), MutableStateFlow(DjCheckState()), {}, {}, {}, { emptyList() }, { _, _ -> },
+                MutableStateFlow(playing), { chosen += it }, { refused += it })
+        }
+        rule.onNodeWithText("Glass Harbour").assertExists()
+        rule.onNodeWithText("Drop swap · 8A").assertExists()
+        rule.onNodeWithText("Planned").assertExists()
+        rule.onNodeWithText("not checked yet · 9A").assertExists()
+        rule.onNodeWithText("Low Tide").performClick()
+        assertEquals(listOf(songs[2].id), chosen)
+        rule.onNodeWithTag("dj-not-${songs[1].id}").performClick()
+        assertEquals(listOf(songs[1].id), refused)
+    }
+
+    @Test fun noNextUpWhileAutoDjIsOff() {
+        show()
+        rule.onNodeWithTag("dj-next-up").assertDoesNotExist()
     }
 
     @Test fun pauseChecking() {

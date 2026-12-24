@@ -1018,4 +1018,64 @@
     <string name="next_dj_under_a_minute_help" translatable="false">under a minute</string>
     <string name="next_dj_hours_help" translatable="false">%1$d h</string>
     <string name="next_dj_hours_minutes_help" translatable="false">%1$d h %2$d min</string>
+    <!-- DJ-3 part 2: what Auto DJ learned, Next up, a song's thumb, Play next, New -->
+    <string name="next_dj_learned_label" translatable="false">What Auto DJ learned</string>
+    <string name="next_dj_learned_help" translatable="false">From your thumbs; it stays on this phone</string>
+    <string name="next_dj_learned_empty_help" translatable="false">Nothing yet: give a mix or a song a thumb</string>
+    <plurals name="next_dj_learned_from_help" translatable="false">
+        <item quantity="one">From %1$d thumb. It stays on this phone.</item>
+        <item quantity="other">From %1$d thumbs. It stays on this phone.</item>
+    </plurals>
+    <string name="next_dj_learned_likes_label" translatable="false">You like</string>
+    <string name="next_dj_learned_dislikes_label" translatable="false">You like less</string>
+    <string name="next_dj_learned_songs_label" translatable="false">Songs</string>
+    <plurals name="next_dj_learned_more_label" translatable="false">
+        <item quantity="one">%1$d plays more often</item>
+        <item quantity="other">%1$d play more often</item>
+    </plurals>
+    <plurals name="next_dj_learned_less_label" translatable="false">
+        <item quantity="one">%1$d plays less often</item>
+        <item quantity="other">%1$d play less often</item>
+    </plurals>
+    <string name="next_dj_learned_strength_help" translatable="false">%1$d%% sure</string>
+    <string name="next_dj_learned_explore_help" translatable="false">Auto DJ still tries other things now and then</string>
+    <string name="next_dj_unlearn_label" translatable="false">Start again from nothing</string>
+    <string name="next_dj_unlearn_help" translatable="false">All your thumbs go, also in Mix history; the list stays</string>
+    <string name="next_dj_unlearn_button_label" translatable="false">Start again</string>
+    <string name="next_dj_habit_drop_swap_label" translatable="false">Drop swaps</string>
+    <string name="next_dj_habit_bass_swap_label" translatable="false">Bass swaps</string>
+    <string name="next_dj_habit_filter_label" translatable="false">Filter blends</string>
+    <string name="next_dj_habit_long_blend_label" translatable="false">Long blends</string>
+    <string name="next_dj_habit_echo_label" translatable="false">Echo outs</string>
+    <string name="next_dj_habit_cut_label" translatable="false">Quick cuts</string>
+    <string name="next_dj_habit_fade_label" translatable="false">Simple mixes</string>
+    <string name="next_dj_habit_short_label" translatable="false">Short mixes</string>
+    <string name="next_dj_habit_middle_label" translatable="false">Mixes of middle length</string>
+    <string name="next_dj_habit_long_label" translatable="false">Long mixes</string>
+    <string name="next_dj_habit_phrase_label" translatable="false">Mixing at a new phrase</string>
+    <string name="next_dj_habit_outro_label" translatable="false">Mixing in the outro</string>
+    <string name="next_dj_habit_bar_label" translatable="false">Mixing on any bar</string>
+    <string name="next_dj_habit_speed_label" translatable="false">Big jumps in speed</string>
+    <string name="next_dj_habit_keys_label" translatable="false">Keys that don\'t fit</string>
+    <string name="next_dj_habit_up_label" translatable="false">Energy going up</string>
+    <string name="next_dj_habit_down_label" translatable="false">Energy going down</string>
+    <string name="next_dj_habit_voices_label" translatable="false">Two voices at once</string>
+    <string name="next_dj_now_playing_help" translatable="false">Playing now</string>
+    <string name="next_dj_up_looking_help" translatable="false">Looking for what fits next…</string>
+    <string name="next_dj_up_not_checked_help" translatable="false">not checked yet</string>
+    <string name="next_dj_up_simple_help" translatable="false">Simple mix</string>
+    <string name="next_dj_planned_label" translatable="false">Planned</string>
+    <string name="next_dj_not_this_label" translatable="false">Not this one</string>
+    <string name="next_dj_up_help" translatable="false">Tap a song to play it next</string>
+    <string name="next_dj_song_thumb_label" translatable="false">This song</string>
+    <string name="next_dj_song_up_label" translatable="false">Plays more often</string>
+    <string name="next_dj_song_down_label" translatable="false">Plays less often</string>
+    <string name="next_dj_song_thumb_help" translatable="false">A thumb teaches Auto DJ, by song and artist</string>
+    <string name="next_dj_play_next_label" translatable="false">Play next</string>
+    <string name="next_dj_play_next_help" translatable="false">After the song now, or after the mix running</string>
+    <string name="next_dj_play_next_done_help" translatable="false">Coming next</string>
+    <string name="next_dj_play_next_refused_help" translatable="false">Auto DJ isn\'t playing, or this song is on now</string>
+    <string name="next_dj_filter_new_label" translatable="false">New</string>
+    <string name="next_dj_tag_new_label" translatable="false">New</string>
+    <string name="next_dj_new_none_help" translatable="false">No new songs since this version came</string>
 </resources>

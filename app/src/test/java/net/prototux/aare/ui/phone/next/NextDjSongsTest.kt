@@ -86,6 +86,16 @@ class NextDjSongsTest {
         rule.onNodeWithText("Overpass").assertDoesNotExist()
     }
 
+    @Test fun theNewFilter() {
+        rule.setDjContent { NextDjSongsPage({ all }, MutableStateFlow(DjCheckState()), { _, _ -> }, {}, { _, _ -> setOf(ready.song.id) }) }
+        rule.onNodeWithText("New 1").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("Overpass").assertExists()
+        rule.onNodeWithText("Slow Weather").assertDoesNotExist()
+        // A new song says so in its tag.
+        rule.onNodeWithText("New", substring = false).assertExists()
+    }
+
     @Test fun pureRules() {
         assertTrue(djFadeOnly(fade))
         assertFalse(djFadeOnly(ready))
@@ -104,5 +114,6 @@ class NextDjSongsTest {
         // A hidden song leaves every list but Hidden.
         assertEquals(listOf(locked), djShown(all, DjFilter.HIDDEN, "", setOf(locked.song.id)))
         assertEquals(2, djShown(all, DjFilter.CANT_MIX, "", setOf(locked.song.id)).size)
+        assertEquals(listOf(fade), djShown(all, DjFilter.NEW, "", emptySet(), setOf(fade.song.id)))
     }
 }

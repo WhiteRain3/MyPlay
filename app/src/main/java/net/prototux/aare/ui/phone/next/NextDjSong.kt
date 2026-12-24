@@ -24,6 +24,12 @@ import androidx.compose.material.icons.automirrored.outlined.Login
 import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.outlined.Headphones
 import androidx.compose.material.icons.outlined.Speed
+import androidx.compose.material.icons.outlined.QueuePlayNext
+import androidx.compose.material.icons.rounded.ThumbDown
+import androidx.compose.material.icons.rounded.ThumbUp
+import androidx.compose.material.icons.outlined.ThumbDown
+import androidx.compose.material.icons.outlined.ThumbUp
+import androidx.compose.material.icons.outlined.ThumbsUpDown
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -55,6 +61,7 @@ import net.prototux.aare.R
 import net.prototux.aare.dj.CantMix
 import net.prototux.aare.dj.DjEntry
 import net.prototux.aare.dj.DjFixes
+import net.prototux.aare.dj.DjHistory
 import net.prototux.aare.dj.DjLibrary
 import net.prototux.aare.dj.DjSongFix
 import net.prototux.aare.dj.DjSong
@@ -124,7 +131,12 @@ fun NextDjSongPage(
     preview: kotlinx.coroutines.flow.StateFlow<DjPreviewState> = DjPreview.state,
     hear: (Context, DjSong, DjSong) -> Unit = DjPreview::play,
     stopHearing: () -> Unit = DjPreview::stop,
+    rated: (Context, String) -> net.prototux.aare.dj.DjMix.Rating = { c, i -> DjHistory.of(c).ratedSongs()[i] ?: net.prototux.aare.dj.DjMix.Rating.NONE },
+    rate: (Context, DjSong, net.prototux.aare.dj.DjMix.Rating) -> Unit = { c, s, r -> DjHistory.of(c).rateSong(s, r) },
+    dj: kotlinx.coroutines.flow.StateFlow<net.prototux.aare.dj.DjState> = net.prototux.aare.dj.Dj.state,
+    playNext: (DjSong) -> Boolean = net.prototux.aare.dj.Dj::playNext,
 ) {
+    val djNow by dj.collectAsState()
     val ctx = LocalContext.current
     val io = LocalDjIo.current
     val scope = rememberCoroutineScope()
@@ -140,6 +152,10 @@ fun NextDjSongPage(
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { stopHearing() } }
     val nexts by produceState<List<DjEntry>>(emptyList(), id) {
         value = if (id == null) emptyList() else withContext(io) { runCatching { others(ctx).filter { it.song.id != id } }.getOrDefault(emptyList()) }
+    }
+    var thumbAgain by remember { mutableIntStateOf(0) }
+    val thumb by produceState(net.prototux.aare.dj.DjMix.Rating.NONE, id, thumbAgain) {
+        value = id?.let { withContext(io) { runCatching { rated(ctx, it) }.getOrNull() } } ?: net.prototux.aare.dj.DjMix.Rating.NONE
     }
     fun save(f: DjSongFix) {
         val i = id ?: return
@@ -259,6 +275,36 @@ fun NextDjSongPage(
                         note = RowNote.Help(stringResource(R.string.next_dj_often_help)), info = stringResource(R.string.next_dj_often_info))
                 }
                 NextGroup(rows)
+            }
+            // A thumb for the song itself, which Auto DJ learns from; Play next while Auto DJ plays.
+            if (entry.status == DjEntry.Status.READY) item {
+                Spacer(Modifier.height(12.dp))
+                val up = thumb == net.prototux.aare.dj.DjMix.Rating.UP
+                val down = thumb == net.prototux.aare.dj.DjMix.Rating.DOWN
+                fun give(r: net.prototux.aare.dj.DjMix.Rating) {
+                    scope.launch(io) { runCatching { rate(ctx, entry.song, r) } }.invokeOnCompletion { thumbAgain++ }
+                }
+                NextCard(Modifier.testTag("dj-song-thumbs")) {
+                    NextRow(stringResource(when { up -> R.string.next_dj_song_up_label; down -> R.string.next_dj_song_down_label; else -> R.string.next_dj_song_thumb_label }),
+                        icon = Icons.Outlined.ThumbsUpDown, note = RowNote.Help(stringResource(R.string.next_dj_song_thumb_help))) {
+                        androidx.compose.material3.IconButton({ give(if (up) net.prototux.aare.dj.DjMix.Rating.NONE else net.prototux.aare.dj.DjMix.Rating.UP) }, Modifier.testTag("dj-song-up")) {
+                            androidx.compose.material3.Icon(if (up) Icons.Rounded.ThumbUp else Icons.Outlined.ThumbUp, stringResource(R.string.next_dj_song_up_label),
+                                tint = if (up) NextColors.Ok else NextColors.Text3)
+                        }
+                        androidx.compose.material3.IconButton({ give(if (down) net.prototux.aare.dj.DjMix.Rating.NONE else net.prototux.aare.dj.DjMix.Rating.DOWN) }, Modifier.testTag("dj-song-down")) {
+                            androidx.compose.material3.Icon(if (down) Icons.Rounded.ThumbDown else Icons.Outlined.ThumbDown, stringResource(R.string.next_dj_song_down_label),
+                                tint = if (down) NextColors.Warn else NextColors.Text3)
+                        }
+                    }
+                    if (djNow.on) {
+                        NextDivider()
+                        val refused = stringResource(R.string.next_dj_play_next_refused_help)
+                        val done = stringResource(R.string.next_dj_play_next_done_help)
+                        NextRow(stringResource(R.string.next_dj_play_next_label), icon = Icons.Outlined.QueuePlayNext,
+                            note = RowNote.Help(stringResource(R.string.next_dj_play_next_help)), role = androidx.compose.ui.semantics.Role.Button,
+                            onClick = { android.widget.Toast.makeText(ctx, if (playNext(entry.song)) done else refused, android.widget.Toast.LENGTH_SHORT).show() })
+                    }
+                }
             }
             // Hearing it go into another ready song, on the phone (headphones, at home).
             if (entry.status == DjEntry.Status.READY && nexts.isNotEmpty()) item {

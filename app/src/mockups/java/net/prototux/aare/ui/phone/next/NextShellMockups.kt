@@ -248,7 +248,7 @@ class NextShellMockups {
             net.prototux.aare.dj.DjEntry(song("Sunday Long Mix", null), net.prototux.aare.dj.DjEntry.Status.CANT_MIX, net.prototux.aare.dj.CantMix.TOO_LONG),
             net.prototux.aare.dj.DjEntry(song("Field Recording 3", null), e, facts = net.prototux.aare.dj.DjFacts(null, false, -1, 3, -20f, 200.0)),
         )
-        Page("apps/dj/songs") { NextDjSongsPage({ list }, kotlinx.coroutines.flow.MutableStateFlow(net.prototux.aare.dj.DjCheckState()), { _, _ -> }, {}) }
+        Page("apps/dj/songs") { NextDjSongsPage({ list }, kotlinx.coroutines.flow.MutableStateFlow(net.prototux.aare.dj.DjCheckState()), { _, _ -> }, {}, { _, l -> setOf(l[1].song.id) }) }
     }
     @Test fun appsDjSong() = paparazzi.snapshot {
         val song = net.prototux.aare.dj.DjSong(android.net.Uri.parse("content://media/1"), "Harbour Lights", "The Night Shift", 348.0, "1")
@@ -273,7 +273,8 @@ class NextShellMockups {
         val others = listOf(net.prototux.aare.dj.DjEntry(net.prototux.aare.dj.DjSong(android.net.Uri.parse("content://media/2"), "Overpass", null, 200.0, "2"), net.prototux.aare.dj.DjEntry.Status.READY))
         Page("apps/dj/song") {
             NextDjSongPage(entry, { _, _ -> a }, { _, _ -> net.prototux.aare.dj.DjSongFix(mixIn = 30.0) }, { _, _, _ -> }, { others },
-                kotlinx.coroutines.flow.MutableStateFlow(net.prototux.aare.dj.DjPreviewState()), { _, _, _ -> }, {})
+                kotlinx.coroutines.flow.MutableStateFlow(net.prototux.aare.dj.DjPreviewState()), { _, _, _ -> }, {},
+                { _, _ -> net.prototux.aare.dj.DjMix.Rating.UP }, { _, _, _ -> }, kotlinx.coroutines.flow.MutableStateFlow(net.prototux.aare.dj.DjState(on = true)), { true })
         }
     }
     // DJ-APP stages 4 and 5: sample songs, history and sets.
@@ -347,6 +348,24 @@ class NextShellMockups {
             NextDjPage(MockDjSongs(true), kotlinx.coroutines.flow.MutableStateFlow(net.prototux.aare.dj.DjCheckState(true, 70, 1_230, 0, running = true, secondsLeft = 7_400)), {}, {}, {}, { emptyList() })
         }
     }
+    @Test fun appsDjLearned() = paparazzi.snapshot {
+        val l = net.prototux.aare.dj.DjLearned(34,
+            listOf(net.prototux.aare.dj.Learnt(net.prototux.aare.dj.Habit.DROP_SWAP, 0.92f), net.prototux.aare.dj.Learnt(net.prototux.aare.dj.Habit.BASS_SWAP, 0.7f), net.prototux.aare.dj.Learnt(net.prototux.aare.dj.Habit.SHORT_MIXES, 0.58f)),
+            listOf(net.prototux.aare.dj.Learnt(net.prototux.aare.dj.Habit.ECHO_OUT, 0.74f), net.prototux.aare.dj.Learnt(net.prototux.aare.dj.Habit.SPEED_JUMPS, 0.52f)), 6, 3)
+        Page("apps/dj/learned") { NextDjLearnedPage({ l }, {}) }
+    }
+
+    @Test fun appsDjPlaying() = paparazzi.snapshot {
+        val s = listOf("Night Drive", "Glass Harbour", "Copper Sky", "Low Tide", "Paper Lanterns", "Northbound").map { djSong(it, "Artist") }
+        val state = net.prototux.aare.dj.DjState(on = true, playing = true, now = net.prototux.aare.dj.Turn(1, s[0]), upNext = listOf(
+            net.prototux.aare.dj.UpNext(s[1], 124.0, 21, net.prototux.aare.dj.Move.DROP, planned = true), net.prototux.aare.dj.UpNext(s[2], 124.0, 21, net.prototux.aare.dj.Move.BASS_SWAP),
+            net.prototux.aare.dj.UpNext(s[3], 122.0, 16, net.prototux.aare.dj.Move.FILTER), net.prototux.aare.dj.UpNext(s[4], 126.0, 14, net.prototux.aare.dj.Move.DROP), net.prototux.aare.dj.UpNext(s[5], 128.0, 0, null)))
+        Page("apps/dj") {
+            NextDjPage(MockDjSongs(true), kotlinx.coroutines.flow.MutableStateFlow(net.prototux.aare.dj.DjCheckState(true, 257, 0, 5)), {}, {}, {}, { emptyList() }, { _, _ -> },
+                kotlinx.coroutines.flow.MutableStateFlow(state), {}, {})
+        }
+    }
+
     @Test fun appsDjNoMusic() = paparazzi.snapshot { Page("apps/dj") { NextDjPage(MockDjSongs(false), refresh = {}) } }
     @Test fun moreProblemsNone() = paparazzi.snapshot { Page("more/diagnostics/problems") { NextProblemsPage(MockProblems(0)) } }
     @Test fun moreProblemsOpen() = paparazzi.snapshot {
