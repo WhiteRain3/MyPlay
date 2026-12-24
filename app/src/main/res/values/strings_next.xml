@@ -815,7 +815,7 @@
     <string name="next_dj_order_energy_label" translatable="false">Energy first</string>
     <string name="next_dj_style_label" translatable="false">Mix style</string>
     <string name="next_dj_style_help" translatable="false">How each song blends into the next</string>
-    <string name="next_dj_style_info" translatable="false">Quick cut changes song at once or within about 4 bars. Smooth blends over about 3 to 6 bars. Long blend takes 8 bars or more when both songs suit it. Auto DJ goes shorter when it isn\'t sure of the beat.</string>
+    <string name="next_dj_style_info" translatable="false">Quick cut changes song at once or within about 4 bars. Smooth blends over about 3 to 6 bars. Long blend takes 8 bars or more when both songs suit it. Auto DJ goes shorter when it isn\'t sure of the beat, or when two songs leave no room.</string>
     <string name="next_dj_style_quick_label" translatable="false">Quick cut</string>
     <string name="next_dj_style_smooth_label" translatable="false">Smooth</string>
     <string name="next_dj_style_long_label" translatable="false">Long blend</string>
