@@ -169,6 +169,7 @@ class TransitionPlanner(private val a: SongAnalysis, private val b: SongAnalysis
     private val endB = gb.beatAt(b.end)
     private val firstB = bb.first
     private val hands = Hands()
+    private var again = AGAIN
 
     /** A place to hand over at, and what it costs by itself. */
     private class Place(val beat: Int, val cost: Double, val why: String, val phrase: Boolean = true, val quiet: Int = 0, val outro: Boolean = false, val sure: Boolean = true, val late: Double = 0.0)
@@ -195,8 +196,10 @@ class TransitionPlanner(private val a: SongAnalysis, private val b: SongAnalysis
      * @param speedA how fast a plays now
      * @param soon whether to take the best chance soon instead of the best in the song
      * @param last the move made last, so the same one does not come every time
+     * @param row how often it was made in a row
      */
-    fun plan(from: Double, speedA: Double = 1.0, soon: Soon = Soon.NO, last: Move? = null, only: Move? = null): Transition? {
+    fun plan(from: Double, speedA: Double = 1.0, soon: Soon = Soon.NO, last: Move? = null, only: Move? = null, row: Int = 1): Transition? {
+        again = AGAIN * row.coerceIn(1, 4) + if (last == Move.ECHO_OUT && row >= 2) ENOUGH else 0.0
         if (ba.count < LEAST || bb.count < LEAST) return null
         val perBeat = BeatGrid.beatsPerBeat(gb.bpm, ga.bpm)
         // What a's speed must become for b to play at its own.
@@ -221,7 +224,7 @@ class TransitionPlanner(private val a: SongAnalysis, private val b: SongAnalysis
             if (move == Move.FADE || only != null && move != only || soon == Soon.NOW && move != (only ?: Move.CUT)) continue
             val locks = move != Move.ECHO_OUT && move != Move.CUT
             if (locks && (abs(to - 1) > Deck.MAX_CHANGE || abs(speedA / to - 1) > Deck.MAX_CHANGE)) continue
-            val least = LEAST_COST.getValue(move) + lean.least(move) + (if (move == last) 0.4 else 0.0)
+            val least = LEAST_COST.getValue(move) + lean.least(move) + (if (move == last) again else 0.0)
             if (move == Move.DROP) {
                 for ((before, after) in lengths(move, soon)) for ((o, i) in drops) if (ga.timeAt(o.beat - before) >= from && before <= o.quiet)
                     weigh(move, before, after, o, i, perBeat, speedA, to, soon, last, from)?.let { if (it.cost < (best?.cost ?: 1e9)) best = it }
@@ -409,18 +412,19 @@ class TransitionPlanner(private val a: SongAnalysis, private val b: SongAnalysis
             else -> 1.9 + 0.35 * max(0, 9 - ea) + 0.35 * max(0, 9 - eb) + 0.25 * far + min(1.0, 5 * jump) - (if (a.energy >= 6 && b.energy >= 6) 0.5 else 0.0)
         }
         val length = before + after
+        val astray = move == Move.FILTER && !(a.barsSure && b.barsSure)
         val cStyle = when (style) {
-            MixStyle.QUICK -> if (locks) 0.7 * log2(length / 8.0) else -0.6
+            MixStyle.QUICK -> if (locks) 0.7 * log2(length / 8.0) else if (move == Move.CUT) -0.6 else 0.2
             MixStyle.SMOOTH -> if (locks) log2(length / if (soon == Soon.NO) 24.0 else 16.0).let { if (it > 0) 0.6 * it else -0.3 * it } else 0.0
-            MixStyle.LONG -> if (move == Move.DROP) 0.3 * log2(32.0 / length) else if (locks) 0.7 * max(0.0, log2(96.0 / length)) else 0.6
+            MixStyle.LONG -> if (move == Move.DROP) 0.3 * log2(32.0 / length) else if (locks) (if (astray) 0.7 else 0.7 * max(0.0, log2(96.0 / length))) else if (move == Move.ECHO_OUT) 1.1 else 0.6
         }
         // Nothing to stop short, once the song has already died away.
         if (!locks) cost += 0.25 * (heard(a, o.beat, -2..-1).let { level(a) - a.loudness - it } - 3).coerceIn(0.0, 8.0) + (if (endA - o.beat < 16) 1.0 else 0.0)
         val spot = if (move == Move.DROP) Spot.DROP else if (o.outro) Spot.OUTRO else if (o.phrase) Spot.PHRASE else Spot.BAR
         val share = if (bars == 0) 0.0 else voices / bars
         val doubt = doubt(move)
-        if (move == Move.FILTER && !(a.barsSure && b.barsSure)) cost += ASTRAY
-        cost += cVoices + cKey + cPull + cGap + cFall + cMove + cStyle + lean.doubt(doubt) + (if (move == last) 0.4 else 0.0) + lean.cost(move, length, spot) + lean.voices(share)
+        if (astray) cost += ASTRAY
+        cost += cVoices + cKey + cPull + cGap + cFall + cMove + cStyle + lean.doubt(doubt) + (if (move == last) again else 0.0) + lean.cost(move, length, spot) + lean.voices(share)
         val start = ga.timeAt(o.beat - before)
         val beat = 60 / ga.bpm
         val entry = when {
@@ -459,6 +463,10 @@ class TransitionPlanner(private val a: SongAnalysis, private val b: SongAnalysis
         private const val TOGETHER = 12.0
         /** What two songs together cost when their bars may well not fall together. */
         private const val ASTRAY = 1.2
+        /** What the same move costs more each time in a row, up to four times. */
+        private const val AGAIN = 0.4
+        /** A third echo out in a row only comes where nothing else can be done. */
+        private const val ENOUGH = 6.0
         /** Beats that go round when an opening or an ending is too short. */
         const val LOOP = 16
         /** A song dropped in starts this many seconds early, so the deck is open when the drum hits. */

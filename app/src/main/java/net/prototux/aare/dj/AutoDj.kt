@@ -41,9 +41,9 @@ class AutoDj(private val mixer: Mixer) {
 
     /** A move to be found, which takes too long for the audio thread. */
     class Ask internal constructor(internal val number: Int, private val a: SongAnalysis, private val b: SongAnalysis, private val style: MixStyle,
-        private val from: Double, private val speed: Double, private val soon: Soon, private val last: Move?, private val lean: Lean) {
+        private val from: Double, private val speed: Double, private val soon: Soon, private val last: Move?, private val lean: Lean, private val row: Int = 1) {
         /** Any thread. Null when none will do. */
-        fun find(): Transition? = runCatching { TransitionPlanner(a, b, style, lean).plan(from, speed, soon, last) }.getOrNull()
+        fun find(): Transition? = runCatching { TransitionPlanner(a, b, style, lean).plan(from, speed, soon, last, row = row) }.getOrNull()
     }
 
     /** Has a move found, and hands it to [answer] on the audio thread. By itself it is done on the spot. */
@@ -65,6 +65,8 @@ class AutoDj(private val mixer: Mixer) {
     var lean: Lean = Lean.NONE
     /** The move made last, so that they vary. */
     private var last: Move? = null
+    /** How often in a row. */
+    private var row = 1
 
     /** [now] has changed. Called from [render]. */
     var onNow: (LoadedSong) -> Unit = {}
@@ -318,7 +320,7 @@ class AutoDj(private val mixer: Mixer) {
         val y = next!!.analysis!!
         // Until the answer comes the song plays on, so that much of it is no longer to be had.
         waited = 0.0
-        onAsk(Ask(asks, x, y, style, earliest(from) + 1.5 * takes * lead.speed, then, soon, last, lean))
+        onAsk(Ask(asks, x, y, style, earliest(from) + 1.5 * takes * lead.speed, then, soon, last, lean, row))
     }
 
     /** Both songs are known well enough for a real move. */
@@ -431,7 +433,7 @@ class AutoDj(private val mixer: Mixer) {
 
     private fun finish() {
         if (!told) tell()
-        last = plan?.by?.move
+        plan?.by?.move.let { row = if (it == last) row + 1 else 1; last = it }
         dropMove()
         lead.load(null)
         lead = spare

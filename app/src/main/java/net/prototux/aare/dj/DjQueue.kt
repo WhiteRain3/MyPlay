@@ -52,14 +52,16 @@ class DjQueue internal constructor(private val songs: List<DjSong>, var lead: So
     private val past: DjPast = DjPast(), private val random: Random = Random.Default, private val known: (DjSong) -> SongAnalysis?) {
     private val byId = songs.associateBy { it.id }
     /** All that Auto DJ may choose; the owner's own hand may choose any. Of twins the first in the order of their group; a word about one is about all. */
-    private val wanted: List<DjSong> = run {
+    private var wanted: List<DjSong> = run {
         val never = songs.filter { weight(it) == DjSongFix.Weight.NEVER }.map { twins.of(it.id) }.toSet()
         val one = twins.groups.flatMap { g -> g.filter { it.id in byId }.let { l -> l - setOfNotNull(l.firstOrNull { it.id !in hidden } ?: l.firstOrNull()) } }.map { it.id }.toSet()
         // A set is played as it was put together.
         if (lead == SongOrder.Lead.LISTED) songs.filter { weight(it) != DjSongFix.Weight.NEVER }.ifEmpty { songs }
         else songs.filter { it.id !in one && twins.of(it.id) !in never }.ifEmpty { songs.filter { it.id !in one } }
     }
-    private val more = songs.filter { weight(it) == DjSongFix.Weight.MORE }.map { twins.of(it.id) }.toSet().let { m -> wanted.filter { twins.of(it.id) in m }.map { it.id }.toSet() }
+    /** Wanted more often, as [TwinFinder.Which.of] gives them. */
+    private val more = songs.filter { weight(it) == DjSongFix.Weight.MORE }.map { twins.of(it.id) }.toSet()
+    private val hidden = hidden
     /** In a small library the rest is shorter: there is always a third to choose from. */
     private val rests = min(max(DjPast.SONGS, past.resting.size), wanted.size * 2 / 3)
     private val had = wanted.minOfOrNull { past.plays[twins.of(it.id)] ?: 0.0 } ?: 0.0
@@ -84,7 +86,7 @@ class DjQueue internal constructor(private val songs: List<DjSong>, var lead: So
 
     private fun facts(s: DjSong): SongOrder.Song = facts.getOrPut(s.id) {
         val a = known(s)
-        SongOrder.Song(s.id, s.artist, if (a != null && a.sure) a.grid!!.bpm else 0.0, a?.key ?: -1, a?.energy ?: 0, a?.drive?.toDouble() ?: 0.0, s.id in more)
+        SongOrder.Song(s.id, s.artist, if (a != null && a.sure) a.grid!!.bpm else 0.0, a?.key ?: -1, a?.energy ?: 0, a?.drive?.toDouble() ?: 0.0, twins.of(s.id) in more)
     }
 
     /** More is known about a song now. */
@@ -103,7 +105,16 @@ class DjQueue internal constructor(private val songs: List<DjSong>, var lead: So
     /** What was played lately, here or before, by [TwinFinder.Which.of]. */
     private fun resting(): Set<String> = (past.resting + played.map(twins::of)).asReversed().asSequence().distinct().take(rests).toSet()
 
-    @Synchronized fun failed(s: DjSong) { bad += s.id; left.remove(s.id); if (last == s) last = null }
+    @Synchronized fun failed(s: DjSong) {
+        bad += s.id
+        val waited = left.remove(s.id)
+        if (last == s) last = null
+        // Another file of the same recording may well play. Not one the owner has hidden.
+        if (lead == SongOrder.Lead.LISTED || wanted.none { it.id == s.id }) return
+        val other = twins.groups.firstOrNull { g -> g.any { it.id == s.id } }?.firstOrNull { it.id in byId && it.id !in bad && it.id !in hidden } ?: return
+        wanted = wanted.map { if (it.id == s.id) byId.getValue(other.id) else it }
+        if (waited) left += other.id
+    }
 
     /** All that can be played, the best to go with [other] first; [query]: only those with it in the title or the artist. */
     @Synchronized fun picks(other: DjSong?, query: String): List<DjPick> {
@@ -152,7 +163,7 @@ class DjQueue internal constructor(private val songs: List<DjSong>, var lead: So
             else {
                 val rest = resting()
                 // Those wanted more often need not wait until all others were heard, only until they have rested.
-                if (songs.size > 2 * AGAIN) for (s in wanted) if ((s.id in more || liked.likes(s.id)) && s.id !in bad && twins.of(s.id) !in rest) left += s.id
+                if (songs.size > 2 * AGAIN) for (s in wanted) if ((twins.of(s.id) in more || liked.likes(s.id)) && s.id !in bad && twins.of(s.id) !in rest) left += s.id
                 val all = left.mapNotNull { byId[it] }
                 pool = all.filter { twins.of(it.id) !in rest }.ifEmpty { wanted.filter { it.id !in bad && it != now && twins.of(it.id) !in rest } }.ifEmpty { all }.map(::facts)
             }
@@ -175,7 +186,7 @@ class DjQueue internal constructor(private val songs: List<DjSong>, var lead: So
     /** What a song costs more for having been played more than others, and for this evening's luck. */
     private fun often(id: String): Double {
         val n = (past.plays[twins.of(id)] ?: 0.0) - had
-        return min(OFTEN_MOST, OFTEN * n) * (if (id in more) 0.5 else 1.0) + LUCK * synchronized(luck) { luck.getOrPut(id) { random.nextDouble() } }
+        return min(OFTEN_MOST, OFTEN * n) * (if (twins.of(id) in more) 0.5 else 1.0) + LUCK * synchronized(luck) { luck.getOrPut(id) { random.nextDouble() } }
     }
 
     private companion object {

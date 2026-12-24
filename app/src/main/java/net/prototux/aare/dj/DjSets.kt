@@ -150,11 +150,11 @@ object DjSets {
         private fun of(id: String) = open.getOrPut(id) { store.get(id) }
 
         /** The whole song is there to choose a place in. */
-        private fun way(from: String, to: String, style: MixStyle, last: Move?): Transition? {
+        private fun way(from: String, to: String, style: MixStyle, last: Move?, row: Int = 1): Transition? {
             if (stop()) throw Stopped()
             val a = of(from)?.takeIf { it.sure } ?: return null
             val b = of(to)?.takeIf { it.sure } ?: return null
-            return runCatching { TransitionPlanner(a, b, style, lean).plan(0.0, last = last) }.getOrNull()
+            return runCatching { TransitionPlanner(a, b, style, lean).plan(0.0, last = last, row = row) }.getOrNull()
         }
 
         fun blends(a: SongOrder.Song, b: SongOrder.Song): Double? = asked.getOrPut(a.id to b.id) { way(a.id, b.id, MixStyle.SMOOTH, null)?.let { SetPlanner.worth(it.move, lean) } }
@@ -162,13 +162,15 @@ object DjSets {
         /** Null when stopped. */
         fun mixes(songs: List<DjSong>): DjPlan? = try {
             var last: Move? = null
+            var row = 1
             var seconds = 0.0
             // Where the song now looked at was come into, in its own seconds.
             var since = songs.firstOrNull()?.let { of(it.id)?.start } ?: 0.0
             val mixes = songs.zipWithNext { x, y ->
                 val a = of(x.id)
                 val b = of(y.id)
-                val t = way(x.id, y.id, style, last)
+                val t = way(x.id, y.id, style, last, row)
+                row = if (t?.move == last) row + 1 else 1
                 last = t?.move
                 seconds += ((t?.let { a!!.grid!!.timeAt(it.beatA) } ?: a?.end ?: x.seconds) - since).coerceAtLeast(0.0)
                 since = t?.let { b!!.grid!!.timeAt(it.beatB) } ?: b?.start ?: 0.0

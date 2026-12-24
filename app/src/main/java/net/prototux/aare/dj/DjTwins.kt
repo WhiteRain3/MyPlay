@@ -61,7 +61,7 @@ internal class TwinFinder(private val store: AnalysisStore, private val file: Fi
     fun which(all: List<DjSong>): Which {
         val hidden = hidden()
         class One(val at: Int, val song: DjSong) {
-            val facts = store.facts(song.id)
+            val facts = known(song.id).facts
             val seconds = facts?.duration ?: song.seconds
             val name = plainName(song)
         }
@@ -95,15 +95,26 @@ internal class TwinFinder(private val store: AnalysisStore, private val file: Fi
     }
 
     /** How alike two songs run, loud and quiet, in all their sound and in the bass: 1 is the same. Up to two seconds of silence more or less at the start don't count. */
-    private fun alike(a: String, b: String): Double = LIKE.getOrPut(if (a < b) "$a$b" else "$b$a") {
-        val x = curve(a) ?: return 0.0
-        val y = curve(b) ?: return 0.0
+    private fun alike(a: String, b: String): Double = LIKE.getOrPut(minOf(a, b) + maxOf(a, b)) {
+        val x = known(a).curve ?: return 0.0
+        val y = known(b).curve ?: return 0.0
         (-8..8).maxOf { shift -> min(like(x[0], y[0], shift), like(x[1], y[1], shift)) }
+    }
+
+    /** What was read of a song once is kept until its file changes: this is asked for whenever Auto DJ, a check or a set begins. */
+    private inner class Known(id: String, val stamp: Long) {
+        val facts = store.facts(id)
+        val curve by lazy { curve(id) }
+    }
+    private fun known(id: String): Known {
+        val stamp = store.stamp(id)
+        val key = store.name + "/" + id
+        return KNOWN[key]?.takeIf { it.stamp == stamp } as Known? ?: Known(id, stamp).also { KNOWN[key] = it }
     }
 
     /** The drawing by quarters of a second. */
     private fun curve(id: String): Array<FloatArray>? {
-        val w = store.get(id)?.wave ?: return null
+        val w = store.wave(id) ?: return null
         val step = SongAnalysis.WAVE_RATE / 4
         return Array(2) { v -> FloatArray(w.size / 2 / step) { i -> var s = 0f; for (k in 0 until step) s += (w[2 * (i * step + k) + v].toInt() and 255); sqrt(s) } }
     }
@@ -123,6 +134,7 @@ internal class TwinFinder(private val store: AnalysisStore, private val file: Fi
     companion object {
         private val LOCK = Any()
         private val LIKE = ConcurrentHashMap<String, Double>()
+        private val KNOWN = ConcurrentHashMap<String, TwinFinder.Known>()
         /** Seconds two files of one recording may differ in length. */
         private const val LENGTH = 2.0
         /** How alike they must run, with the same name and without. */

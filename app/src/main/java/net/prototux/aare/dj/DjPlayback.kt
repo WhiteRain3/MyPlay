@@ -455,13 +455,16 @@ class DjPlayback(
                     val again = a != null && !a.heard
                     if (again) got.pcm.keep()
                     main.post { if (!stale()) { audio?.tell { it.lean = lean }; ready(song, LoadedSong(song.id, got.pcm, a)); art(song) } else drop(got.pcm) }
-                    // Looked at by an older finder: it can be mixed at once, and better once it is listened to.
-                    if (again) {
-                        val better = try { learn(song, got.pcm, stale) } finally { got.pcm.close() }
-                        if (better != null) { q.learned(song); main.post { if (mine == run) learned(song.id, better) } }
+                    fun tell() {
+                        val l = offer(listOf(song) + few.filter { it != song }.take(OTHERS), at, lean, stale)
+                        main.post { if (!stale() && state.next?.song == song) set(state.copy(upNext = l)) }
                     }
-                    val l = offer(listOf(song) + few.filter { it != song }.take(OTHERS), at, lean, stale)
-                    main.post { if (!stale() && state.next?.song == song) set(state.copy(upNext = l)) }
+                    try {
+                        tell()
+                        // Looked at by an older finder: it can be mixed at once, and better once it is listened to. That takes a while, and ends when another song is asked for.
+                        val better = if (again) learn(song, got.pcm, stale) else null
+                        if (better != null) { q.learned(song); main.post { if (mine == run) learned(song.id, better) }; tell() }
+                    } finally { if (again) got.pcm.close() }
                     return@execute
                 }
                 if (failed(mine, song, q, got.why)) return@execute

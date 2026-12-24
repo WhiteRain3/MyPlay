@@ -237,12 +237,15 @@ class DjTasteTest {
     @Test fun `new songs are worked in now and then`() {
         val all = List(60) { song("s$it", "artist $it") }
         val new = all.takeLast(8).map { it.id }.toSet()
-        fun early(fresh: Set<String>): Int {
-            val q = DjQueue(all, SongOrder.Lead.SMART, fresh = fresh) { null }
+        fun early(fresh: Set<String>, seed: Int): Int {
+            val q = DjQueue(all, SongOrder.Lead.SMART, fresh = fresh, random = Random(seed)) { null }
             q.started(all[0])
             return (1..20).count { val s = q.next()!!; q.started(s); s.id in new }
         }
-        println("new ones in 20 songs: ${early(emptySet())} without, ${early(new)} with")
-        assertTrue(early(new) in 3..6 && early(new) > early(emptySet()))
+        // Which songs come is luck, too: on average.
+        val with = (1..20).map { early(new, it) }
+        val without = (1..20).map { early(emptySet(), it) }.average()
+        println("new ones in 20 songs: $without without, $with with")
+        assertTrue("$without, $with", with.all { it in 2..8 } && with.average() in 3.0..6.0 && with.average() > without + 0.8)
     }
 }

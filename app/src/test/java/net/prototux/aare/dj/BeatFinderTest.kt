@@ -86,17 +86,19 @@ class BeatFinderTest {
         File(dir, "a").writeBytes(old(song, 126.4, 0.45))
         val store = AnalysisStore(dir)
         assertTrue(store.has("a") && !store.full("a"))
+        assertTrue(store.facts("a")!!.rough)
         val a = store.get("a")!!
         assertEquals(126.0, a.grid!!.bpm, 0.05)
         assertTrue(made.beats.all { t -> a.grid.beatAt(t).let { abs(it - round(it)) * a.grid.period(it) < 0.025 } })
         assertFalse(a.heard || a.barsSure || a.drops.any { it.sure })
+        assertTrue("improved, but not listened to", store.facts("a")!!.rough)
         assertEquals(song.duration, a.duration, 0.0)
         assertTrue("kept so", File(dir, "a").readBytes().let { SongAnalysis.oldTempo(it) == null } && !store.full("a"))
         val t = TransitionPlanner(a, a, MixStyle.SMOOTH).plan(0.0)
         assertNotNull("it still mixes", t)
         assertTrue("${t!!.move}", t.move == Move.FILTER || t.move == Move.ECHO_OUT)
         store.put("a", song)
-        assertTrue(store.full("a") && store.get("a")!!.heard)
+        assertTrue(store.full("a") && store.get("a")!!.heard && !store.facts("a")!!.rough)
     }
 
     @Test fun `the owner's word on the tempo means what it meant`() {
@@ -108,6 +110,24 @@ class BeatFinderTest {
         assertEquals(126.0, store.get("a")!!.grid!!.bpm, 0.5)
         store.put("a", song)
         assertEquals(126.0, store.get("a")!!.grid!!.bpm, 0.1)
+    }
+
+    @Test fun `the tempo by hand is converted once, however often the old file is read`() {
+        val dir = File(temp.root, "songs").apply { mkdirs() }
+        for ((bpm, factor) in listOf(63.0 to 2.0, 126.0 to 2.0, 126.0 to 0.5, 126.0 to 1.0)) {
+            val before = old(song, bpm, made.beats[0])
+            File(dir, "a").writeBytes(before)
+            AnalysisStore(dir).fixes.put("a", DjSongFix(tempoFactor = factor))
+            val meant = AnalysisStore(dir).get("a")!!.grid!!.bpm
+            val fix = AnalysisStore(dir).fixes.get("a")
+            // As if the app had stopped before the better one was written; and two stores at once.
+            repeat(3) {
+                File(dir, "a").writeBytes(before)
+                List(4) { Thread { AnalysisStore(dir).get("a") }.apply { start() } }.forEach { it.join() }
+                assertEquals("$bpm x $factor", fix, AnalysisStore(dir).fixes.get("a"))
+                assertEquals("$bpm x $factor", meant, AnalysisStore(dir).get("a")!!.grid!!.bpm, 1e-9)
+            }
+        }
     }
 
     @Test fun `damaged files are looked at again`() {

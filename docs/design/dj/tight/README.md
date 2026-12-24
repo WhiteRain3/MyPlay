@@ -31,6 +31,8 @@ song for the exact one, a softmax regression for the bar.
 Results of the older finder stay. They are improved from the stored drawing when read (about 20 ms a song on a PC), mixed in the safe ways only, and
 listened to again: first what is about to play, then new songs, then sets, liked and lately played, then the rest.
 
+The same move costs more each time in a row, and a third echo out in a row only comes where nothing else can be done (hardly ever here).
+
 ## Lengths
 
 Bass swap 8+8 to 32+16 beats, filter 8+8 to 16+16, aiming at 24 in all. Long blends in Long style, or where both songs have 8 bars of ending and opening.
@@ -81,15 +83,31 @@ the app and nothing was fitted to it). It is wrong at times too.
 Made with the app's own mixer on a PC; each pair is the same two songs, by 0.1.90 and now. The kind of move was picked by hand to show the difference.
 
 - `1-drop-swap-before.mp3`, `1-drop-swap-after.mp3`: the two drops 483 ms apart (one beat), now 11 ms. Fear into collective1.
-- `2-bass-swap-before.mp3`, `2-bass-swap-after.mp3`: 32 beats, now 16. Farewell into Beneath the Rabbit Hole.
+- `2-bass-swap-before.mp3`, `2-bass-swap-after.mp3`: 32 beats, now 16. Dvaered Journey into To be happy.
 
 | Music | By | Licence | In |
 |---|---|---|---|
-| Fear; Farewell | Obsidian Shell | CC BY-SA 3.0 | 1; 2 |
-| collective1 | Nikola Whallon | CC BY 3.0 (or GPL-3) | 1 |
-| Beneath the Rabbit Hole | Jason Lavallée | CC BY-SA (or GPL-2+) | 2 |
+| Fear | Obsidian Shell | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) | 1 |
+| collective1 | Nikola Whallon | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) (or GPL-3) | 1 |
+| Dvaered Journey | Askyel | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) | 2 |
+| To be happy | Renich | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) | 2 |
 
-Changed: cut, sped up or slowed down, and mixed. The samples are under CC BY-SA too. Packages: marsshooter-data, naev-data, supertuxkart-data.
+Changed: cut, sped up or slowed down, and mixed. The samples are under [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) too.
+Taken from the Debian packages marsshooter-data (1), naev-data (1, 2) and pink-pony-data (2); each has its licences in
+`/usr/share/doc/<package>/copyright`.
+
+How the moves are spread now, 288 mixes in 12 evenings of real songs each. Hardly an echo out was the only thing possible (0 to 2 of them in each style):
+they were chosen, so their cost was put right rather than the order of the songs.
+
+| Style | Filter | Bass swap | Cut | Echo out (before this) | Echo outs in a row, at most |
+|---|---|---|---|---|---|
+| Smooth | 42 % | 23 % | 7 % | 26 % (26 %) | 2 (3) |
+| Quick | 32 % | 9 % | 34 % | 24 % (50 %) | 2 (9) |
+| Long | 44 % | 6 % | 23 % | 23 % (41 %) | 2 (8) |
+
+- The price: in Long, a third of the mixes are now filter blends of 12 beats between songs whose bars are not sure; the bars agree in half of those.
+
+Sorting 1,300 songs into recordings: 0.3 s at first, 0.02 s after that (a PC, made-up songs of random length and speed).
 
 ## Not done
 

@@ -176,6 +176,20 @@ class TransitionTest {
         assertTrue(plan(a, a.copy(barSure = 0.4f)).doubt > plan(a, a).doubt)
     }
 
+    @Test fun `the same move does not come again and again`() {
+        val a = paper(124.0)
+        val doubtful = a.copy(barSure = 0.5f)
+        for (style in MixStyle.entries) {
+            val moves = ArrayList<Move>()
+            repeat(12) {
+                val last = moves.lastOrNull()
+                moves += TransitionPlanner(a, doubtful, style).plan(0.0, last = last, row = maxOf(1, moves.takeLastWhile { m -> m == last }.size))!!.move
+            }
+            assertTrue("$style: $moves", moves.windowed(4).none { it.distinct().size == 1 })
+            assertTrue("$style: $moves", moves.windowed(3).none { l -> l.all { it == Move.ECHO_OUT } })
+        }
+    }
+
     @Test fun `mixes are short unless long ones are asked for`() {
         for (bpm in listOf(120.0, 124.0, 127.0)) for (key in listOf(21, 4, 9)) {
             val t = plan(paper(124.0), paper(bpm, key = key))

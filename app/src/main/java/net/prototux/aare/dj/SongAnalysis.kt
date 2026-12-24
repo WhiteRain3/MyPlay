@@ -150,14 +150,17 @@ class SongAnalysis(
         /** The tempo an older finder gave; null when these are not an older finder's. */
         internal fun oldTempo(b: ByteArray): Double? = DataInputStream(ByteArrayInputStream(b)).let { i -> if (i.readInt() == VERSION) null else facts(DataInputStream(ByteArrayInputStream(b)), b.size.toLong())?.bpm ?: 0.0 }
 
+        /** Only the drawing, by whichever finder. */
+        internal fun wave(b: ByteArray): ByteArray? = read(DataInputStream(ByteArrayInputStream(b)), b.size.toLong(), whole = true)?.wave
+
         internal fun facts(from: DataInputStream, size: Long): DjFacts? =
-            read(from, size, whole = false)?.run { DjFacts(grid?.bpm, sure, key, energy, loudness, duration) }
+            read(from, size, whole = false)?.run { DjFacts(grid?.bpm, sure, key, energy, loudness, duration, !heard) }
 
         /** Not [whole]: without the wave, which is most of it. */
         private fun read(from: DataInputStream, size: Long, whole: Boolean): SongAnalysis? = from.run {
             val version = readInt()
             if (version !in PLAIN..VERSION) return null
-            val heard = version != VERSION || readBoolean()
+            val heard = version == VERSION && readBoolean()
             val duration = readDouble()
             val start = readDouble()
             val end = readDouble()
@@ -176,7 +179,7 @@ class SongAnalysis(
             val loudness = readFloat()
             val cues = List(readByte().toInt()) { Cue(Cue.Kind.entries[readByte().toInt()], readDouble()) }
             val wave = if (!whole) ByteArray(0) else ByteArray(readInt().also { require(it in 0..size) }).also { readFully(it) }
-            if (!whole) return SongAnalysis(duration, start, end, grid, confidence, key, energy, loudness, cues, wave, drive = drive)
+            if (!whole) return SongAnalysis(duration, start, end, grid, confidence, key, energy, loudness, cues, wave, drive = drive, heard = heard)
             if (version == PLAIN) {
                 val find = grid?.let { PartFinder(it, start, end, DrawnBars(wave)::bar) }
                 return SongAnalysis(duration, start, end, grid, confidence, key, energy, loudness, cues, wave, find?.bars ?: Bars.NONE, find?.parts() ?: emptyList(), drive)

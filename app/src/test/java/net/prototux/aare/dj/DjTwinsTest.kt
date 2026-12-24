@@ -95,6 +95,32 @@ class DjTwinsTest {
         assertTrue("found when looked for", q.picks(all[12], "blue").size == 5)
     }
 
+    @Test fun `a file that does not play gives way to its twin`() {
+        val all = List(3) { heard(song("a$it", "Blue"), 1) } + List(3) { heard(song("s$it"), 10 + it, 150.0 + 5 * it) }
+        val g = store.twins.which(all).groups.single()
+        store.twins.useOnly(listOf(g[2].id), null)
+        val q = queue(all)
+        q.started(all[3])
+        q.failed(g[0])
+        val next = List(3) { q.next()!!.also(q::started) }
+        assertTrue("$next", g[1] in next && g[0] !in next && g[2] !in next)
+        // The owner wants just that one: then none of the others.
+        store.twins.useOnly(g.map { it.id }, g[0].id)
+        val p = queue(all)
+        p.started(all[3])
+        p.failed(g[0])
+        assertTrue(List(6) { p.next()!!.also(p::started) }.none { it in g })
+    }
+
+    @Test fun `a large library is sorted quickly, and at once the second time`() {
+        val r = Random(5)
+        val all = List(1300) { i -> val s = 150.0 + r.nextInt(1200) / 10.0; heard(song("s$i"), i, s, bpm = 118.0 + r.nextInt(12)) }
+        fun ms() = System.nanoTime().let { t -> store.twins.which(all); (System.nanoTime() - t) / 1_000_000 }
+        val first = ms(); val second = ms()
+        println("1300 songs sorted in $first ms, then $second ms")
+        assertTrue("$first, $second", second < 1500 && first < 30_000)
+    }
+
     @Test fun `what was played lately rests, on other days too`() {
         val all = List(200) { heard(song("s$it", artist = "x$it"), it, 150.0 + it) }
         val now = System.currentTimeMillis()
