@@ -5,9 +5,9 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-/** How one song goes over into the next. [beats] is the length wanted. */
+/** How one song goes over into the next. [beats] is how long the plain mix lasts, without one of the DJ's moves. */
 enum class MixStyle(val beats: Int) {
-    QUICK(4), SMOOTH(32), LONG(64);
+    QUICK(4), SMOOTH(16), LONG(32);
 
     /** The style to try when there is no room for this one. */
     val shorter: MixStyle? get() = entries.getOrNull(ordinal - 1)

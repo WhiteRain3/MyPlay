@@ -45,7 +45,7 @@ class MixPlanTest {
         }
         // A song that speeds up past the limit halfway through the mix.
         val beats = DoubleArray(200).also { x -> x[0] = 0.4; for (i in 1 until 200) x[i] = x[i - 1] + if (i < 20) 0.47 else 0.40 }
-        assertFalse(plan(song(126.0), song(0.0, 90.0, grid = BeatGrid(beats, 1, 0, 0))).beats >= 32)
+        assertFalse(plan(song(126.0), song(0.0, 90.0, grid = BeatGrid(beats, 1, 0, 0)), MixStyle.LONG).beats >= 32)
         // The playing song's own change of speed counts too.
         assertTrue(plan(song(126.0), song(120.0), speed = 1.0).matched)
         assertFalse(plan(song(126.0), song(120.0), speed = 1.05).matched)
@@ -73,15 +73,15 @@ class MixPlanTest {
 
     @Test fun `no room steps down to a shorter style`() {
         val a = song(120.0, seconds = 100.0)
-        assertEquals(MixStyle.LONG, plan(a, song(120.0), MixStyle.LONG, from = 60.0).style)
-        assertEquals(MixStyle.SMOOTH, plan(a, song(120.0), MixStyle.LONG, from = 75.0).style)
-        assertEquals(MixStyle.QUICK, plan(a, song(120.0), MixStyle.LONG, from = 90.0).style)
-        assertTrue(plan(a, song(120.0), MixStyle.LONG, from = 90.0).matched)
+        assertEquals(MixStyle.LONG, plan(a, song(120.0), MixStyle.LONG, from = 75.0).style)
+        assertEquals(MixStyle.SMOOTH, plan(a, song(120.0), MixStyle.LONG, from = 86.0).style)
+        assertEquals(MixStyle.QUICK, plan(a, song(120.0), MixStyle.LONG, from = 94.0).style)
+        assertTrue(plan(a, song(120.0), MixStyle.LONG, from = 94.0).matched)
         val last = plan(a, song(120.0), MixStyle.LONG, from = 98.8)
         assertFalse(last.matched)
         assertTrue(last.start >= 98.8 && last.start + last.seconds < 100.1)
         // A next song too short for a long blend.
-        assertTrue(plan(song(120.0), song(120.0, seconds = 20.0), MixStyle.LONG).style != MixStyle.LONG)
+        assertTrue(plan(song(120.0), song(120.0, seconds = 12.0), MixStyle.LONG).style != MixStyle.LONG)
     }
 
     @Test fun `mix now takes the next bar`() {
@@ -98,7 +98,7 @@ class MixPlanTest {
         val g = BeatGrid.steady(0.4, 120.0)
         val b = song(120.0, cues = listOf(SongAnalysis.Cue(SongAnalysis.Cue.Kind.FULL, g.timeAt(96))))
         assertEquals(g.timeAt(64), plan(song(120.0), b).entry, 1e-6)
-        assertEquals(g.timeAt(32), plan(song(120.0), b, MixStyle.LONG).entry, 1e-6)
+        assertEquals(g.timeAt(64), plan(song(120.0), b, MixStyle.LONG).entry, 1e-6)
         val a = song(120.0, cues = listOf(SongAnalysis.Cue(SongAnalysis.Cue.Kind.OUTRO, g.timeAt(320))))
         assertEquals(g.timeAt(320), plan(a, song(120.0)).start, 1e-6)
     }
