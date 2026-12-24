@@ -320,6 +320,7 @@ class TransitionTest {
         assertTrue("${asks.size}", asks.size >= 4)
         assertTrue("$began", began in 7.5..32.0)
         assertEquals(1, dj.fellBack)
+        assertEquals(1, dj.tooLate)
     }
 
     @Test fun `with no answer at all it still mixes`() {

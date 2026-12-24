@@ -58,6 +58,10 @@ class AutoDj(private val mixer: Mixer) {
     /** Mixes made the plain way because no move was found in time, or none at all, for two songs that could have had one. */
     var fellBack = 0
         private set
+    /** How many of them because the answer did not come in time. */
+    var tooLate = 0
+        private set
+    private var late = false
     /** How long, in seconds, finding one takes here. */
     private var takes = 0.3
     private var mover: Mover? = null
@@ -314,6 +318,7 @@ class AutoDj(private val mixer: Mixer) {
         asks++
         waited = Double.NaN
         if (!again) waitedInAll = 0.0
+        late = false
         val then = replanPlain(from)
         if (!canMove()) return
         val x = now!!.analysis!!
@@ -363,6 +368,7 @@ class AutoDj(private val mixer: Mixer) {
             if (!asked && p.start > lead.position + lead.speed) return k
             if (waitedInAll < PATIENCE && lead.duration - lead.position > p.seconds + 2) return k
             asks++
+            late = true
             waited = Double.NaN
             if (p.start < lead.position) { replanPlain(); return k }
         }
@@ -383,7 +389,7 @@ class AutoDj(private val mixer: Mixer) {
             if (lead.duration - lead.position > 2) { replan(); return }
         }
         p.by?.let { return begin(p, it, b) }
-        if (canMove()) fellBack++
+        if (canMove()) { fellBack++; if (late) tooLate++ }
         simply = whySimple()
         lead.speed(lead.speed) // held through the mix
         spare.load(b, p.entry)

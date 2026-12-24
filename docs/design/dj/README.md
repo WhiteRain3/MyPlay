@@ -176,11 +176,15 @@ pass gives the key, the energy (1 to 10), the loudness, the waveform and up to f
 
 ## The mix
 
+The plain mix, which now only comes where none of the DJ's moves is found, or not in time ([pro](pro/README.md), [tight](tight/README.md)).
+In 288 simulated mixes of real songs per style, none lacked a move; 2 to 4 had a song whose beat is not sure, which gives a plain fade of 4 seconds.
+How often the answer comes too late on a phone is not known: the log now says so ("fell back to the plain mix", with its beats and how many were too late).
+
 | Style | Length | Sound |
 |---|---|---|
 | Quick cut | 4 beats (2 s at 120 BPM) | Swap on the bar, bass and all |
-| Smooth | 32 beats (16 s) | Fade; the bass changes hands in one bar at the middle |
-| Long blend | 64 beats (32 s) | Slow fade, mids and highs first; bass handed over at the middle |
+| Smooth | 16 beats (8 s) | Fade; the bass changes hands in one bar at the middle |
+| Long blend | 32 beats (16 s) | Slow fade, mids and highs first; bass handed over at the middle |
 
 - The mix starts on a phrase of the playing song and brings the next in on one of its own, ending
   before the first song does. If there is no room, it steps down to the shorter style.

@@ -174,6 +174,7 @@ class AutoDjTest {
     @Test fun `pausing in the middle of a mix keeps both in step`() {
         val mixer = Mixer(rate)
         val dj = AutoDj(mixer)
+        dj.style = MixStyle.LONG // so that it is not over while listening
         dj.start(clicks("a", 122.0, 80, 0.5, true))
         dj.queue(clicks("b", 126.0, 80, 0.25, false))
         while (dj.progress < 0.3) hear(dj, 0.05)
