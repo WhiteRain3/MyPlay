@@ -46,6 +46,9 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
     <!-- AB-1: the audiobooks play as a normal media app. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <!-- DJ: Check now reads the phone's own songs for as long as it takes, with a notification. No network. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROCESSING" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" android:maxSdkVersion="34" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Do Not Disturb while driving (car/DrivingMode), once the user allows it. -->
     <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
@@ -172,6 +175,10 @@
             android:name=".dj.DjCheckService"
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
+        <service
+            android:name=".dj.DjCheckNowService"
+            android:exported="false"
+            android:foregroundServiceType="mediaProcessing|dataSync" />
         <receiver android:name=".dj.DjCheckStop" android:exported="false" />
 
         <service

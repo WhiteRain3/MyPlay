@@ -65,6 +65,9 @@ class Transition(
     val why: String,
     /** The handover is where a phrase of the old song begins. */
     val phrase: Boolean = true,
+    val spot: Spot = Spot.PHRASE,
+    /** How much of it has two voices at once, 0..1. */
+    val voices: Double = 0.0,
 ) {
     val locked: Boolean get() = move == Move.DROP || move == Move.BASS_SWAP || move == Move.FILTER || move == Move.LONG
     val beats: Int get() = before + after
@@ -153,9 +156,9 @@ internal class Hands {
  * every place that a DJ would think of, counts what a listener would mind in each, and takes the
  * least. The owner's mix points count above all that, where they can be kept. Pure.
  *
- * [lean]: how much more or less a move costs by the owner's thumbs.
+ * [lean]: how much more or less a way to mix costs by the owner's thumbs.
  */
-class TransitionPlanner(private val a: SongAnalysis, private val b: SongAnalysis, private val style: MixStyle, private val lean: Map<Move, Double> = emptyMap()) {
+class TransitionPlanner(private val a: SongAnalysis, private val b: SongAnalysis, private val style: MixStyle, private val lean: Lean = Lean.NONE) {
     private val ga = a.grid!!
     private val gb = b.grid!!
     private val ba = a.bars
@@ -166,7 +169,7 @@ class TransitionPlanner(private val a: SongAnalysis, private val b: SongAnalysis
     private val hands = Hands()
 
     /** A place to hand over at, and what it costs by itself. */
-    private class Place(val beat: Int, val cost: Double, val why: String, val phrase: Boolean = true, val quiet: Int = 0)
+    private class Place(val beat: Int, val cost: Double, val why: String, val phrase: Boolean = true, val quiet: Int = 0, val outro: Boolean = false)
 
     /**
      * @param from seconds of a before which nothing may start
@@ -195,7 +198,7 @@ class TransitionPlanner(private val a: SongAnalysis, private val b: SongAnalysis
             if (move == Move.FADE || only != null && move != only || soon == Soon.NOW && move != Move.CUT) continue
             val locks = move != Move.ECHO_OUT && move != Move.CUT
             if (locks && (abs(to - 1) > Deck.MAX_CHANGE || abs(speedA / to - 1) > Deck.MAX_CHANGE)) continue
-            val least = LEAST_COST.getValue(move) + (lean[move] ?: 0.0) + (if (move == last) 0.4 else 0.0)
+            val least = LEAST_COST.getValue(move) + lean.least(move) + (if (move == last) 0.4 else 0.0)
             if (move == Move.DROP) {
                 for ((before, after) in lengths(move, soon)) for ((o, i) in drops) if (ga.timeAt(o.beat - before) >= from && before <= o.quiet)
                     weigh(move, before, after, o, i, perBeat, speedA, to, soon, last, from)?.let { if (it.cost < (best?.cost ?: 1e9)) best = it }
@@ -286,7 +289,7 @@ class TransitionPlanner(private val a: SongAnalysis, private val b: SongAnalysis
                 c += 1.4 * ba.voice(k - 1) * ba.voice(k)
                 // A line has just been sung to its end.
                 if (asked && ba.voice(k - 1) >= 0.5 && ba.voice(k) < 0.5) c -= 0.3
-                out += Place(beat, c, why.toString(), into % 32 == 0)
+                out += Place(beat, c, why.toString(), into % 32 == 0, outro = p.kind == Part.Kind.OUTRO)
             }
         }
         return if (asked) out.filter { ga.timeAt(it.beat) - from < LATEST }.ifEmpty { soonest(from) } else out
@@ -388,7 +391,9 @@ class TransitionPlanner(private val a: SongAnalysis, private val b: SongAnalysis
         }
         // Nothing to stop short, once the song has already died away.
         if (!locks) cost += 0.25 * (heard(a, o.beat, -2..-1).let { level(a) - a.loudness - it } - 3).coerceIn(0.0, 8.0) + (if (endA - o.beat < 16) 1.0 else 0.0)
-        cost += cVoices + cKey + cPull + cGap + cFall + cMove + cStyle + (if (move == last) 0.4 else 0.0) + (lean[move] ?: 0.0)
+        val spot = if (move == Move.DROP) Spot.DROP else if (o.outro) Spot.OUTRO else if (o.phrase) Spot.PHRASE else Spot.BAR
+        val share = if (bars == 0) 0.0 else voices / bars
+        cost += cVoices + cKey + cPull + cGap + cFall + cMove + cStyle + (if (move == last) 0.4 else 0.0) + lean.cost(move, length, spot) + lean.voices(share)
         val start = ga.timeAt(o.beat - before)
         val beat = 60 / ga.bpm
         val entry = when {
@@ -401,7 +406,7 @@ class TransitionPlanner(private val a: SongAnalysis, private val b: SongAnalysis
             move, before, after, o.beat, i.beat, perBeat, speedA, if (locks) to else speedA, loopA, loopB, dbToGain(lift).toFloat(), start, entry,
             (before + after) * beat / ((speedA + (if (locks) to else speedA)) / 2), cost,
             "out: %s; in: %s; places %.1f+%.1f voices %.1f key %.1f (%.1f apart) speed %.1f level %.1f+%.1f move %.1f style %.1f".format(o.why, i.why, o.cost, i.cost, cVoices, cKey, far, cPull, cGap, cFall, cMove, cStyle),
-            o.phrase,
+            o.phrase, spot, share,
         )
     }
 
