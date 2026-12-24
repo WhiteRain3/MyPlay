@@ -88,8 +88,9 @@ internal class DjNames(private val file: File) {
 
     fun artist(name: String?): String? = name?.trim()?.lowercase()?.ifEmpty { null }?.let { n -> artists.getOrPut(n) { "artist:" + hash("artist", n) } }
 
-    /** A file that was changed, its tags for one, has another id. It is still the same song by its place on the phone, or by its title and length. */
-    fun of(s: DjSong): List<String> = listOf(s.id, "u" + hash("uri", s.uri.toString()), "t" + hash("title", s.title.trim().lowercase() + "|" + s.seconds.toInt()))
+    /** A file that was changed, its tags for one, has another id. It is still the same song by its place on the phone, or by its title and length where both are known. */
+    fun of(s: DjSong): List<String> = listOfNotNull(s.id, "u" + hash("uri", s.uri.toString()),
+        if (s.title.isBlank() || s.seconds <= 0) null else "t" + hash("title", s.title.trim().lowercase() + "|" + s.seconds.toInt()))
 
     private fun hash(kind: String, x: String) = MessageDigest.getInstance("SHA-256").digest("$salt|$kind|$x".toByteArray()).take(8).joinToString("") { "%02x".format(it) }
 

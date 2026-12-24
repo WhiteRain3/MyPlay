@@ -195,6 +195,20 @@ class DjTasteTest {
         assertEquals(setOf(later.id), h.newOnes(listOf(a, later)))
     }
 
+    @Test fun `songs without a title or a length are not taken for one another`() {
+        val h = DjHistory(File(temp.root, "dj/history"))
+        fun s(at: String, title: String, seconds: Double) = DjSong(Uri.parse("content://t/$at"), title, null, seconds, "1/1")
+        h.then.settle(listOf(s("1", "Track 01", 0.0), s("2", " ", 200.0), s("3", "Track 01", 200.0))) { emptyList() }
+        val heard = DjHeard(File(temp.root, "dj/heard"), h.names) { emptyList() }
+        assertTrue(heard.first(s("1", "Track 01", 0.0)) && heard.first(s("2", " ", 200.0)))
+        for (other in listOf(s("4", "Track 01", 0.0), s("5", " ", 200.0))) {
+            assertEquals(setOf(other.id), h.newOnes(listOf(other)))
+            assertTrue(heard.first(other))
+        }
+        assertTrue("with both it is known", h.newOnes(listOf(s("6", "Track 01", 200.4))).isEmpty())
+        assertFalse("at the same place, too", heard.first(s("1", "Track 02", 0.0).copy(stamp = "2/2")))
+    }
+
     @Test fun `artists go by another name on every phone`() {
         fun names(at: String) = DjNames(File(temp.root, "$at/salt"))
         val one = names("one").artist(" Some Band")!!

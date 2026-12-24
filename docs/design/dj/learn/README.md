@@ -16,7 +16,7 @@ the thumb's message in the place of the style bar, both to keep clear of the tur
 - "Not this one" takes the song off the list, and it hardly comes after this song again.
 - NEW: the song came to the phone after this version first ran, and Auto DJ plays it for the first time. All songs there were at first count as seen;
   so does a whole collection that comes at once (over 50 songs, and more than a quarter of all).
-  A song whose file is changed, its tags for one, is known by its place on the phone or by title and length. Its thumbs and its check are not carried over.
+  A song whose file is changed, its tags for one, is known by its place on the phone, or by title and length where it has both. Its thumbs and its check are not carried over.
 
 ## How it learns (`DjTaste.kt`)
 
