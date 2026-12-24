@@ -293,15 +293,13 @@ class DjPlayback(
     /** Come to the phone since it was first looked at, and never played by Auto DJ. */
     private fun fresh(all: List<DjSong>): Set<String> {
         val new = store.history.then.added(all)
-        if (new.isEmpty()) return emptySet()
-        val heard = store.heard.all()
-        return new - heard
+        return if (new.isEmpty()) new else store.heard.without(all.filter { it.id in new }).map { it.id }.toSet()
     }
 
     /** Auto DJ plays [t]: for the first time ever? */
     private fun hear(t: Turn) {
         aside {
-            val new = store.heard.first(t.song.id) && store.history.then.added(listOf(t.song)).isNotEmpty() && t.song.id !in store.history.ratedSongs()
+            val new = store.heard.first(t.song) && store.history.then.added(listOf(t.song)).isNotEmpty() && t.song.id !in store.history.ratedSongs()
             if (new) main.post { if (state.now == t) set(state.copy(new = true)) }
         }
     }
@@ -534,7 +532,7 @@ class DjPlayback(
         coming = null
         made = m
         if (from != null) aside {
-            m.id = store.history.add(time, from, to, move, beats, Traits.of(move, beats, how, store.get(from), store.get(to), next))
+            m.id = store.history.add(time, from, to, move, beats, Traits.of(move, beats, how, store.get(from), store.get(to), next, store.history.names))
             if (m.rating != DjMix.Rating.NONE) store.history.rate(m.id, m.rating)
         }
     }

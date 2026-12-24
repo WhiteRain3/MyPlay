@@ -11,7 +11,7 @@ class AnalysisStore(private val dir: File) {
     /** Every analysis read here has the owner's tempo in it already. */
     val fixes = DjFixes(File(dir, "fixes"))
     val history = DjHistory(File(dir, "history"))
-    internal val heard = DjHeard(File(dir, "heard")) { history.recent() }
+    internal val heard = DjHeard(File(dir, "heard"), history.names) { history.recent() }
     val sets = DjSetStore(File(dir, "sets"))
 
     private fun version(id: String) = runCatching { File(dir, id).takeIf { it.isFile }?.let { f -> DataInputStream(f.inputStream()).use { it.readInt() } } }.getOrNull()

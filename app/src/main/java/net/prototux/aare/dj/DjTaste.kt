@@ -1,6 +1,9 @@
 package net.prototux.aare.dj
 
 import java.io.File
+import java.security.MessageDigest
+import java.security.SecureRandom
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.min
@@ -41,7 +44,6 @@ internal object Traits {
     fun move(m: Move) = "move:$m"
     fun spot(s: Spot) = "at:$s"
     fun song(id: String) = "song:$id"
-    fun artist(name: String?): String? = name?.trim()?.lowercase()?.ifEmpty { null }?.let { "artist:" + Integer.toHexString(it.hashCode()) }
 
     /** Null where the length belongs to the move itself. */
     fun length(m: Move, beats: Int): String? =
@@ -53,7 +55,7 @@ internal object Traits {
     fun gap(from: Double, to: Double): Double = if (from <= 0 || to <= 0) 0.0 else min(1.0, abs(from * BeatGrid.beatsPerBeat(to, from) / to - 1) / Deck.MAX_CHANGE)
     fun keys(from: Int, to: Int): Double = min(3.0, Keys.distance(from, to)) / 3
 
-    fun of(move: Move, beats: Int, t: Transition? = null, a: SongAnalysis? = null, b: SongAnalysis? = null, next: DjSong? = null): Map<String, Double> = buildMap {
+    fun of(move: Move, beats: Int, t: Transition? = null, a: SongAnalysis? = null, b: SongAnalysis? = null, next: DjSong? = null, names: DjNames? = null): Map<String, Double> = buildMap {
         put(ANY, 1.0)
         put(move(move), 1.0)
         length(move, beats)?.let { put(it, 1.0) }
@@ -67,8 +69,31 @@ internal object Traits {
             put(DOWN, ((a.energy - b.energy) / 5.0).coerceIn(0.0, 1.0))
         }
         // A mix is a little about the song it brings, too.
-        if (next != null) { put(song(next.id), 0.3); artist(next.artist)?.let { put(it, 0.2) } }
+        if (next != null) { put(song(next.id), 0.3); names?.artist(next.artist)?.let { put(it, 0.2) } }
     }
+}
+
+/**
+ * Other names for artists and songs in the files here. They are mixed with a number drawn once for this install ([file]),
+ * so that nobody can find them by trying names.
+ */
+internal class DjNames(private val file: File) {
+    private val salt: String by lazy {
+        synchronized(LOCK) {
+            runCatching { file.takeIf { it.isFile }?.readText()?.takeIf { it.length == 32 } }.getOrNull()
+                ?: ByteArray(16).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }.also { s -> runCatching { file.parentFile?.mkdirs(); file.writeText(s) } }
+        }
+    }
+    private val artists = ConcurrentHashMap<String, String>()
+
+    fun artist(name: String?): String? = name?.trim()?.lowercase()?.ifEmpty { null }?.let { n -> artists.getOrPut(n) { "artist:" + hash("artist", n) } }
+
+    /** A file that was changed, its tags for one, has another id. It is still the same song by its place on the phone, or by its title and length. */
+    fun of(s: DjSong): List<String> = listOf(s.id, "u" + hash("uri", s.uri.toString()), "t" + hash("title", s.title.trim().lowercase() + "|" + s.seconds.toInt()))
+
+    private fun hash(kind: String, x: String) = MessageDigest.getInstance("SHA-256").digest("$salt|$kind|$x".toByteArray()).take(8).joinToString("") { "%02x".format(it) }
+
+    private companion object { val LOCK = Any() }
 }
 
 /** What the owner said, in one small file of nameless ids that stays on this phone. */
@@ -135,7 +160,7 @@ class Lean internal constructor(private val of: Map<String, Double>) {
  * counts less and less. Everything is on this phone.
  */
 class DjTaste private constructor(private val pairs: Map<Pair<String, String>, Double>, private val means: Map<String, Double>, private val doubts: Map<String, Double>,
-    private val seen: Map<String, Int>, private val thumbs: Int, private val rated: Map<String, Boolean>) {
+    private val seen: Map<String, Int>, private val thumbs: Int, private val rated: Map<String, Boolean>, private val names: DjNames? = null) {
     /** What going from one song to the other costs more, or less, by what was said of just that. */
     fun of(from: String, to: String): Double = pairs[from to to] ?: 0.0
 
@@ -151,7 +176,7 @@ class DjTaste private constructor(private val pairs: Map<Pair<String, String>, D
     fun song(id: String, artist: String?): Double {
         val s = get(Traits.song(id))
         val own = if (s > 0) (-1.6 * s).coerceAtLeast(-1.2) else (-2.6 * s).coerceAtMost(2.8)
-        return own + (-0.6 * (Traits.artist(artist)?.let(::get) ?: 0.0)).coerceIn(-0.4, 0.4)
+        return own + (-0.6 * (names?.artist(artist)?.let(::get) ?: 0.0)).coerceIn(-0.4, 0.4)
     }
 
     /** The owner wants it more often: it need not wait until all others were heard. */
@@ -198,7 +223,7 @@ class DjTaste private constructor(private val pairs: Map<Pair<String, String>, D
             else -> 1.0
         }
 
-        internal fun of(said: List<Thumb>, now: Long = System.currentTimeMillis()): DjTaste {
+        internal fun of(said: List<Thumb>, now: Long = System.currentTimeMillis(), called: DjNames? = null): DjTaste {
             if (said.isEmpty()) return NONE
             val pairs = said.filter { it.from != null && it.to != null && !it.key.startsWith(Thumb.HINT) }.sortedBy { it.time }.associate { (it.from!! to it.to!!) to if (it.up) UP else DOWN }
             val use = said.filter { it.traits.isNotEmpty() }
@@ -230,7 +255,7 @@ class DjTaste private constructor(private val pairs: Map<Pair<String, String>, D
             val told = use.filter { !it.key.startsWith(Thumb.HINT) }
             return DjTaste(pairs, names.withIndex().associate { it.value to m[it.index] }, names.withIndex().associate { it.value to 1 / sqrt(curve[it.index]) },
                 told.flatMap { t -> t.traits.filterValues { it >= 0.3 }.keys }.groupingBy { it }.eachCount(),
-                told.size, said.filter { it.aboutSong }.associate { it.key.removePrefix(Thumb.SONG) to it.up })
+                told.size, said.filter { it.aboutSong }.associate { it.key.removePrefix(Thumb.SONG) to it.up }, called)
         }
     }
 }
@@ -254,24 +279,24 @@ data class DjLearned(val thumbs: Int, val likes: List<Learnt>, val dislikes: Lis
  * The songs that were on the phone when this was first asked, by nameless ids: they are not new, whether played or not.
  * Any other song came later.
  */
-internal class DjLibraryThen(private val file: File) {
+internal class DjLibraryThen(private val file: File, private val names: DjNames) {
     /** Settles what is not new: at first the whole [library]; later so many songs at once that "new" would say nothing of them. [some]: those looked at now. */
     fun settle(some: List<DjSong>, library: () -> List<DjSong>) {
         if (file.isFile) {
             val came = added(some)
             if (came.size <= MANY) return
             val all = library() + some
-            if (added(all).size * 4 > all.distinctBy { it.id }.size) add(added(all))
-        } else add((library() + some).map { it.id }.toSet())
+            if (added(all).size * 4 > all.distinctBy { it.id }.size) add(added(all).let { a -> all.filter { it.id in a } })
+        } else add(library() + some)
     }
 
     /** Those of [songs] that came later; none while nothing is settled. */
     fun added(songs: List<DjSong>): Set<String> {
         val then = synchronized(LOCK) { if (file.isFile) runCatching { file.readLines().toHashSet() }.getOrNull() else null } ?: return emptySet()
-        return songs.map { it.id }.filterTo(HashSet()) { it !in then }
+        return songs.filter { s -> names.of(s).none { it in then } }.map { it.id }.toSet()
     }
 
-    private fun add(ids: Set<String>) { synchronized(LOCK) { runCatching { file.parentFile?.mkdirs(); file.appendText(ids.joinToString("") { "$it\n" }) } } }
+    private fun add(songs: List<DjSong>) { synchronized(LOCK) { runCatching { file.parentFile?.mkdirs(); file.appendText(songs.flatMap(names::of).distinct().joinToString("") { "$it\n" }) } } }
 
     private companion object {
         val LOCK = Any()
@@ -281,18 +306,22 @@ internal class DjLibraryThen(private val file: File) {
 }
 
 /** Which songs Auto DJ has ever played, by nameless ids. */
-internal class DjHeard(private val file: File, private val history: () -> List<DjMix>) {
+internal class DjHeard(private val file: File, private val names: DjNames, private val history: () -> List<DjMix>) {
     fun all(): Set<String> = synchronized(LOCK) {
         if (file.isFile) runCatching { file.readLines().toHashSet() }.getOrDefault(emptySet()) else history().flatMap { listOf(it.from, it.to) }.toHashSet()
     }
 
-    /** Remembers [id]; true when this is its first time. */
-    fun first(id: String): Boolean = synchronized(LOCK) {
+    /** Those of [songs] it never played. */
+    fun without(songs: List<DjSong>): List<DjSong> = all().let { had -> songs.filter { s -> names.of(s).none { it in had } } }
+
+    /** Remembers [s]; true when this is its first time. */
+    fun first(s: DjSong): Boolean = synchronized(LOCK) {
         val had = all()
         if (!file.isFile) runCatching { file.parentFile?.mkdirs(); file.writeText(had.joinToString("") { "$it\n" }) }
-        if (id in had) return false
-        runCatching { file.appendText("$id\n") }
-        true
+        val by = names.of(s)
+        val more = by - had
+        if (more.isNotEmpty()) runCatching { file.appendText(more.joinToString("") { "$it\n" }) }
+        more.size == by.size
     }
 
     private companion object { val LOCK = Any() }

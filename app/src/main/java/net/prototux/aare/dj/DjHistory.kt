@@ -16,6 +16,8 @@ data class DjMix(val id: Long, val time: Long, val from: String, val to: String,
  * Several of these may be open on the same file; any thread, but it reads the storage.
  */
 class DjHistory(private val file: File) {
+    internal val names = DjNames(File(file.parentFile, "salt"))
+
     /** What was said, also of mixes gone from the list by now. */
     private val thumbs = DjThumbs(File(file.path + "-thumbs"))
 
@@ -35,7 +37,7 @@ class DjHistory(private val file: File) {
     fun rateSong(song: DjSong, rating: DjMix.Rating, new: Boolean = false) = synchronized(LOCK) {
         val key = Thumb.SONG + song.id
         if (rating == DjMix.Rating.NONE) thumbs.remove(key)
-        else thumbs.put(Thumb(key, System.currentTimeMillis(), rating == DjMix.Rating.UP, if (new) 1.5 else 1.0, listOfNotNull(Traits.song(song.id) to 1.0, Traits.artist(song.artist)?.let { it to 1.0 }).toMap()))
+        else thumbs.put(Thumb(key, System.currentTimeMillis(), rating == DjMix.Rating.UP, if (new) 1.5 else 1.0, listOfNotNull(Traits.song(song.id) to 1.0, names.artist(song.artist)?.let { it to 1.0 }).toMap()))
     }
 
     /** The songs with a thumb, by [DjSong.id]. */
@@ -43,7 +45,7 @@ class DjHistory(private val file: File) {
         .associate { it.key.removePrefix(Thumb.SONG) to if (it.up) DjMix.Rating.UP else DjMix.Rating.DOWN }
 
     /** Which songs are not new: all there were at first. */
-    internal val then = DjLibraryThen(File(file.parentFile, "library"))
+    internal val then = DjLibraryThen(File(file.parentFile, "library"), names)
 
     /** Those of [songs] that came to the phone since Auto DJ first looked and have no thumb yet, by [DjSong.id]. */
     fun newOnes(songs: List<DjSong>): Set<String> = ratedSongs().let { rated -> then.added(songs) - rated.keys }
@@ -78,7 +80,7 @@ class DjHistory(private val file: File) {
         val said = thumbs.all()
         val keys = said.map { it.key }.toSet()
         // Thumbs given to mixes before there was anything to learn from.
-        DjTaste.of(said + read().filter { it.rating != DjMix.Rating.NONE && Thumb.MIX + it.id !in keys }.map { said(it, it.time) })
+        DjTaste.of(said + read().filter { it.rating != DjMix.Rating.NONE && Thumb.MIX + it.id !in keys }.map { said(it, it.time) }, called = names)
     }
 
     private fun change(to: (List<DjMix>) -> List<DjMix>) {
