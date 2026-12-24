@@ -76,6 +76,21 @@ the app and nothing was fitted to it). It is wrong at times too.
 - Drop swaps are rare now: of 1,356 possible before, 74 are left; 3 in 12 evenings where there were 27.
 - The 69 % of the evenings comes from a handful of songs that fit many others, and where madmom and we disagree on the "one".
 
+## To listen to
+
+Made with the app's own mixer on a PC; each pair is the same two songs, by 0.1.90 and now. The kind of move was picked by hand to show the difference.
+
+- `1-drop-swap-before.mp3`, `1-drop-swap-after.mp3`: the two drops 483 ms apart (one beat), now 11 ms. Fear into collective1.
+- `2-bass-swap-before.mp3`, `2-bass-swap-after.mp3`: 32 beats, now 16. Farewell into Beneath the Rabbit Hole.
+
+| Music | By | Licence | In |
+|---|---|---|---|
+| Fear; Farewell | Obsidian Shell | CC BY-SA 3.0 | 1; 2 |
+| collective1 | Nikola Whallon | CC BY 3.0 (or GPL-3) | 1 |
+| Beneath the Rabbit Hole | Jason Lavallée | CC BY-SA (or GPL-2+) | 2 |
+
+Changed: cut, sped up or slowed down, and mixed. The samples are under CC BY-SA too. Packages: marsshooter-data, naev-data, supertuxkart-data.
+
 ## Not done
 
 - No pop, rock or hip-hop recordings with known beats were at hand.
