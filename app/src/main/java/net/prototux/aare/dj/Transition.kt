@@ -170,6 +170,9 @@ class TransitionPlanner(private val a: SongAnalysis, private val b: SongAnalysis
     private val firstB = bb.first
     private val hands = Hands()
     private var again = AGAIN
+    /** How far apart the two are in speed and key, as the thumbs know it. */
+    private val gap = Traits.gap(ga.bpm, gb.bpm)
+    private val keys = Traits.keys(a.key, b.key)
 
     /** A place to hand over at, and what it costs by itself. */
     private class Place(val beat: Int, val cost: Double, val why: String, val phrase: Boolean = true, val quiet: Int = 0, val outro: Boolean = false, val sure: Boolean = true, val late: Double = 0.0)
@@ -424,7 +427,7 @@ class TransitionPlanner(private val a: SongAnalysis, private val b: SongAnalysis
         val share = if (bars == 0) 0.0 else voices / bars
         val doubt = doubt(move)
         if (astray) cost += ASTRAY
-        cost += cVoices + cKey + cPull + cGap + cFall + cMove + cStyle + lean.doubt(doubt) + (if (move == last) again else 0.0) + lean.cost(move, length, spot) + lean.voices(share)
+        cost += cVoices + cKey + cPull + cGap + cFall + cMove + cStyle + lean.doubt(doubt) + (if (move == last) again else 0.0) + lean.cost(move, length, spot) + lean.bad(move, gap, keys) + lean.voices(share)
         val start = ga.timeAt(o.beat - before)
         val beat = 60 / ga.bpm
         val entry = when {

@@ -169,6 +169,80 @@ class DjPlaybackTest {
         assertEquals(DjTaste.of(emptyList()).learned().thumbs + 1, store.history.learned().thumbs)
     }
 
+    /** What is written aside, is. */
+    private fun rated() = store.history.ratedSongs()[library[0].id]
+
+    @Test fun `down twice before any mix takes it back, and the song has what it had`() {
+        store.history.rateSong(library[0], DjMix.Rating.UP)
+        begun()
+        dj.thumb(false)
+        assertEquals(Thumbed(up = false, move = null), dj.state.thumbed)
+        until("down") { rated() == DjMix.Rating.DOWN }
+        dj.thumb(false)
+        assertTrue("there is no mix to blame", dj.state.thumbed!!.undone && !dj.state.thumbed!!.bad)
+        until("liked as before") { rated() == DjMix.Rating.UP }
+        // Up takes a thumb down back, too.
+        dj.thumb(false)
+        until("down") { rated() == DjMix.Rating.DOWN }
+        dj.thumb(true)
+        assertTrue(dj.state.thumbed!!.undone)
+        until("liked as before") { rated() == DjMix.Rating.UP }
+        // After the few seconds it is a new thumb, not a second one.
+        dj.thumb(false)
+        shadowOf(Looper.getMainLooper()).idleFor(DjPlayback.TAKE_BACK_MS, TimeUnit.MILLISECONDS)
+        assertNull(dj.state.thumbed)
+        dj.thumb(false)
+        assertEquals(Thumbed(up = false, move = null), dj.state.thumbed)
+        until("down") { rated() == DjMix.Rating.DOWN }
+    }
+
+    /** Plays into the first mix, over which the output then stands. */
+    private fun intoTheMix() {
+        begun()
+        output.until = 1e9
+        until("a mix") { dj.state.mixing }
+        output.until = output.frames.toDouble() / DjPlayback.RATE
+    }
+
+    @Test fun `down twice in a mix - it was badly made, up takes it back`() {
+        intoTheMix()
+        dj.thumb(false)
+        assertFalse(dj.state.thumbed!!.bad)
+        dj.thumb(false)
+        val t = dj.state.thumbed!!
+        assertTrue("$t", t.bad && !t.undone && !t.up && t.move != null)
+        dj.thumb(false)
+        assertEquals("a third press changes nothing", t, dj.state.thumbed)
+        output.until = 1e9
+        until("kept as its own kind") { thumbs().lastOrNull() == DjMix.Rating.BAD_MIX }
+        output.until = output.frames.toDouble() / DjPlayback.RATE
+        assertEquals(1, store.history.learned().badMixes)
+        assertTrue("no song has a thumb", store.history.ratedSongs().isEmpty())
+    }
+
+    @Test fun `down twice long after a mix - the song keeps what it had, the mix is blamed, and up undoes all of it`() {
+        intoTheMix()
+        output.until = 1e9
+        until("over") { !dj.state.mixing && store.history.recent().isNotEmpty() }
+        dj.pause()
+        until("paused") { !dj.state.playing }
+        val song = dj.state.now!!.song
+        store.history.rateSong(song, DjMix.Rating.UP)
+        val mix = store.history.recent().first().id
+        fun ofMix() = store.history.recent().first { it.id == mix }.rating
+        shadowOf(Looper.getMainLooper()).idleFor(DjPlayback.SOON_SECONDS + 1L, TimeUnit.SECONDS)
+        dj.thumb(false)
+        assertNull("for the song", dj.state.thumbed!!.move)
+        until("down") { store.history.ratedSongs()[song.id] == DjMix.Rating.DOWN }
+        dj.thumb(false)
+        assertTrue(dj.state.thumbed!!.bad && dj.state.thumbed!!.move != null)
+        until("the mix is blamed") { ofMix() == DjMix.Rating.BAD_MIX }
+        until("the song is still liked") { store.history.ratedSongs() == mapOf(song.id to DjMix.Rating.UP) }
+        dj.thumb(true)
+        assertTrue(dj.state.thumbed!!.undone)
+        until("nothing is left of it") { ofMix() == DjMix.Rating.NONE && store.history.ratedSongs() == mapOf(song.id to DjMix.Rating.UP) }
+    }
+
     @Test fun `what was on the phone at first is not new, though never played`() {
         begun()
         until("a is remembered") { library[0].id in store.heard.all() }

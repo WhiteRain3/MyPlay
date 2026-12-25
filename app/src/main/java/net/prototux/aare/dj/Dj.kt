@@ -69,7 +69,7 @@ object Dj {
         if (s.mixing != was.mixing) DiagLog.add(if (s.mixing) "dj: mix starts (${s.style.name.lowercase()})" else "dj: mix over")
         if (s.fellBack > was.fellBack) DiagLog.add("dj: fell back to the plain mix (${s.moveBeats} beats; ${s.fellBack} so far, ${s.tooLate} of them too late)")
         if ((s.decks == null) != (was.decks == null)) DiagLog.add(if (s.decks != null) "dj: two decks" else "dj: Auto DJ has the decks")
-        if (s.thumbed != null && s.thumbed != was.thumbed) DiagLog.add("dj: thumb ${if (s.thumbed.up) "up" else "down"} for a ${if (s.thumbed.move != null) "mix" else "song"}${if (s.thumbed.undone) ", taken back" else ""}")
+        if (s.thumbed != null && s.thumbed != was.thumbed) DiagLog.add("dj: thumb ${if (s.thumbed.up) "up" else "down"} for a ${if (s.thumbed.move != null) "mix" else "song"}${if (s.thumbed.undone) ", taken back" else if (s.thumbed.bad) ", badly made" else ""}")
         if (s.cantMix > was.cantMix) DiagLog.add("dj: ${s.cantMix} songs can't be mixed")
     }
 
@@ -104,7 +104,7 @@ object Dj {
     fun playPause() { playback?.let { if (it.state.playing) it.pause() else it.resume() } }
     fun mixNow() { playback?.mixNow() }
     fun previous() { playback?.previous() }
-    /** Thumb up or down: for the mix while one runs or has just been, else for the song. Again within a few seconds: taken back. */
+    /** Thumb up or down: for the mix while one runs or has just been, else for the song. Within a few seconds: down twice, the mix was badly made; up after down or up, taken back. */
     fun thumb(up: Boolean) { playback?.thumb(up) }
     /** One of [DjState.upNext] comes next. */
     fun choose(id: String) { playback?.choose(id) }

@@ -46,6 +46,17 @@ class NextDjLearnedTest {
         rule.waitUntil(5_000) { rule.onAllNodes(hasText("Nothing yet: give a mix or a song a thumb")).fetchSemanticsNodes().isNotEmpty() }
     }
 
+    @Test fun badlyMadeMixesHaveTheirOwnLine() {
+        rule.setDjContent { NextDjLearnedPage({ learned.copy(thumbs = 37, badMixes = 3) }, {}) }
+        rule.onNodeWithText("3 badly made mixes").assertExists()
+        rule.onNodeWithText("About the mixing only: the songs kept their thumbs").assertExists()
+    }
+
+    @Test fun noBadMixLineWithoutAny() {
+        rule.setDjContent { NextDjLearnedPage({ learned }, {}) }
+        rule.onNodeWithText("3 badly made mixes").assertDoesNotExist()
+    }
+
     @Test fun everyHabitHasWords() {
         Habit.entries.forEach { djHabitRes(it) }
     }

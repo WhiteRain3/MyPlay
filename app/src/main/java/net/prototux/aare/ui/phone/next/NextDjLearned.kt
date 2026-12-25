@@ -112,6 +112,14 @@ fun NextDjLearnedPage(
                 NextRow(pluralStringResource(R.plurals.next_dj_learned_less_label, s.lessOften, s.lessOften))
             }
         }
+        // Badly made mixes are about the mixing, not the songs: their own line.
+        if (s.badMixes > 0) item {
+            Spacer(Modifier.height(12.dp))
+            NextCard(Modifier.testTag("dj-bad-mixes")) {
+                NextRow(pluralStringResource(R.plurals.next_dj_learned_bad_label, s.badMixes, s.badMixes),
+                    note = RowNote.Help(stringResource(R.string.next_dj_learned_bad_help)))
+            }
+        }
         item {
             NextNote(stringResource(R.string.next_dj_learned_explore_help))
             Spacer(Modifier.height(16.dp))

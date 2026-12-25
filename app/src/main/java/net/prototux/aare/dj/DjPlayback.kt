@@ -69,8 +69,10 @@ data class DjState(
     val decks: DecksState? = null,
 )
 
-/** What a thumb was taken for, shown for a moment; until then the same press takes it back. */
-data class Thumbed(val up: Boolean, /** Null: it was for the song. */ val move: Move?, val simple: Boolean = false, val undone: Boolean = false)
+/** What a thumb was taken for, shown for a moment; so long another press changes it or takes it back. */
+data class Thumbed(val up: Boolean, /** Null: it was for the song. */ val move: Move?, val simple: Boolean = false, val undone: Boolean = false,
+    /** Down twice: the mix was badly made, and the song keeps what it had. */
+    val bad: Boolean = false)
 
 /** A song that could come next: [bpm] and [key] where known, [move] how it would be mixed in; null when that is not known. */
 data class UpNext(val song: DjSong, val bpm: Double?, val key: Int, val move: Move? = null, val planned: Boolean = false)
@@ -220,25 +222,57 @@ class DjPlayback(
     private var coming: Made? = null
 
     /** The last thumb: about a mix or a song. */
-    private class Given(val mix: Made?, val song: DjSong?, val new: Boolean, val rating: DjMix.Rating, val at: Long)
+    private class Given(val mix: Made?, val song: DjSong?, val new: Boolean, val rating: DjMix.Rating, val at: Long,
+        /** What had been said of the mix before the first press, */
+        val mixWas: DjMix.Rating,
+        /** and of the song. */
+        val songWas: Was)
+    /** The [aside] thread's own. */
+    private class Was { var thumb: Thumb? = null }
     private var given: Given? = null
     private val unthumb = Runnable { set(state.copy(thumbed = null)) }
 
-    /** A thumb: while a mix runs and for a while after, for the mix; else for the song. The same again within a few seconds takes it back. */
+    /**
+     * A thumb: while a mix runs and for a while after, for the mix; else for the song. Within a few seconds,
+     * - down again: not the song, the mix was badly made. Where no mix has been yet, it takes the thumb back;
+     * - up after down, or after down twice: takes it back, and what was said before holds again;
+     * - up again: takes it back; down after up: down.
+     */
     fun thumb(up: Boolean) {
         val s = state
         if (!s.on || s.now == null || s.decks != null) return
         val now = SystemClock.elapsedRealtime()
-        val said = if (up) DjMix.Rating.UP else DjMix.Rating.DOWN
         val before = given?.takeIf { now - it.at < TAKE_BACK_MS && it.rating != DjMix.Rating.NONE }
-        val rating = if (before?.rating == said) DjMix.Rating.NONE else said
-        val mix = if (before != null) before.mix else if (s.mixing && s.next != null) coming ?: Made(s.move, s.simple != null).also { coming = it } else made?.takeIf { now < it.until }
+        val rating = when {
+            before == null -> if (up) DjMix.Rating.UP else DjMix.Rating.DOWN
+            up -> DjMix.Rating.NONE
+            before.rating == DjMix.Rating.UP -> DjMix.Rating.DOWN
+            before.mix ?: made != null -> DjMix.Rating.BAD_MIX
+            else -> DjMix.Rating.NONE
+        }
+        val mix = if (before != null) before.mix ?: made.takeIf { rating == DjMix.Rating.BAD_MIX } else if (s.mixing && s.next != null) coming ?: Made(s.move, s.simple != null).also { coming = it } else made?.takeIf { now < it.until }
         val song = if (before != null) before.song else if (mix == null) s.now.song else null
         val new = before?.new ?: s.new
-        if (mix != null) { mix.rating = rating; aside { if (mix.id != 0L) store.history.rate(mix.id, mix.rating) } }
-        else if (song != null) aside { store.history.rateSong(song, rating, new) }
-        given = Given(mix, song, new, rating, now)
-        set(s.copy(thumbed = Thumbed(up, mix?.let { it.move ?: Move.FADE }, mix?.simple == true, rating == DjMix.Rating.NONE), new = s.new && song == null))
+        val mixWas = if (before?.mix != null) before.mixWas else mix?.rating ?: DjMix.Rating.NONE
+        val songWas = before?.songWas ?: Was()
+        val undone = rating == DjMix.Rating.NONE
+        // A thumb up pressed twice is gone altogether; a thumb down that was not meant leaves things as they were.
+        val clear = before?.rating == DjMix.Rating.UP
+        if (mix != null) {
+            mix.rating = if (undone && !clear) mixWas else rating
+            aside { if (mix.id != 0L) store.history.rate(mix.id, mix.rating) }
+        }
+        if (song != null) aside {
+            if (before == null) songWas.thumb = store.history.saidOf(song)
+            when {
+                rating == DjMix.Rating.BAD_MIX || undone && !clear -> store.history.putBack(song, songWas.thumb)
+                else -> store.history.rateSong(song, rating, new)
+            }
+        }
+        given = Given(mix, song, new, rating, now, mixWas, songWas)
+        val rated = song != null && !undone && rating != DjMix.Rating.BAD_MIX
+        set(s.copy(thumbed = Thumbed(up, mix?.let { it.move ?: Move.FADE }, mix?.simple == true, undone, rating == DjMix.Rating.BAD_MIX),
+            new = if (song != null && song == s.now.song) new && !rated else s.new))
         main.removeCallbacks(unthumb)
         main.postDelayed(unthumb, TAKE_BACK_MS)
     }
@@ -626,7 +660,7 @@ class DjPlayback(
         const val BACK_SECONDS = 5.0
         /** So long after a mix a thumb is still for it. */
         const val SOON_SECONDS = 30
-        /** So long a thumb shows, and can be taken back. */
+        /** So long a thumb shows, and can be changed or taken back. */
         const val TAKE_BACK_MS = 4000L
         /** Songs offered in place of the next one. */
         const val OTHERS = 4

@@ -297,6 +297,7 @@ class NextShellMockups {
         val ids = h.recent()
         h.rate(ids[3].id, net.prototux.aare.dj.DjMix.Rating.UP)
         h.rate(ids[0].id, net.prototux.aare.dj.DjMix.Rating.DOWN)
+        h.rate(ids[1].id, net.prototux.aare.dj.DjMix.Rating.BAD_MIX)
         paparazzi.snapshot {
             Page("apps/dj/history") { NextDjHistoryPage({ h }, { djSongs.associateBy { it.id } }, kotlinx.coroutines.flow.MutableStateFlow(net.prototux.aare.dj.DjPreviewState()), { _, _, _ -> }, {}) }
         }
@@ -351,7 +352,7 @@ class NextShellMockups {
     @Test fun appsDjLearned() = paparazzi.snapshot {
         val l = net.prototux.aare.dj.DjLearned(34,
             listOf(net.prototux.aare.dj.Learnt(net.prototux.aare.dj.Habit.DROP_SWAP, 0.92f), net.prototux.aare.dj.Learnt(net.prototux.aare.dj.Habit.BASS_SWAP, 0.7f), net.prototux.aare.dj.Learnt(net.prototux.aare.dj.Habit.SHORT_MIXES, 0.58f)),
-            listOf(net.prototux.aare.dj.Learnt(net.prototux.aare.dj.Habit.ECHO_OUT, 0.74f), net.prototux.aare.dj.Learnt(net.prototux.aare.dj.Habit.SPEED_JUMPS, 0.52f)), 6, 3)
+            listOf(net.prototux.aare.dj.Learnt(net.prototux.aare.dj.Habit.ECHO_OUT, 0.74f), net.prototux.aare.dj.Learnt(net.prototux.aare.dj.Habit.SPEED_JUMPS, 0.52f)), 6, 3, badMixes = 2)
         Page("apps/dj/learned") { NextDjLearnedPage({ l }, {}) }
     }
 
