@@ -151,6 +151,10 @@ class DjHomeBases {
     @Test fun mix_true_false() = go("mix", "Night Drive", "Next: Glass Harbour", false, 192_000, null, true, false, 52)
     @Test fun mix_false_true() = go("mix", "Night Drive", "Next: Glass Harbour", false, 192_000, null, false, true, 52)
     @Test fun mix_false_false() = go("mix", "Night Drive", "Next: Glass Harbour", false, 192_000, null, false, false, 52)
+    @Test fun parked_true_true() = go("parked", "Night Drive", "Next: Glass Harbour", false, 170_000, null, true, true, 0)
+    @Test fun parked_true_false() = go("parked", "Night Drive", "Next: Glass Harbour", false, 170_000, null, true, false, 0)
+    @Test fun parked_false_true() = go("parked", "Night Drive", "Next: Glass Harbour", false, 170_000, null, false, true, 0)
+    @Test fun parked_false_false() = go("parked", "Night Drive", "Next: Glass Harbour", false, 170_000, null, false, false, 0)
     private companion object {
         fun estimate(metres: Double, seconds: Long) = TravelEstimate.Builder(
             Distance.create(if (metres < 1000) metres else metres / 1000, if (metres < 1000) Distance.UNIT_METERS else Distance.UNIT_KILOMETERS),

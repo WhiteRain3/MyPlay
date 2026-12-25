@@ -12,9 +12,20 @@ from the code at 0.1.93 over a test map. The Auto DJ strip, the round button and
 - To pick another song: **turn, push, turn, push**. No page opens.
 - **Back** on the Auto DJ page moves it up into that place.
 
+## Driving and parked
+
+- **Driving:** the lyrics are never shown, so the place is normally empty but for the round button. Near a change the
+  strip appears there with **one title and one time**, as Auto DJ's page and Next up already do while driving. After a
+  "next" it adds a few fixed words ("Next again: change now"). No artist and nothing that scrolls.
+- **Parked:** the strip and the lyrics take turns, and the strip adds the artist.
+- The turn, the speed, calls, notices and alerts always come first.
+- The strip has its own condition. **The lyrics' rule (parked only) is not touched.**
+
+Pictures 1 to 6 are driving (52 km/h). 7, 7b and 8 are parked (0 km/h).
+
 ## Pictures
 
-1280x720. Each number has `-orbit-night` and `-orbit-day`. 1, 2, 3, 4, 6 and 7 also have `-deck-night` and `-deck-day`.
+1280x720. Each number has `-orbit-night` and `-orbit-day`. 1, 2, 3, 4, 6, 7 and 7b also have `-deck-night` and `-deck-day`.
 
 | Picture | Shows |
 |---|---|
@@ -24,7 +35,7 @@ from the code at 0.1.93 over a test map. The Auto DJ strip, the round button and
 | `4-mixing` | The mix, with its progress |
 | `5-new-song` | 4 seconds after the change |
 | `6-choosing` | Another next song, one title at a time |
-| `7-lyrics-before`, `8-lyrics-after` | The lyrics before and after a change (parked) |
+| `7-lyrics-before`, `7b-change-coming-parked`, `8-lyrics-after` | Parked: the lyrics, the strip in their place, the lyrics again |
 | `9-every-strip-night`, `-day` | Everything the strip can say |
 | `10-back-docks-night` | Back from the Auto DJ page |
 
@@ -57,7 +68,7 @@ again, then `node src/render.js <app/build/reports/dj-home> .`
 | Next pressed, song not loaded | "Changes as soon as it is ready", no time | As above | As above | Cuts the moment it is loaded | Same | As today |
 | Mixing, old song still leads | Mixing, title, progress, time | As above | Opens the strip: the choice is for after this mix | Ends the mix now: only the new song | Goes to the row below | As today |
 | Mixing, new song leads | The same | As above | As above | First 2 s: ends the mix only. After that: a normal next, for the song after | Change now | As today |
-| New song (4 s) | Its title and artist | As above | Opens the strip | First 2 s: nothing. After that: a normal next | Change now | As today |
+| New song (4 s) | "Now:" and its title; parked, the artist too | As above | Opens the strip | First 2 s: nothing. After that: a normal next | Change now | As today |
 | Choosing | One title, "2 of 5" | Next or previous title; stops at the ends | Takes it and closes | Closes, then a normal next | Change now | Closes, nothing changed |
 | Choosing, one turn back from the first | "Open Auto DJ" | Forward to the songs | Opens the page | As above | As above | Closes |
 | Paused | "Next: title", "Paused", while the ring is on it; else the button | As above | Opens the strip | Plays on, and mixes at the next good spot | Change now | As today |
@@ -78,7 +89,7 @@ It closes by itself after 8 seconds, as the sub's sheet does.
 | Map alert | It sits at the bottom, so both show. Its buttons have the knob first |
 | Lyrics off, or none for the song | The button in their place |
 | Drives off while lyrics show | They go at once, as today; the button takes their place |
-| Too narrow (under 240) | The button only; the corner still names the next song. From 240 to 360: title and time, no second line |
+| Too narrow (under 240) | The button only; the corner still names the next song. From 240 to 360: title and time only |
 | Long title | Smaller, then "…". The time is never cut |
 | Sub sheet, dial or music panel open | It has the knob. The strip stays visible under the sub's dimming but cannot be opened |
 | Another app full screen, or a split with no MyPlay home | No strip. "Next" and "next again" work the same |

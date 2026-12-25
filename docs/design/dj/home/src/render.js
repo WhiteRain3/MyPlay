@@ -12,12 +12,13 @@ const chev=(c,l)=>`<svg width="26" height="26" viewBox="0 0 24 24" fill="none" s
 const G={orbit:{x:580,y:50,w:492,h:72,r:18,cx:1000,cy:56,cs:72,cr:36},deck:{x:698,y:40,w:408,h:84,r:14,cx:1038,cy:40,cs:68,cr:14}};
 // What the strip says. lead: the small word before the title; right: the time.
 const S={
- coming:{lead:'Next:',title:'Glass Harbour',line:'Mira Sol',right:'0:18',bar:'next'},
- docked:{lead:'Next:',title:'Glass Harbour',line:'Mira Sol',right:'0:42',bar:'next'},
+ parked:{lead:'Next:',title:'Glass Harbour',line:'Mira Sol',right:'0:18',bar:'next'},
+ coming:{lead:'Next:',title:'Glass Harbour',line:'',right:'0:18',bar:'next'},
+ docked:{lead:'Next:',title:'Glass Harbour',line:'',right:'0:42',bar:'next'},
  asked:{lead:'Next:',title:'Glass Harbour',line:'Next again: change now',right:'0:06',bar:'next',strong:1},
  loading:{lead:'Next:',title:'Glass Harbour',line:'Changes as soon as it is ready',right:'',bar:'next',strong:1},
  mixing:{lead:'Mixing:',title:'Glass Harbour',line:'',right:'0:05',bar:'next',prog:.55},
- fresh:{lead:'',title:'Glass Harbour',line:'Mira Sol',right:'',bar:'now'},
+ fresh:{lead:'Now:',title:'Glass Harbour',line:'',right:'',bar:'now'},
  choosing:{lead:'',title:'Copper Sky',line:'2 of 5 · push to play next',choose:1},
  open:{lead:'',title:'Open Auto DJ',line:'Turn on for the songs',choose:1},
  none:{lead:'',title:'Looking for the next song',line:'',right:'',bar:'next'},
@@ -40,13 +41,13 @@ const page=(inner,img,css='')=>`<style>@font-face{font-family:RF;src:url(${font}
 (async()=>{const b=await chromium.launch(),p=await b.newPage({viewport:{width:1280,height:720}});
  const save=async(n,h)=>{await p.setContent(h);await p.evaluate(async()=>{await document.fonts.ready;for(const e of document.querySelectorAll(".fit"))for(let z=26;z>20&&e.scrollWidth>e.clientWidth;)e.style.fontSize=(z-=2)+"px"});await p.screenshot({path:`${out}/${n}.png`})};
  fs.mkdirSync(out,{recursive:true});
- const shots=[['1-idle','idle',null,.783],['2-change-coming','now','coming',.783],['3-next-pressed','now','asked',.733],['4-mixing','mix','mixing',null],['5-new-song','new','fresh',.86],['6-choosing','idle','choosing',.783],['7-lyrics-before','lyr1','lyrics',.783],['8-lyrics-after','lyr2','lyrics',.86]];
+ const shots=[['1-idle','idle',null,.783],['2-change-coming','now','coming',.783],['3-next-pressed','now','asked',.733],['4-mixing','mix','mixing',null],['5-new-song','new','fresh',.86],['6-choosing','idle','choosing',.783],['7-lyrics-before','lyr1','lyrics',.783],['7b-change-coming-parked','parked','parked',.783],['8-lyrics-after','lyr2','lyrics',.86]];
  for(const look of ['orbit','deck'])for(const t of ['night','day'])for(const [n,bs,k,m] of shots){
   if(look==='deck'&&(n[0]==='5'||n[0]==='8'))continue;
   const c=C[t],g=G[look];
   await save(`${n}-${look}-${t}`,page((k==='lyrics'?'':k?strip(k,look,c,g,k==='choosing'):chip(look,c,g))+mark(look,c,m),`${base}/${bs}-${look}-${t}.png`))}
  for(const t of ['night','day']){const c=C[t],bg=t==='night'?'#1D2433':'#E4DFD2';
-  const rows=[['Change coming (last 20 s)','coming'],['Ring on it','coming',1],['Next pressed','asked'],['Next pressed, song not loaded yet','loading'],['Mixing','mixing'],['New song, 4 s','fresh'],['Choosing: turn','choosing',1],['Choosing: one turn back','open',1],['No next song yet','none'],['Paused','paused']];
+  const rows=[['Change coming, driving','coming'],['Change coming, parked: the artist too','parked'],['Next pressed (and the ring on it)','asked',1],['Next pressed, song not loaded yet','loading'],['Mixing','mixing'],['New song, 4 s','fresh'],['Choosing: turn','choosing',1],['Choosing: one turn back','open',1],['No next song yet','none'],['Paused','paused']];
   await save(`9-every-strip-${t}`,page(rows.map(([l,k,r],i)=>{const x=i%2?690:70,y=66+Math.floor(i/2)*128;return `<div style="position:absolute;left:${x}px;top:${y-32}px;font-size:19px;font-weight:600;color:${c.sec}">${l}</div>`+strip(k,'orbit',c,{...G.orbit,x,y:y+4},r)}).join(''),null,`background:${bg}`))}
  // Back from the Auto DJ page: three moments.
  const pg=b64(repo+'/docs/design/dj/built/orbit-driving-night.png','image/png'),hm=b64(`${base}/idle-orbit-night.png`,'image/png'),c=C.night,g=G.orbit;
