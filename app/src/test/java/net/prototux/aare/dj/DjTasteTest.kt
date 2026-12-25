@@ -100,6 +100,38 @@ class DjTasteTest {
         assertEquals("a thumb up means what it says", said(0.0, true).lean().move(Move.DROP), said(null, true).lean().move(Move.DROP), 0.02)
     }
 
+    @Test fun `a bad mix is blamed on the mix, never on the song or its artist`() {
+        val h = DjHistory(File(temp.root, "history"))
+        val b = song("b", "y")
+        val artist = h.names.artist("y")!!
+        val how = traits(ways[0]) + mapOf(Traits.GAP to 0.5, Traits.KEYS to 0.33, Traits.song(b.id) to 0.3, artist to 0.2, Traits.DOUBT to 0.1)
+        val ids = List(3) { h.add(it.toLong(), "a$it", b.id, Move.DROP, 16, how) }
+        ids.forEach { h.rate(it, DjMix.Rating.DOWN) }
+        val disliked = h.taste()
+        assertTrue("a plain thumb down is a little about the song", disliked.song(b.id, "y") > 0.01)
+        assertEquals(0, h.learned().badMixes)
+        ids.forEach { h.rate(it, DjMix.Rating.BAD_MIX) }
+        val t = h.taste()
+        assertEquals(0.0, t.song(b.id, "y"), 0.0)
+        assertTrue("that change is not made again soon", t.of("a0", b.id) > 5)
+        assertTrue("beats that may be off are trusted less", t.lean().doubt(1.0) > disliked.lean().doubt(1.0) + 0.05)
+        val lean = t.lean()
+        val same = lean.bad(Move.DROP, 0.5, 0.33)
+        assertTrue("$same", same > 0.5 && same <= DjTaste.MOST_BAD)
+        assertTrue("songs unlike these", lean.bad(Move.DROP, 0.0, 1.0) < 0.1 * same)
+        assertEquals("another move", 0.0, lean.bad(Move.CUT, 0.5, 0.33), 0.0)
+        assertEquals("a plain thumb down has none of it", 0.0, disliked.lean().bad(Move.DROP, 0.5, 0.33), 0.0)
+        val l = h.learned()
+        assertEquals(listOf(3, 3, 0), listOf(l.thumbs, l.badMixes, l.lessOften))
+        // The same when read again from the phone's storage; taken back, nothing is left.
+        val again = DjHistory(File(temp.root, "history"))
+        assertEquals(l, again.learned())
+        assertTrue(again.recent().all { it.rating == DjMix.Rating.BAD_MIX })
+        ids.forEach { again.rate(it, DjMix.Rating.NONE) }
+        assertEquals(0.0, again.taste().lean().bad(Move.DROP, 0.5, 0.33), 0.0)
+        assertEquals(0, again.learned().thumbs)
+    }
+
     @Test fun `what was said long ago counts less`() {
         val day = 24 * 60 * 60_000L
         val said = List(10) { Thumb("mix:$it", 0, false, 1.0, traits(ways[9])) }

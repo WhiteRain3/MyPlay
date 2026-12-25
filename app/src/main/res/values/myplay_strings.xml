@@ -299,6 +299,7 @@
     <string name="myplay_dj_mix_less" translatable="false">%1$s: less often</string>
     <string name="myplay_dj_song_more" translatable="false">Song: more often</string>
     <string name="myplay_dj_song_less" translatable="false">Song: less often</string>
+    <string name="myplay_dj_bad_mix" translatable="false">Bad mix noted · song kept</string>
     <string name="myplay_dj_taken_back" translatable="false">Taken back</string>
     <string name="myplay_dj_simple" translatable="false">Simple mix</string>
     <string name="myplay_dj_not_checked" translatable="false">not checked yet</string>

@@ -85,7 +85,7 @@ interface DjControls {
     fun mixNow()
     /** One style longer (1) or shorter (-1). */
     fun turnStyle(step: Int)
-    /** Thumb up or down for the mix or the song; the same again soon takes it back. */
+    /** Thumb up or down for the mix or the song; down twice soon: the mix was badly made; up after either takes it back. */
     fun thumb(up: Boolean) {}
     /** Of the songs offered: this one next; not this one. */
     fun choose(id: String) {}

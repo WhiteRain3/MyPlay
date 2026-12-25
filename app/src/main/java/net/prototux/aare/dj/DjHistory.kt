@@ -8,7 +8,8 @@ import kotlin.math.max
 data class DjMix(val id: Long, val time: Long, val from: String, val to: String, val move: Move, val beats: Int, val rating: Rating = Rating.NONE,
     /** What it was like ([Traits]); empty for one made by an older version. */
     internal val traits: Map<String, Double> = emptyMap()) {
-    enum class Rating { UP, DOWN, NONE }
+    /** [BAD_MIX]: badly made, which is not about its songs; [DOWN]: not liked. */
+    enum class Rating { UP, DOWN, NONE, BAD_MIX }
 }
 
 /**
@@ -31,7 +32,7 @@ class DjHistory(private val file: File) {
         if (rating == DjMix.Rating.NONE || m == null) thumbs.remove(Thumb.MIX + id) else thumbs.put(said(m, System.currentTimeMillis()))
     }
 
-    private fun said(m: DjMix, time: Long) = Thumb(Thumb.MIX + m.id, time, m.rating == DjMix.Rating.UP, 1.0, m.traits.ifEmpty { Traits.of(m.move, m.beats) }, m.from, m.to)
+    private fun said(m: DjMix, time: Long) = Thumb(Thumb.MIX + m.id, time, m.rating == DjMix.Rating.UP, 1.0, m.traits.ifEmpty { Traits.of(m.move, m.beats) }, m.from, m.to, m.rating == DjMix.Rating.BAD_MIX)
 
     /** A thumb for a song: it plays more often, or less. A [new] one counts a bit more. */
     fun rateSong(song: DjSong, rating: DjMix.Rating, new: Boolean = false) = synchronized(LOCK) {
@@ -39,6 +40,12 @@ class DjHistory(private val file: File) {
         if (rating == DjMix.Rating.NONE) thumbs.remove(key)
         else thumbs.put(Thumb(key, System.currentTimeMillis(), rating == DjMix.Rating.UP, if (new) 1.5 else 1.0, listOfNotNull(Traits.song(song.id) to 1.0, names.artist(song.artist)?.let { it to 1.0 }).toMap()))
     }
+
+    /** What was said of a song so far, for [putBack]. */
+    internal fun saidOf(song: DjSong): Thumb? = synchronized(LOCK) { thumbs.all().lastOrNull { it.key == Thumb.SONG + song.id } }
+
+    /** As if nothing had been said of [song] since [saidOf] gave [was]. */
+    internal fun putBack(song: DjSong, was: Thumb?) = synchronized(LOCK) { if (was == null) thumbs.remove(Thumb.SONG + song.id) else thumbs.put(was) }
 
     /** The songs with a thumb, by [DjSong.id]. */
     fun ratedSongs(): Map<String, DjMix.Rating> = synchronized(LOCK) { thumbs.all() }.filter { it.aboutSong }
