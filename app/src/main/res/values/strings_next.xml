@@ -915,7 +915,7 @@
     <string name="next_dj_today_label" translatable="false">Today</string>
     <string name="next_dj_yesterday_label" translatable="false">Yesterday</string>
     <string name="next_dj_thumb_up_label" translatable="false">Good mix</string>
-    <string name="next_dj_thumb_down_label" translatable="false">Bad mix</string>
+    <string name="next_dj_thumb_down_label" translatable="false">Not my kind of mix</string>
     <string name="next_dj_thumbs_help" translatable="false">Your thumbs stay on this phone and shape later mixes</string>
     <string name="next_dj_clear_history_label" translatable="false">Clear mix history</string>
     <string name="next_dj_clear_history_help" translatable="false">Your thumbs go too, so mixes stop leaning on them</string>
@@ -1097,4 +1097,11 @@
     <string name="next_dj_twins_all_help" translatable="false">Still only one of them plays</string>
     <string name="next_dj_twins_all_button_label" translatable="false">Use all</string>
     <string name="next_dj_rough_help" translatable="false">Safe mixes only until re-checked</string>
+    <!-- Badly made mixes (two thumbs down in the car) -->
+    <string name="next_dj_bad_mix_label" translatable="false">Badly made</string>
+    <plurals name="next_dj_learned_bad_label" translatable="false">
+        <item quantity="one">%1$d badly made mix</item>
+        <item quantity="other">%1$d badly made mixes</item>
+    </plurals>
+    <string name="next_dj_learned_bad_help" translatable="false">About the mixing only: the songs kept their thumbs</string>
 </resources>

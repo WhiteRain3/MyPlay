@@ -18,7 +18,9 @@ enum class Spot { DROP, PHRASE, OUTRO, BAR }
  * One thing the owner said of a mix or a song, or a hint of it: [traits] is what it was like (see [Traits]), [weight]
  * how much it counts, [key] what it is about; of the same key the last word counts. [from] and [to]: that very change.
  */
-internal data class Thumb(val key: String, val time: Long, val up: Boolean, val weight: Double, val traits: Map<String, Double>, val from: String? = null, val to: String? = null) {
+internal data class Thumb(val key: String, val time: Long, val up: Boolean, val weight: Double, val traits: Map<String, Double>, val from: String? = null, val to: String? = null,
+    /** The mix was badly made: that says nothing of the songs, nor of their artists. */
+    val bad: Boolean = false) {
     val aboutMix get() = key.startsWith(MIX)
     val aboutSong get() = key.startsWith(SONG)
 
@@ -115,13 +117,13 @@ internal class DjThumbs(private val file: File) {
         runCatching {
             file.parentFile?.mkdirs()
             val part = File.createTempFile("new", null, file.parentFile)
-            part.writeText(keep.joinToString("") { t -> "${t.key} ${t.time} ${if (t.up) 1 else 0} ${t.weight} ${t.from ?: "-"} ${t.to ?: "-"} ${write(t.traits)}\n" })
+            part.writeText(keep.joinToString("") { t -> "${t.key} ${t.time} ${if (t.up) 1 else 0} ${t.weight} ${t.from ?: "-"} ${t.to ?: "-"} ${write(t.traits)}${if (t.bad) " bad" else ""}\n" })
             if (!part.renameTo(file)) part.delete()
         }
     }
 
     private fun parse(line: String): Thumb? = runCatching {
-        line.split(' ').let { Thumb(it[0], it[1].toLong(), it[2] == "1", it[3].toDouble(), traits(it[6]), it[4].takeIf { s -> s != "-" }, it[5].takeIf { s -> s != "-" }) }
+        line.split(' ').let { Thumb(it[0], it[1].toLong(), it[2] == "1", it[3].toDouble(), traits(it[6]), it[4].takeIf { s -> s != "-" }, it[5].takeIf { s -> s != "-" }, it.getOrNull(7) == "bad") }
     }.getOrNull()
 
     companion object {
@@ -133,7 +135,14 @@ internal class DjThumbs(private val file: File) {
 }
 
 /** How much more or less one way to mix costs, by the owner's thumbs; for [TransitionPlanner]. */
-class Lean internal constructor(private val of: Map<String, Double>) {
+class Lean internal constructor(private val of: Map<String, Double>, private val bad: List<Bad> = emptyList()) {
+    /** A mix that was badly made, between songs so far apart in speed and key ([Traits.gap], [Traits.keys]). */
+    internal class Bad(val move: Move, val gap: Double, val keys: Double, val weight: Double)
+
+    /** More for what was badly made between two songs like these; only ever a cost, so that any other way comes first. */
+    fun bad(move: Move, gap: Double, keys: Double): Double =
+        min(DjTaste.MOST_BAD, bad.sumOf { b -> if (b.move != move) 0.0 else DjTaste.MOST * b.weight * exp(-((gap - b.gap) / 0.25).pow(2) - ((keys - b.keys) / 0.35).pow(2)) })
+
     /** Never more than [DjTaste.MOST] either way: less than between a good and a poor place, so that a liking never leads into a clash. */
     fun cost(move: Move, beats: Int, spot: Spot): Double {
         if (of.isEmpty()) return 0.0
@@ -167,7 +176,8 @@ class Lean internal constructor(private val of: Map<String, Double>) {
  * counts less and less. Everything is on this phone.
  */
 class DjTaste private constructor(private val pairs: Map<Pair<String, String>, Double>, private val means: Map<String, Double>, private val doubts: Map<String, Double>,
-    private val seen: Map<String, Int>, private val thumbs: Int, private val rated: Map<String, Boolean>, private val names: DjNames? = null) {
+    private val seen: Map<String, Int>, private val thumbs: Int, private val rated: Map<String, Boolean>, private val names: DjNames? = null,
+    private val bad: List<Lean.Bad> = emptyList(), private val badMixes: Int = 0) {
     /** What going from one song to the other costs more, or less, by what was said of just that. */
     fun of(from: String, to: String): Double = pairs[from to to] ?: 0.0
 
@@ -191,15 +201,15 @@ class DjTaste private constructor(private val pairs: Map<Pair<String, String>, D
 
     /** For [TransitionPlanner]. With [tries], it now and then leans another way where little is known yet, to find out. */
     fun lean(tries: Random? = null): Lean {
-        if (tries == null) return if (means.isEmpty()) Lean.NONE else Lean(means.filterKeys(::ofMixes).mapValues { -SCALE * it.value })
-        return Lean((KINDS + means.keys.filter(::ofMixes)).associateWith { k -> -SCALE * (get(k) + EXPLORE * (doubts[k] ?: prior(k)) * tries.normal()) })
+        if (tries == null) return if (means.isEmpty()) Lean.NONE else Lean(means.filterKeys(::ofMixes).mapValues { -SCALE * it.value }, bad)
+        return Lean((KINDS + means.keys.filter(::ofMixes)).associateWith { k -> -SCALE * (get(k) + EXPLORE * (doubts[k] ?: prior(k)) * tries.normal()) }, bad)
     }
 
     /** In plain sight, for the phone's page. */
     fun learned(): DjLearned {
         val all = Habit.entries.mapNotNull { h -> val m = get(h.trait); if ((seen[h.trait] ?: 0) < SEEN || abs(m) < SURE) null else Learnt(h, (abs(m) / 1.5).coerceAtMost(1.0).toFloat()) to (m > 0) }
         return DjLearned(thumbs, all.filter { it.second }.map { it.first }.sortedByDescending { it.strength }, all.filter { !it.second }.map { it.first }.sortedByDescending { it.strength },
-            rated.count { it.value }, rated.count { !it.value })
+            rated.count { it.value }, rated.count { !it.value }, badMixes)
     }
 
     private fun get(trait: String) = means[trait] ?: 0.0
@@ -211,6 +221,8 @@ class DjTaste private constructor(private val pairs: Map<Pair<String, String>, D
         private const val UP = -1.0
         /** The most a way to mix can win or lose: less than between a good and a poor place for it. */
         const val MOST = 0.6
+        /** The most that what was badly made between songs like these adds to that. */
+        const val MOST_BAD = 1.2
         private const val SCALE = 0.4
         /** How far it strays from what it knows, to try things: a third of what it is unsure of. */
         private const val EXPLORE = 0.35
@@ -241,6 +253,8 @@ class DjTaste private constructor(private val pairs: Map<Pair<String, String>, D
         private fun fair(t: Thumb): Thumb {
             if (t.up || !t.aboutMix) return t
             val doubt = t.traits[Traits.DOUBT] ?: if (EXACT.any { t.traits.containsKey(it) }) 0.8 else 0.4
+            // Said outright that it was badly made: the beats are less to be trusted than thought, the move has its share, the songs none.
+            if (t.bad) return t.copy(traits = t.traits.filterKeys(::ofMixes).mapValues { (k, x) -> if (k.startsWith("move:") || k.startsWith("at:")) x * maxOf(0.5, 1 - doubt) else x } + (Traits.DOUBT to maxOf(0.5, doubt)))
             return t.copy(traits = t.traits.mapValues { (k, x) -> if (k.startsWith("move:") || k.startsWith("at:")) x * (1 - doubt) else x } + (Traits.DOUBT to doubt))
         }
         private val EXACT = listOf(Move.DROP, Move.BASS_SWAP, Move.LONG, Move.CUT).map(Traits::move)
@@ -274,10 +288,16 @@ class DjTaste private constructor(private val pairs: Map<Pair<String, String>, D
                 }
                 if (moved < 1e-4) break
             }
+            val bad = use.withIndex().filter { it.value.bad }.mapNotNull { (i, t) ->
+                val move = Move.entries.firstOrNull { t.traits.containsKey(Traits.move(it)) }
+                val gap = t.traits[Traits.GAP]
+                val keys = t.traits[Traits.KEYS]
+                if (move == null || gap == null || keys == null) null else Lean.Bad(move, gap, keys, weight[i])
+            }
             val told = use.filter { !it.key.startsWith(Thumb.HINT) }
             return DjTaste(pairs, names.withIndex().associate { it.value to m[it.index] }, names.withIndex().associate { it.value to 1 / sqrt(curve[it.index]) },
                 told.flatMap { t -> t.traits.filterValues { it >= 0.3 }.keys }.groupingBy { it }.eachCount(),
-                told.size, said.filter { it.aboutSong }.associate { it.key.removePrefix(Thumb.SONG) to it.up }, called)
+                told.size, said.filter { it.aboutSong }.associate { it.key.removePrefix(Thumb.SONG) to it.up }, called, bad, told.count { it.bad })
         }
     }
 }
@@ -294,8 +314,9 @@ enum class Habit(internal val trait: String) {
 /** [strength]: 0..1. */
 data class Learnt(val habit: Habit, val strength: Float)
 
-/** What Auto DJ has learned from [thumbs] thumbs: the strongest first. [moreOften] and [lessOften]: songs with a thumb. */
-data class DjLearned(val thumbs: Int, val likes: List<Learnt>, val dislikes: List<Learnt>, val moreOften: Int, val lessOften: Int)
+/** What Auto DJ has learned from [thumbs] thumbs: the strongest first. [moreOften] and [lessOften]: songs with a thumb.
+ * [badMixes]: how many of the thumbs said that a mix was badly made, which is not about its songs. */
+data class DjLearned(val thumbs: Int, val likes: List<Learnt>, val dislikes: List<Learnt>, val moreOften: Int, val lessOften: Int, val badMixes: Int = 0)
 
 /**
  * The songs that were on the phone when this was first asked, by nameless ids: they are not new, whether played or not.

@@ -149,6 +149,7 @@ internal fun BoxScope.ThumbNote(t: Thumbed, c: DjColours, cards: Boolean) {
     val shape = if (cards) RoundedCornerShape(14.dp) else CircleShape
     val what = when {
         t.undone -> stringResource(R.string.myplay_dj_taken_back)
+        t.bad -> stringResource(R.string.myplay_dj_bad_mix)
         t.move == null -> stringResource(if (t.up) R.string.myplay_dj_song_more else R.string.myplay_dj_song_less)
         else -> stringResource(if (t.up) R.string.myplay_dj_mix_noted else R.string.myplay_dj_mix_less, stringResource(if (t.simple || t.move == Move.FADE) R.string.myplay_dj_simple else moveName(t.move)))
     }

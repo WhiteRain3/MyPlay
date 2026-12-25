@@ -5,6 +5,7 @@ import android.text.format.DateUtils
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -19,8 +20,10 @@ import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.Headphones
 import androidx.compose.material.icons.outlined.ThumbDown
 import androidx.compose.material.icons.outlined.ThumbUp
+import androidx.compose.material.icons.outlined.ReportProblem
 import androidx.compose.material.icons.rounded.ThumbDown
 import androidx.compose.material.icons.rounded.ThumbUp
+import androidx.compose.material.icons.rounded.ReportProblem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
@@ -207,19 +210,28 @@ private fun DjMixRow(m: DjMix, from: String, to: String, canHear: Boolean, hear:
     val time = DateUtils.formatDateTime(ctx, m.time, DateUtils.FORMAT_SHOW_TIME)
     val up = m.rating == DjMix.Rating.UP
     val down = m.rating == DjMix.Rating.DOWN
+    val bad = m.rating == DjMix.Rating.BAD_MIX
     val upWord = stringResource(R.string.next_dj_thumb_up_label)
     val downWord = stringResource(R.string.next_dj_thumb_down_label)
+    val badWord = stringResource(R.string.next_dj_bad_mix_label)
+    // Badly made says so in words too, not by colour alone; the songs keep their own thumbs.
     NextRow("$from → $to", note = RowNote.Help("$time · ${djMoveLine(ctx, m.move, m.beats)}"),
+        tag = if (bad) ({ NextTag(badWord, TagKind.WARN, Icons.Outlined.ReportProblem) }) else null,
         onClick = if (canHear) hear else null,
         lead = { Box(Modifier.size(NextSpace.IconDisc), contentAlignment = androidx.compose.ui.Alignment.Center) {
             Icon(Icons.Outlined.GraphicEq, null, tint = NextColors.Text2)
         } }) {
-        IconButton({ rate(if (up) DjMix.Rating.NONE else DjMix.Rating.UP) }, Modifier.testTag("dj-up-${m.id}")) {
-            Icon(if (up) Icons.Rounded.ThumbUp else Icons.Outlined.ThumbUp, upWord, tint = if (up) NextColors.Ok else NextColors.Text3)
-        }
-        Spacer(Modifier.width(2.dp))
-        IconButton({ rate(if (down) DjMix.Rating.NONE else DjMix.Rating.DOWN) }, Modifier.testTag("dj-down-${m.id}")) {
-            Icon(if (down) Icons.Rounded.ThumbDown else Icons.Outlined.ThumbDown, downWord, tint = if (down) NextColors.Warn else NextColors.Text3)
+        // The three side by side, without the row's wide gaps, so the songs' names keep their room.
+        Row {
+            IconButton({ rate(if (up) DjMix.Rating.NONE else DjMix.Rating.UP) }, Modifier.testTag("dj-up-${m.id}")) {
+                Icon(if (up) Icons.Rounded.ThumbUp else Icons.Outlined.ThumbUp, upWord, tint = if (up) NextColors.Ok else NextColors.Text3)
+            }
+            IconButton({ rate(if (down) DjMix.Rating.NONE else DjMix.Rating.DOWN) }, Modifier.testTag("dj-down-${m.id}")) {
+                Icon(if (down) Icons.Rounded.ThumbDown else Icons.Outlined.ThumbDown, downWord, tint = if (down) NextColors.Warn else NextColors.Text3)
+            }
+            IconButton({ rate(if (bad) DjMix.Rating.NONE else DjMix.Rating.BAD_MIX) }, Modifier.testTag("dj-bad-${m.id}")) {
+                Icon(if (bad) Icons.Rounded.ReportProblem else Icons.Outlined.ReportProblem, badWord, tint = if (bad) NextColors.Warn else NextColors.Text3)
+            }
         }
     }
 }

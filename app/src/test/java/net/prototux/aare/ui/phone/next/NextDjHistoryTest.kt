@@ -64,6 +64,23 @@ class NextDjHistoryTest {
         rule.waitUntil(5_000) { h.recent().last().rating == DjMix.Rating.DOWN }
     }
 
+    @Test fun badlyMadeIsItsOwnKind() {
+        val h = history()
+        val first = h.recent().last()
+        rule.setDjContent { NextDjHistoryPage({ h }, { songs }, MutableStateFlow(DjPreviewState()), { _, _, _ -> }, {}) }
+        rule.onNodeWithTag("dj-bad-${first.id}").performClick()
+        rule.waitUntil(5_000) { h.recent().last().rating == DjMix.Rating.BAD_MIX }
+        // Said in a word, not by colour alone.
+        rule.waitUntil(5_000) { rule.onAllNodes(hasText("Badly made")).fetchSemanticsNodes().isNotEmpty() }
+        // A thumb up afterwards replaces it; the same button again clears it.
+        rule.onNodeWithTag("dj-up-${first.id}").performClick()
+        rule.waitUntil(5_000) { h.recent().last().rating == DjMix.Rating.UP }
+        rule.onNodeWithTag("dj-bad-${first.id}").performClick()
+        rule.waitUntil(5_000) { h.recent().last().rating == DjMix.Rating.BAD_MIX }
+        rule.onNodeWithTag("dj-bad-${first.id}").performClick()
+        rule.waitUntil(5_000) { h.recent().last().rating == DjMix.Rating.NONE }
+    }
+
     @Test fun aMixCanBeHeardAgain() {
         val h = history()
         val heard = mutableListOf<Pair<DjSong, DjSong>>()

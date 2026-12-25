@@ -223,6 +223,16 @@ class AutoDjScreenTest {
         rule.onNodeWithText("Taken back").assertExists()
     }
 
+    private fun badMix(night: Boolean, deck: Boolean, name: String) {
+        show(mixing.copy(move = Move.BASS_SWAP, moveBeats = 16, thumbed = Thumbed(up = false, move = Move.BASS_SWAP, bad = true)), night = night, deck = deck, withRoute = true)
+        rule.onNodeWithText("Bad mix noted · song kept").assertExists()
+        shot(name)
+    }
+    @Test fun `a bad mix is noted, by night`() = badMix(true, false, "thumb-bad-mix")
+    @Test fun `a bad mix is noted, by day`() = badMix(false, false, "thumb-bad-mix-day")
+    @Test fun `a bad mix is noted on DECK, by night`() = badMix(true, true, "thumb-bad-mix-deck")
+    @Test fun `a bad mix is noted on DECK, by day`() = badMix(false, true, "thumb-bad-mix-deck-day")
+
     @Test fun `next up - turn chooses, push takes it, down is not this one, Back leaves`() {
         val state = show(offered, withRoute = true)
         engine.performKeyInput { pressKey(Key.DirectionRight) }
