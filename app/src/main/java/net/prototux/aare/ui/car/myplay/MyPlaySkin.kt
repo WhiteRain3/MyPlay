@@ -134,6 +134,8 @@ data class TripSlot(
 data class SongSlot(
     val title: String, val subtitle: String, val playing: Boolean, val art: Bitmap?,
     val positionMs: Long = 0, val durationMs: Long = 0, val updatedAtMs: Long = 0,
+    /** DJ-5: how far into the song (0..1) Auto DJ's next mix starts; null: none. */
+    val mixAt: Float? = null,
 )
 
 /** DE-1: one place of the dial as drawn: what it opens, its name, and its icon or the app's. */
@@ -194,6 +196,8 @@ data class MusicPage(
     val transport: MediaTransport,
     /** LY-1: offer the Lyrics stop (parked, a song playing). */
     val lyrics: Boolean = false,
+    /** DJ-5: Auto DJ can go on with this song ([PANEL_DJ], in the music panel). */
+    val dj: Boolean = false,
 )
 
 /** N7: one level of a music app's library, as the skin draws it. */
@@ -249,6 +253,7 @@ const val PANEL_PREV = "panel_prev"
 const val PANEL_PLAY = "panel_play"
 const val PANEL_NEXT = "panel_next"
 const val PANEL_APP = "panel_app"
+const val PANEL_DJ = "panel_dj"
 
 /** What the home screen's slots show; null where there is nothing (no route, no song). */
 data class HomeSlots(val turn: TurnSlot?, val trip: TripSlot?, val song: SongSlot?) {
@@ -531,6 +536,15 @@ interface MyPlaySkin {
 
     /** DJ: its screens are laid out at 1280x720 and brought to the car's size as the rest of the look is. */
     @Composable fun DjScaled(content: @Composable () -> Unit) = content()
+
+    /**
+     * DJ-5: Auto DJ's place on the home ([DjStripFace]): the strip, at most [room] wide, or its round button. [ringed]: the
+     * knob's ring is on it; [tap] as there; [on] goes on the drawn shape. By default none is drawn, and the engine offers none.
+     */
+    @Composable fun DjHomeStrip(strip: DjStrip, room: Dp, ringed: Boolean, tap: (Int) -> Unit, on: Modifier) = Unit
+
+    /** DJ-5: the outline the lyrics get in that place, while Auto DJ plays, when the knob's ring is on them. */
+    @Composable fun Modifier.djLyricsFocus(ringed: Boolean): Modifier = this
 
     /** LY-3: the home's lyrics card, [width] wide; the default draws [LyricsCard] in the artwork's colours, else the tokens'. */
     @Composable fun HomeLyrics(card: HomeLyricCard, width: Dp, modifier: Modifier) {

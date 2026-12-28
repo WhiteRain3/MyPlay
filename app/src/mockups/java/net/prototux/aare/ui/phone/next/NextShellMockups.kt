@@ -387,6 +387,8 @@ class NextShellMockups {
         }
     }
 
+    @Test fun carLyrics() = paparazzi.snapshot { Page("car/lyrics") { NextLyricsPage() } }
+
     @Test fun appsDjNoMusic() = paparazzi.snapshot { Page("apps/dj") { NextDjPage(MockDjSongs(false), refresh = {}) } }
     @Test fun moreProblemsNone() = paparazzi.snapshot { Page("more/diagnostics/problems") { NextProblemsPage(MockProblems(0)) } }
     @Test fun moreProblemsOpen() = paparazzi.snapshot {

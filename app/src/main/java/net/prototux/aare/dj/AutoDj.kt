@@ -92,6 +92,9 @@ class AutoDj(private val mixer: Mixer) {
     /** Seconds in which the playing deck's sound still goes back to normal. */
     private var easing = 0.0
 
+    /** The deck the last song is still leaving, for a hundredth of a second after a [cut]. */
+    private var leaving: Deck? = null
+
     /** The deck [now] plays on. */
     val deck: Deck get() = if (mixing && told) spare else lead
     val position: Double get() = deck.position
@@ -112,6 +115,7 @@ class AutoDj(private val mixer: Mixer) {
     fun start(song: LoadedSong, at: Double = song.analysis?.start ?: 0.0) {
         own(song)
         dropMove()
+        leaving = null
         spare.load(null)
         lead.load(song, at)
         lead.play()
@@ -155,14 +159,46 @@ class AutoDj(private val mixer: Mixer) {
     }
 
     /**
-     * Mix into the next song at the next good place. Asked again, or while a mix still leads up to its handover: on the
-     * next bar. Does nothing with nothing queued, or once the next song has the lead.
+     * Mix into the next song at the next good place. Asked again, or while a mix still leads up to its handover: a [cut].
+     * Does nothing with nothing queued, or once the next song has the lead.
      */
     fun mixNow() {
-        if (mixing) { mover?.hurry(); return }
-        if (next == null || soon == Soon.NOW) return
-        soon = if (asked) Soon.NOW else Soon.GOOD_SPOT
+        if (mixing) { if (!told) cut(); return }
+        if (next == null) return
+        if (asked) return cut()
+        soon = Soon.GOOD_SPOT
         replan()
+    }
+
+    /**
+     * On to the next song at once, without a mix: the one playing is gone within a hundredth of a second. A mix that
+     * runs is over then, and the next song goes on from where it is.
+     */
+    fun cut() {
+        val b = next
+        if (b == null && !mixing || !playing) return
+        val old = lead
+        val new = spare
+        val had = mixing && told
+        if (!mixing) new.load(b, b?.analysis?.start ?: 0.0)
+        // Nothing was mixed, as far as anybody listens.
+        mixing = false
+        if (!had) tell()
+        old.pause()
+        new.endLoop()
+        new.play()
+        leaving = old
+        mixer.hush()
+        settle(new)
+    }
+
+    /** The song that leaves has faded out. */
+    private fun left() {
+        val d = leaving ?: return
+        if (d.sounding) return
+        leaving = null
+        d.load(null)
+        tidy()
     }
 
     /** Seconds heard until the next song takes the lead; NaN when that is not known, or over. */
@@ -179,7 +215,6 @@ class AutoDj(private val mixer: Mixer) {
         val p = plan ?: return null
         val t = p.by
         return when {
-            soon == Soon.NOW || mover?.hurried == true -> MixPlace.BAR
             t?.move == Move.DROP -> MixPlace.DROP
             t != null -> if (t.phrase) MixPlace.PHRASE else MixPlace.BAR
             p.matched -> MixPlace.PHRASE
@@ -196,6 +231,7 @@ class AutoDj(private val mixer: Mixer) {
     /** Silence at once, and both decks empty. */
     fun stop() {
         dropMove()
+        leaving = null
         last = null
         mixer.a.load(null)
         mixer.b.load(null)
@@ -219,6 +255,7 @@ class AutoDj(private val mixer: Mixer) {
 
     /** Leaves the decks as they are, for [TwoDecks]. */
     internal fun letGo(): Left {
+        leaving?.let { leaving = null; it.load(null) }
         val l = Left(lead, next, mixing, progress, plan?.perBeat ?: 1.0, playing)
         // The lock stays: the hand goes on from it.
         mixer.send = 0f
@@ -351,6 +388,7 @@ class AutoDj(private val mixer: Mixer) {
             if (playing && mixing) { mover?.let { k = it.upTo(k) }; steer(k) }
             if (playing && !mixing && easing > 0) ease(k)
             mixer.render(out, k, done, each)
+            left()
             if (playing && mixing) { mixFrames += k; if (progress >= 1) finish() }
             if (playing && !mixing && lead.ended) over()
             done += k
@@ -391,6 +429,7 @@ class AutoDj(private val mixer: Mixer) {
         p.by?.let { return begin(p, it, b) }
         if (canMove()) { fellBack++; if (late) tooLate++ }
         simply = whySimple()
+        leaving = null
         lead.speed(lead.speed) // held through the mix
         spare.load(b, p.entry)
         if (p.matched) {
@@ -411,6 +450,7 @@ class AutoDj(private val mixer: Mixer) {
 
     private fun begin(p: MixPlan, t: Transition, b: LoadedSong) {
         simply = null
+        leaving = null
         mover = Mover(mixer, lead, spare, t).also { it.begin(b) }
         mixing = true
         told = false
@@ -440,10 +480,16 @@ class AutoDj(private val mixer: Mixer) {
     private fun finish() {
         if (!told) tell()
         plan?.by?.move.let { row = if (it == last) row + 1 else 1; last = it }
-        dropMove()
         lead.load(null)
-        lead = spare
+        settle(spare)
+    }
+
+    /** [on] plays by itself from now on. */
+    private fun settle(on: Deck) {
+        dropMove()
+        lead = on
         hands = null
+        easing = 0.0
         lead.low = 1f; lead.mid = 1f; lead.high = 1f; lead.filter = 0f
         // Back to its own speed, too slowly to be noticed.
         lead.speed(1.0, EASE)

@@ -1104,4 +1104,12 @@
         <item quantity="other">%1$d badly made mixes</item>
     </plurals>
     <string name="next_dj_learned_bad_help" translatable="false">About the mixing only: the songs kept their thumbs</string>
+    <!-- DJ-5: Auto DJ on the car's home -->
+    <string name="next_dj_home_label" translatable="false">Auto DJ on the home screen</string>
+    <string name="next_dj_home_help" translatable="false">Shows the mix coming up, in the lyrics\' place</string>
+    <string name="next_dj_home_info" translatable="false">Near a change: a strip with the next song shows shortly before each mix. Always: it stays up, with the next song and the time. Off: no strip; the corner shows the artist. Next and next again still work.</string>
+    <string name="next_dj_home_near_label" translatable="false">Near a change</string>
+    <string name="next_dj_home_always_label" translatable="false">Always</string>
+    <string name="next_dj_home_off_label" translatable="false">Off</string>
+    <string name="next_lyrics_dj_note_help" translatable="false">Near an Auto DJ mix, the car shows the next song instead</string>
 </resources>

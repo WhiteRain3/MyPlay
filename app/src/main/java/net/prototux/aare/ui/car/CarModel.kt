@@ -181,6 +181,9 @@ class CarUiState {
     /** DJ: Auto DJ's screen is up over the home (a button, the dial); Back, a world or an app closes it. */
     var djOpen by mutableStateOf(false)
 
+    /** DJ-5: when Auto DJ shows itself on the home. */
+    var djHome by mutableStateOf(net.prototux.aare.dj.DjHome.NEAR)
+
 
     /**
      * SO-1: the car says it is parked (speed 0). Unknown counts as moving, and nothing lifts it

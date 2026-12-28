@@ -21,6 +21,7 @@ import net.prototux.aare.dj.SongOrder
 import net.prototux.aare.dj.djOrder
 import net.prototux.aare.dj.djSource
 import net.prototux.aare.dj.djStyle
+import net.prototux.aare.dj.djHome
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -125,6 +126,21 @@ class NextDjTest {
         flow.value = flow.value.copy(running = false, secondsLeft = null)
         rule.waitForIdle()
         rule.onNodeWithText("Check now").assertExists()
+    }
+
+    @Test fun autoDjOnTheHomeScreenWritesItsSetting() {
+        // DJ-5: Near a change by default; the choice is the DJ builder's Settings.djHome.
+        assertEquals(net.prototux.aare.dj.DjHome.NEAR, settings.djHome)
+        show()
+        rule.onNodeWithText("Shows the mix coming up, in the lyrics' place").assertExists()
+        rule.onNode(hasText("Auto DJ on the home screen") and hasClickAction()).performClick()
+        rule.onNodeWithText("Off").performClick()
+        rule.waitForIdle()
+        assertEquals(net.prototux.aare.dj.DjHome.OFF, settings.djHome)
+        rule.onNode(hasText("Auto DJ on the home screen") and hasClickAction()).performClick()
+        rule.onNodeWithText("Always").performClick()
+        rule.waitForIdle()
+        assertEquals(net.prototux.aare.dj.DjHome.ALWAYS, settings.djHome)
     }
 
     @Test fun pauseChecking() {

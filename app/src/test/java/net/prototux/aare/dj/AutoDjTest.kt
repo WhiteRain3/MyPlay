@@ -100,7 +100,7 @@ class AutoDjTest {
         assertTrue(dj.playing)
     }
 
-    @Test fun `mix now takes over where the next phrase begins, pushed again on the next bar`() {
+    @Test fun `mix now takes over where the next phrase begins, pushed again at once`() {
         val dj = AutoDj(Mixer(rate)).apply { style = MixStyle.QUICK }
         dj.start(clicks("a", 120.0, 300, 0.5, true))
         dj.queue(clicks("b", 126.0, 300, 0.25, false))
@@ -118,8 +118,25 @@ class AutoDjTest {
         again.start(clicks("a", 120.0, 300, 0.5, true))
         again.queue(clicks("b", 126.0, 300, 0.25, false))
         asked = -1
-        val k = hear(again, 20.0) { n -> if (asked < 0 && n >= 5 * rate) { asked = n; again.mixNow(); again.mixNow(); assertEquals(MixPlace.BAR, again.place) } }
-        assertTrue("started ${(k.mixFrom - asked) / 48_000.0} s later", k.mixFrom - asked in 0..(2.6 * rate).toInt())
+        hear(again, 20.0) { n -> if (asked < 0 && n >= 5 * rate) { asked = n; again.mixNow(); again.mixNow(); assertEquals("b", again.now!!.id); assertEquals(0.25, again.position, 0.01) } }
+        assertEquals(15.25, again.position, 0.05)
+    }
+
+    @Test fun `a change at once does not click`() {
+        val dj = AutoDj(Mixer(rate))
+        val a = tone("a", 300.0, 20.0)
+        dj.start(a)
+        dj.queue(tone("b", 300.0, 20.0))
+        val h = hear(dj, 4.0) { n -> if (n == 2 * rate) dj.cut() }
+        fun steep(from: Int, to: Int) = (from until to).maxOf { abs(h.sound[2 * it + 2] - h.sound[2 * it]) }
+        val steepest = steep(rate, 2 * rate - 480)
+        assertTrue("${steep(2 * rate - 480, 3 * rate)} against $steepest", steep(2 * rate - 480, 3 * rate) < 2.1f * steepest)
+        assertEquals("b", dj.now!!.id)
+        // Paused, nothing changes.
+        dj.queue(a)
+        dj.pause()
+        dj.cut()
+        assertEquals("b", dj.now!!.id)
     }
 
     @Test fun `two loud songs do not clip and the level holds`() {
@@ -200,12 +217,11 @@ class AutoDjTest {
         dj.start(clicks("a", 122.0, 200, 0.5, true))
         dj.queue(LoadedSong("b", slow, whole.analysis))
         dj.mixNow()
-        dj.mixNow()
         hear(dj, 6.0)
         assertFalse(dj.mixing)
         assertEquals("a", dj.now!!.id)
         ready = whole.pcm.frames
-        hear(dj, 6.0)
+        hear(dj, 26.0)
         assertEquals("b", dj.now!!.id)
     }
 }

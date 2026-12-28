@@ -10,6 +10,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.res.pluralStringResource
@@ -1138,7 +1139,19 @@ object OrbitSkin : MyPlaySkin {
             }
         }
         val progress = if (song.durationMs > 0) mediaProgress(song.positionMs, song.durationMs, song.playing, song.updatedAtMs, now) else null
-        OrbitRing(progress, 152.dp, 7.dp, colour, track, modifier.progressSemantics(progress), content)
+        val next = Orbit.accent(World.CAR, LocalSkinTokens.current.night)
+        val halo = glass().halo
+        // DJ-5: where the mix into the next song starts, across the ring.
+        val mark = song.mixAt?.let { at ->
+            Modifier.drawWithContent {
+                drawContent()
+                val a = Math.toRadians(at * 360.0 - 90)
+                fun p(r: Float) = Offset(size.width / 2 + r * kotlin.math.cos(a).toFloat(), size.height / 2 + r * kotlin.math.sin(a).toFloat())
+                drawLine(halo, p(64.dp.toPx()), p(82.dp.toPx()), 13.dp.toPx(), androidx.compose.ui.graphics.StrokeCap.Round)
+                drawLine(next, p(64.dp.toPx()), p(82.dp.toPx()), 8.dp.toPx(), androidx.compose.ui.graphics.StrokeCap.Round)
+            }
+        } ?: Modifier
+        OrbitRing(progress, 152.dp, 7.dp, colour, track, modifier.then(mark).progressSemantics(progress), content)
     }
 
     /** The speed disc's time text at full size, and the smallest it may be (the Reviewer, O8-1: read at a glance). */
@@ -1517,6 +1530,13 @@ object OrbitSkin : MyPlaySkin {
                     MusicButton(PANEL_APP, Icons.Rounded.LibraryMusic, 64.dp, false, ringed, accent, night, stop)
                 }
                 if (song != null && page.transport.canSeek) PanelProgress(song, ringed == PANEL_SEEK, accent, night, stop(PANEL_SEEK))
+                // DJ-5: only with a song Auto DJ has too.
+                if (page.dj) Row(Modifier.padding(top = 12.dp).then(stop(net.prototux.aare.ui.car.myplay.PANEL_DJ)).orbitFocusRounded(ringed == net.prototux.aare.ui.car.myplay.PANEL_DJ, accent, g.halo, 32.dp)
+                    .width(372.dp).height(64.dp).clip(CircleShape).background(g.glass).border(2.dp, g.edge, CircleShape),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally)) {
+                    Icon(Icons.AutoMirrored.Rounded.PlaylistPlay, null, Modifier.size(36.dp), tint = g.text)
+                    Text(stringResource(R.string.myplay_dj), style = TextStyle(fontSize = 26.sp, fontWeight = FontWeight.Bold, color = g.text), maxLines = 1)
+                }
             }
         }
     }
@@ -1970,6 +1990,32 @@ object OrbitSkin : MyPlaySkin {
         return net.prototux.aare.ui.car.myplay.DjColours(g.text, g.secondary, g.track, g.glass, g.edge, g.halo, Orbit.accent(World.MUSIC, night), Orbit.accent(World.CAR, night), Orbit.onAccent(night))
     }
     override val djCards get() = false
+
+    /** DJ-5: on the lyrics strip's glass, as high as that. */
+    @Composable
+    override fun DjHomeStrip(strip: net.prototux.aare.ui.car.myplay.DjStrip, room: androidx.compose.ui.unit.Dp, ringed: Boolean, tap: (Int) -> Unit, on: Modifier) {
+        val g = glass()
+        val c = LocalConfiguration.current
+        val k = scale(c.screenWidthDp, c.screenHeightDp) * net.prototux.aare.ui.theme.LocalCarControlScale.current.coerceIn(0.5f, 2f)
+        // The button is round: its outline is the strip's all the same, which grows out of it.
+        val small = strip.kind == net.prototux.aare.ui.car.myplay.DjStrip.Kind.BUTTON
+        val corner = if (small) 36.dp else 18.dp
+        // The bell and the sub leave room for a badge above their discs: the button stands level with those, the strip where the lyrics do.
+        val down by androidx.compose.animation.core.animateDpAsState(if (small) 12.dp else 0.dp, androidx.compose.animation.core.tween(300), label = "dj button")
+        Scaled { net.prototux.aare.ui.car.myplay.DjStripFace(strip, room / k, djStripLook(LocalSkinTokens.current.night), tap, on.orbitFocusRounded(ringed, g.text, g.halo, corner), Modifier.padding(top = down)) }
+    }
+
+    @Composable
+    fun djStripLook(night: Boolean): net.prototux.aare.ui.car.myplay.DjStripLook {
+        val g = Orbit.glass(night)
+        val l = net.prototux.aare.ui.car.myplay.LyricsStripGlass
+        return net.prototux.aare.ui.car.myplay.DjStripLook(72.dp, 18.dp, 72.dp, 36.dp, l.glass(night), g.edge, false, l.line(night), l.next(night), g.track,
+            Orbit.accent(World.MUSIC, night), Orbit.accent(World.CAR, night), Orbit.onAccent(night))
+    }
+
+    @Composable
+    override fun Modifier.djLyricsFocus(ringed: Boolean): Modifier = glass().let { g -> orbitFocusRounded(ringed, g.text, g.halo, 18.dp) }
+
     @Composable override fun DjScaled(content: @Composable () -> Unit) = Scaled(content)
 
     /** SB-1: the sub's glyph as a small disc under the bell, as the bell is drawn. */

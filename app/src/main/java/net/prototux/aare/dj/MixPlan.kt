@@ -48,7 +48,7 @@ object MixPlanner {
     /**
      * @param from the earliest place in [a] the mix may start
      * @param speedA how fast [a] plays there
-     * @param soon asked for: a short mix onto the next phrase, or asked for twice, a cut on the next bar. Else in the song's last phrases
+     * @param soon asked for: a short mix onto the next phrase. Else in the song's last phrases
      */
     fun plan(a: SongAnalysis?, durationA: Double, b: SongAnalysis?, durationB: Double, from: Double, speedA: Double, style: MixStyle, soon: Soon): MixPlan {
         val ga = a?.grid
@@ -56,7 +56,6 @@ object MixPlanner {
         if (a == null || b == null || ga == null || gb == null || !a.sure || !b.sure) {
             return plain(a?.end ?: durationA, b?.start ?: 0.0, from, speedA, soon)
         }
-        if (soon == Soon.NOW) return cut(a, ga, b, gb, from, speedA, soon) ?: plain(a.end, b.start, from, speedA, soon)
         var s: MixStyle? = if (soon == Soon.GOOD_SPOT) MixStyle.QUICK else style
         while (s != null) {
             matched(a, ga, b, gb, from, speedA, s, soon)?.let { return it }
@@ -87,7 +86,6 @@ object MixPlanner {
     /** The beat of [a] to start on, so that [beats] beats still fit before its end; null when they do not. */
     private fun startBeat(a: SongAnalysis, g: BeatGrid, from: Double, beats: Int, soon: Soon): Int? {
         val latest = g.beatAt(a.end + 0.05) - beats
-        if (soon == Soon.NOW) return g.nextBar(from).takeIf { it <= latest }
         if (soon == Soon.GOOD_SPOT) {
             // So that it ends where the next phrase begins, but not before one has seen it coming.
             var line = g.nextPhrase(from)
