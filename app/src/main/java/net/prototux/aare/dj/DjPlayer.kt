@@ -83,11 +83,12 @@ class DjPlayer(private val dj: DjPlayback, looper: Looper = Looper.getMainLooper
         return Futures.immediateVoidFuture()
     }
 
-    /** `dj:play` starts what is set on the phone, `dj:play:<source>` something else. */
+    /** `dj:play` starts what is set on the phone, `dj:play:<source>` something else; `dj:take:<n>` goes on with another player's song ([Dj.goOnWith]). */
     override fun handleSetMediaItems(mediaItems: MutableList<MediaItem>, startIndex: Int, startPositionMs: Long): ListenableFuture<*> {
-        mediaItems.firstOrNull()?.let { source(it.mediaId) }?.let { id ->
-            val over = Dj.takeOver()
-            dj.start(id.ifEmpty { default() }, over?.song, over?.let { o -> { o.at(SystemClock.elapsedRealtime()) } })
+        mediaItems.firstOrNull()?.let { item ->
+            val source = source(item.mediaId) ?: return@let
+            val over = Dj.takeOver(item.mediaId)
+            dj.start(source.ifEmpty { default() }, over?.song, over?.let { o -> { o.at(SystemClock.elapsedRealtime()) } })
         }
         return Futures.immediateVoidFuture()
     }
@@ -101,12 +102,13 @@ class DjPlayer(private val dj: DjPlayback, looper: Looper = Looper.getMainLooper
         /** Media ids that are the DJ's, not the audiobooks'. */
         const val PREFIX = "dj:"
         const val PLAY = "dj:play"
+        const val TAKE = "dj:take"
 
         fun isDj(mediaId: String) = mediaId.startsWith(PREFIX)
 
-        /** The source in a [PLAY] id, "" when it names none, null when it is no such id. */
+        /** The source in a [PLAY] or [TAKE] id, "" when it names none, null when it is no such id. */
         internal fun source(id: String): String? = when {
-            id == PLAY -> ""
+            id == PLAY || id.startsWith("$TAKE:") -> ""
             id.startsWith("$PLAY:") -> id.removePrefix("$PLAY:")
             else -> null
         }
