@@ -5,6 +5,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -49,7 +50,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
+import net.prototux.aare.dj.plays
 import android.os.SystemClock
 import kotlinx.coroutines.delay
 import androidx.compose.runtime.mutableLongStateOf
@@ -178,6 +182,27 @@ private fun EngineShellThemed(
     var decksUp by remember { mutableStateOf(false) }
     // Its list of songs needs the clock's corner; the turn and the speed stay.
     var djListUp by remember { mutableStateOf(false) }
+    // DJ-5: Auto DJ's place at the top of the home, while it is what the player shows. Read here in whole seconds and
+    // steps only: its state changes four times a second, and each change drawn is a frame for the car.
+    val dj = djControls()
+    val djNow = dj.state.collectAsState()
+    val djHold = remember(dj) { DjHomeHold(dj) }
+    val djPlays by remember(dj) { derivedStateOf { djNow.value.plays(sources.music.nowPlaying?.appId, context.packageName) } }
+    val djOnHome = djPlays && state.djHome != net.prototux.aare.dj.DjHome.OFF
+    val djView by remember(dj) {
+        derivedStateOf {
+            val s = djNow.value
+            val turn = s.now?.number
+            if (djHold.choosing) djHold.view(s)
+            else DjStrip.of(s, state.djHome, parked = state.videoParked, fresh = turn != null && turn != djHold.seen, docked = djHold.docked)
+        }
+    }
+    val djNext by remember(dj) { derivedStateOf { djNow.value.next?.song?.title } }
+    val djMixAt by remember(dj) { derivedStateOf { DjView.markOf(djNow.value)?.let { (it * 400).roundToInt() / 400f } } }
+    // A new song shows for a moment once the mix into it is over.
+    val djTurn by remember(dj) { derivedStateOf { djNow.value.let { if (it.mixing) null else it.now?.number } } }
+    LaunchedEffect(djTurn) { val n = djTurn ?: return@LaunchedEffect; if (n != djHold.seen) { delay(DJ_NEW_MS); djHold.seen = n } }
+    LaunchedEffect(djHold.docked) { if (djHold.docked) { delay(DJ_NEW_MS); djHold.docked = false } }
     val homeLyricsOn = !djOpen && sources.lyrics.homeOn && sources.lyrics.allowed && plain.song != null
     val homeLyric = homeLyricOf(if (homeLyricsOn) sources.lyrics.state() else null, sources.music.nowPlaying)
     // LY-3: the lines go on a card of their own at the top; the song keeps its title and artist.
@@ -278,7 +303,7 @@ private fun EngineShellThemed(
     var subInputs by remember { mutableIntStateOf(0) }
     val subAccel = remember { SubUi.Accel { android.os.SystemClock.uptimeMillis() } }
     // G-4: the car side takes the knob's push as a plain press while the panel or an alert holds it.
-    val knobBusy = panelOpen || homeAlert != null || subOpen
+    val knobBusy = panelOpen || homeAlert != null || subOpen || djHold.choosing
     // G-5: cleared when the engine leaves the screen (an app opened over an alert), so the knob's
     // double and triple work in the app.
     DisposableEffect(knobBusy) {
@@ -302,6 +327,9 @@ private fun EngineShellThemed(
     val infoHome = padHome && state.infoHome && padMap.values.any { it == HomePadAction.DIAL || it == HomePadAction.APPS }
     // IH-1: a ring woken before the info-only home was turned on goes back to sleep.
     LaunchedEffect(infoHome) { if (infoHome) ringAwake = false }
+    // DJ-5: Auto DJ has the lyrics' place, and it is there: not on a look without one, nor under a notice or a call.
+    val djTop = djOnHome && !djOpen && !decksUp && notice == null && call == null && (skin.lyricsInTopRow && skin.statusInSong && hand == null || skin.lyricsBesideStatus)
+    var djRoomy by remember { mutableStateOf(true) }
     val actionsOf: Map<String, () -> Unit> = buildMap {
         if (notes.unseen > 0 && model.place == Place.Home && !listOpen) put(STOP_BELL) { listOpen = true; listChosen = null; notes.markSeen() }
         if (notice != null && model.place == Place.Home) {
@@ -320,6 +348,8 @@ private fun EngineShellThemed(
         if (hand != null) put(STOP_HUB) { openFront() } else put(STOP_HUB) { model.push() }
         if (slots.song != null && hand == null) put(STOP_SONG) { panelOpen = true; panelChosen = PANEL_OPENS_ON }
         // SB-1: the glyph by the clock opens the Sub sheet.
+        // DJ-5: Auto DJ's strip or button opens for the knob; where there is no room for the strip, its page does.
+        if (djTop && model.place == Place.Home && !listOpen && !infoHome) put(STOP_DJ) { if (djRoomy) djHold.open() else state.djOpen = true }
         if (sub != null && state.subIndicator && model.place == Place.Home && !listOpen) put(STOP_SUB) { subOpen = true; subChosen = SubUi.ARC }
     }
     // A stop that went away (the song ended) leaves the graph; the ring goes back to the hub.
@@ -874,6 +904,28 @@ private fun EngineShellThemed(
         state.subSheetOpen = subOpen
         onDispose { state.subSheetOpen = false }
     }
+    // DJ-5: an open strip. It closes by itself, for whatever has the screen or the knob before it, and when "next" is asked for.
+    fun closeDj() { if (djHold.choosing) { djHold.close(); chosen = STOP_DJ } }
+    LaunchedEffect(djHold.choosing, inputs) { if (djHold.choosing) { delay(DJ_CHOOSE_MS); closeDj() } }
+    val djGone = !djOnHome || djOpen || model.place != Place.Home || listOpen || panelOpen || subOpen || call != null || homeNotice != null
+    LaunchedEffect(djGone) { if (djGone) djHold.close() }
+    val djAsked by remember(dj) { derivedStateOf { djNow.value.let { if (it.atOnce) 2 else if (it.asked) 1 else 0 } } }
+    LaunchedEffect(djAsked) { if (djAsked > 0) closeDj() }
+    val djMixing by remember(dj) { derivedStateOf { djNow.value.mixing } }
+    LaunchedEffect(djMixing) { if (djHold.choosing) djHold.ask() }
+    net.prototux.aare.ui.car.OverlayBackHandler("auto dj strip", enabled = djHold.choosing) { closeDj() }
+    fun djTake() { chosen = STOP_DJ; if (djHold.take()) state.djOpen = true }
+    /** Turn, or left and right: another song; push: that one; down: not that one, as in Next up. */
+    fun djKey(key: Key, shift: Boolean) {
+        when (key) {
+            Key.Tab -> djHold.turn(if (shift) -1 else 1)
+            Key.DirectionLeft -> djHold.turn(-1)
+            Key.DirectionRight -> djHold.turn(1)
+            Key.DirectionDown -> djHold.not()
+            Key.Enter, Key.DirectionCenter, Key.NumPadEnter -> djTake()
+            else -> Unit
+        }
+    }
     // The Full bass countdown ticks only while Full bass is on.
     var subNow by remember { androidx.compose.runtime.mutableLongStateOf(android.os.SystemClock.elapsedRealtime()) }
     LaunchedEffect(sub?.bypass == true) {
@@ -939,6 +991,9 @@ private fun EngineShellThemed(
     } else if (subOpen) {
         subKey(key, shift)
         key in WORLD_KEYS
+    } else if (djHold.choosing && homeAlert == null && notice == null) {
+        djKey(key, shift)
+        key in WORLD_KEYS
     } else if (listOpen) {
         val n = listKeys.size
         when (key) {
@@ -974,11 +1029,14 @@ private fun EngineShellThemed(
             // a push: never on the hidden focus) only shows it.
             ringCleared = false
             ringAwake = true
+            if (padHome && key == Key.Tab && STOP_DJ in actionsOf) chosen = STOP_DJ
             true
         } else if (padHome && !ringAwake && notice == null && homeAlert == null && call == null && (key == Key.Tab || padKeyOf(key) != null)) {
             // The first turn only shows the ring, where it was. O6-1: so does a pad key set to
             // nothing: it never moves the ring while it is hidden.
             ringAwake = true
+            // DJ-5: a turn, while Auto DJ plays, on its strip: it could be six more turns away.
+            if (key == Key.Tab && STOP_DJ in actionsOf) chosen = STOP_DJ
             true
         } else when (key) {
             Key.Tab -> { if (hand != null && ring == STOP_HUB) swing(if (shift) -1 else 1, knob = true) else move(FocusGraph.knob(live, ring, if (shift) -1 else 1)); true }
@@ -1201,9 +1259,18 @@ private fun EngineShellThemed(
                     .semantics { selected = ring == id }
                     .let { if (showRing && ring == id && !skin.drawsFocus) it.border(3.dp, tokens.accent, RoundedCornerShape(tokens.corner)) else it }
                     .testTag(id)
+                fun Modifier.djPlace(): Modifier = this
+                    .onGloballyPositioned { c -> c.boundsInRoot().let { boxes.putIfChanged(STOP_DJ, FocusGraph.Box(it.left, it.top, it.right, it.bottom)) } }
+                    .semantics { selected = ring == STOP_DJ }
+                    .testTag(STOP_DJ)
+                /** DJ-5: while Auto DJ plays, the lyrics are its stop: a push on them opens the strip. */
+                @Composable
+                fun Modifier.djStop(): Modifier = if (STOP_DJ !in actionsOf) this else with(skin) { stop(STOP_DJ).djLyricsFocus(showRing && ring == STOP_DJ) }
                 @Composable
                 fun ringed(id: String, content: @Composable () -> Unit) =
                     CompositionLocalProvider(LocalStopRinged provides (showRing && ring == id), content = content)
+                // DJ-5: the song's corner names the next song, and marks on its ring where the mix into it starts.
+                val cornerSong = slots.song?.let { s -> if (!djOnHome) s else s.copy(subtitle = djNext?.let { stringResource(R.string.myplay_dj_home_corner, it) } ?: s.subtitle, mixAt = djMixAt) }
                 // Inside a world only the status corner stays: the world's page has the screen.
                 // (and over the notifications list, likewise)
                 val home = model.place !is Place.InWorld && !listOpen
@@ -1235,31 +1302,52 @@ private fun EngineShellThemed(
                 val lyricsAllowed = sources.lyrics.allowed
                 if (!lyricsAllowed) lastCard[0] = null else if (lyricCard != null) lastCard[0] = lyricCard
                 val drawnCard = lyricCard ?: lastCard[0]
+                // DJ-5: Auto DJ in that place: its button gives way to the lyrics, and they to its strip.
+                val djShown = djView?.takeIf { djTop && home }
+                val djStrip = djShown != null && djShown.kind != DjStrip.Kind.BUTTON
+                val djLyrics = cardShown && !djStrip
+                // Under the dial neither of them shows, rather than the button for a moment.
+                val lyricsFirst = lyricCard != null && lyricsAllowed && !djStrip
                 @Composable
                 fun LyricsSlot(modifier: Modifier) {
                     if (!lyricsAllowed || drawnCard == null) return
-                    androidx.compose.animation.AnimatedVisibility(cardShown, modifier,
+                    androidx.compose.animation.AnimatedVisibility(djLyrics, modifier,
                         enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(300)),
                         exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(250))) {
-                        skin.HomeLyrics(drawnCard, cardWidth, Modifier)
+                        skin.HomeLyrics(drawnCard, cardWidth, if (djLyrics) Modifier.djStop() else Modifier)
                     }
                 }
                 // LY-2: ORBIT's home (the status in the song's corner): a top row, [strip][bell][sub], its right
                 // edge fixed at the glyphs' height; glyphs coming and going only move the strip's left edge.
                 // Its room: what the turn (top left) leaves, at most LYRICS_STRIP_MAX.
+                @Composable
+                fun DjPlace(room: Dp, lyricsFit: Boolean = true) {
+                    androidx.compose.runtime.SideEffect { djRoomy = room >= LYRICS_STRIP_MIN }
+                    val v = djShown?.takeIf { !(lyricsFirst && lyricsFit) } ?: return
+                    ringed(STOP_DJ) {
+                        val on = LocalStopRinged.current && !infoHome
+                        val face = if (room < LYRICS_STRIP_MIN) DjStrip(DjStrip.Kind.BUTTON) else if (on) v.onIt ?: v else v
+                        skin.DjHomeStrip(face, room, on, { side ->
+                            chosen = STOP_DJ
+                            // The information-only home has no knob ring to choose with: a touch opens the page there.
+                            if (infoHome) state.djOpen = true else if (!djHold.choosing) currentActions[STOP_DJ]?.invoke() else if (side != 0) djHold.turn(side) else djTake()
+                        }, Modifier.djPlace())
+                    }
+                }
                 val topRow = skin.lyricsInTopRow && statusInSong
                 if (topRow && !decksUp) {
                     val turnRoom = if (home && slots.turn != null) maxWidth * 0.4f + 24.dp else 0.dp
                     val overMap = state.homeNavAppId != null && state.app(state.homeNavAppId) != null
                     Row(Modifier.align(Alignment.TopEnd).zIndex(1f).padding(tokens.edge).widthIn(max = (maxWidth - turnRoom - tokens.edge * 2).coerceAtLeast(0.dp)),
                         horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        if (lyricsAllowed && drawnCard != null) BoxWithConstraints(Modifier.weight(1f, fill = false)) {
+                        if (lyricsAllowed && drawnCard != null || djShown != null) BoxWithConstraints(Modifier.weight(1f, fill = false), contentAlignment = Alignment.CenterEnd) {
                             val room = minOf(maxWidth, LYRICS_STRIP_MAX)
-                            androidx.compose.animation.AnimatedVisibility(cardShown && room >= LYRICS_STRIP_MIN,
+                            if (lyricsAllowed && drawnCard != null) androidx.compose.animation.AnimatedVisibility(djLyrics && room >= LYRICS_STRIP_MIN,
                                 enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(300)),
                                 exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(250))) {
-                                skin.HomeLyricsStrip(drawnCard, room, LYRICS_STRIP_HEIGHT, overMap, Modifier)
+                                skin.HomeLyricsStrip(drawnCard, room, LYRICS_STRIP_HEIGHT, overMap, if (djLyrics) Modifier.djStop() else Modifier)
                             }
+                            DjPlace(room, lyricsFit = room >= LYRICS_STRIP_MIN)
                         }
                         if (STOP_BELL in actionsOf) {
                             ringed(STOP_BELL) { skin.Bell(notes.unseen, LocalStopRinged.current, Modifier.slot(Slot.STATUS).stop(STOP_BELL)) }
@@ -1275,6 +1363,11 @@ private fun EngineShellThemed(
                 if (skin.lyricsBesideStatus && !decksUp) statusBox?.let { b ->
                     LyricsSlot(Modifier.align(Alignment.TopEnd).padding(tokens.edge)
                         .padding(end = with(LocalDensity.current) { (b.right - b.left).toDp() } + 16.dp))
+                    if (djShown != null) {
+                        val beside = with(LocalDensity.current) { (b.right - b.left).toDp() } + 16.dp
+                        val room = maxWidth - tokens.edge * 2 - beside - if (slots.turn != null) maxWidth * 0.4f + 24.dp else 0.dp
+                        Box(Modifier.align(Alignment.TopEnd).zIndex(1f).padding(tokens.edge).padding(end = beside)) { DjPlace(minOf(cardWidth, room)) }
+                    }
                 }
                 // KA-3 (#7): above the world pages, whose wash otherwise dims the clock on every page but Apps.
                 if (!decksUp) Column(edge.align(Alignment.TopEnd).zIndex(1f).onGloballyPositioned { c -> if (!statusInSong) c.boundsInRoot().let { statusBox = FocusGraph.Box(it.left, it.top, it.right, it.bottom) } },
@@ -1306,11 +1399,18 @@ private fun EngineShellThemed(
                         onHold = { stop, down -> subInputs++; if (down) { subChosen = stop; subArmed = null; subHold = stop } else if (subHold == stop) subHold = null },
                         Modifier.fillMaxSize().zIndex(5f).background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.45f)))
                 }
-                if (djOpen && home) AutoDjLayer(skin, holds = djHolds, picture = sources.picture, parked = state.videoParked, onDecks = { decksUp = it }, onList = { djListUp = it }, refocus = { runCatching { focus.requestFocus() } }, onClose = { state.djOpen = false }, Modifier.fillMaxSize())
+                // DJ-5: Back moves its page up into its place on the home; whatever else closes it just takes it away.
+                androidx.compose.animation.AnimatedVisibility(djOpen && home, Modifier.fillMaxSize(), enter = androidx.compose.animation.EnterTransition.None,
+                    exit = if (!djHold.docked) androidx.compose.animation.ExitTransition.None
+                        else androidx.compose.animation.scaleOut(androidx.compose.animation.core.tween(300), 0.3f, androidx.compose.ui.graphics.TransformOrigin(0.8f, 0.12f)) +
+                            androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(300))) {
+                    AutoDjLayer(skin, holds = djHolds, picture = sources.picture, parked = state.videoParked, onDecks = { decksUp = it }, onList = { djListUp = it },
+                        refocus = { runCatching { focus.requestFocus() } }, onClose = { state.djOpen = false }, Modifier.fillMaxSize(), onBack = { djHold.docked = djOnHome; state.djOpen = false })
+                }
                 if (home && hand != null && !djOpen) {
                     // N13: the hand, bottom right; it is the hub's stop (a push opens the front card).
                     ringed(STOP_HUB) {
-                        skin.Hand(model.front, slots.song, LocalStopRinged.current, { w -> chosen = STOP_HUB; if (w == model.front) openFront() else model.front = w },
+                        skin.Hand(model.front, cornerSong, LocalStopRinged.current, { w -> chosen = STOP_HUB; if (w == model.front) openFront() else model.front = w },
                             edge.align(Alignment.BottomEnd).slot(Slot.HUB).stop(STOP_HUB))
                     }
                 } else if (home) {
@@ -1393,7 +1493,7 @@ private fun EngineShellThemed(
                             }, Modifier.slot(Slot.SONG).testTag(SLOT_MUSIC_PANEL))
                         }
                         CompositionLocalProvider(LocalRoadIce provides roadIce, LocalOutsideTemp provides outside) {
-                            ringed(STOP_SONG) { skin.Song(song, Modifier.slot(Slot.SONG).stop(STOP_SONG)) }
+                            ringed(STOP_SONG) { skin.Song(cornerSong ?: song, Modifier.slot(Slot.SONG).stop(STOP_SONG)) }
                         }
                     }
                 }

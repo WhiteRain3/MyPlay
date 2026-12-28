@@ -73,6 +73,55 @@ class GestureEngineTest {
         assertEquals(listOf(Gesture.Press(ENTER)), got)
     }
 
+    /** DJ-5: four count only while Auto DJ plays. */
+    private var four = false
+    private val quads = GestureEngine({ GestureEngine.Timings() }, doubleCapable = { it == ENTER }, clock = clock,
+        emit = { got += it }, tripleCapable = { it == ENTER }, quadCapable = { four && it == ENTER })
+    private fun press4(times: Int) = repeat(times) { quads.onKey(ENTER, true); advance(30); quads.onKey(ENTER, false); if (it < times - 1) advance(120) }
+
+    @Test fun fourPressesAreOneGestureOnlyWhereTheyMeanSomething() {
+        press4(3)
+        assertEquals("three at once, as ever", listOf(Gesture.Triple(ENTER)), got)
+        got.clear(); advance(1_000)
+        press4(4)
+        advance(1_000)
+        assertEquals(listOf(Gesture.Triple(ENTER), Gesture.Press(ENTER)), got)
+        got.clear()
+        four = true
+        press4(4)
+        assertEquals("at once, on the fourth", listOf(Gesture.Quad(ENTER)), got)
+        advance(1_000)
+        assertEquals(1, got.size)
+    }
+
+    @Test fun whereFourCountThreeWaitForOneMoreAndFewerDoNotChange() {
+        four = true
+        press4(3)
+        advance(GestureEngine.DOUBLE_MS - 1)
+        assertTrue(got.isEmpty())
+        advance(1)
+        assertEquals(listOf(Gesture.Triple(ENTER)), got)
+        for ((n, g) in listOf(1 to Gesture.Press(ENTER), 2 to Gesture.Double(ENTER))) for (on in listOf(false, true)) {
+            four = on; got.clear(); advance(1_000)
+            press4(n)
+            advance(GestureEngine.DOUBLE_MS - 1)
+            assertTrue(got.isEmpty())
+            advance(1)
+            assertEquals(listOf(g), got)
+        }
+    }
+
+    @Test fun aLongFourthPressIsThreeAndAHold() {
+        four = true
+        press4(3)
+        advance(120)
+        quads.onKey(ENTER, true)
+        advance(700)
+        quads.onKey(ENTER, false)
+        advance(1_000)
+        assertEquals(listOf(Gesture.Triple(ENTER), Gesture.Hold(ENTER)), got)
+    }
+
     @Test fun aShortPressOfAPlainKeyIsAPressAtOnce() {
         press(BACK)
         assertEquals(listOf(Gesture.Press(BACK)), got)

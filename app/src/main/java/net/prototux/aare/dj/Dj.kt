@@ -21,8 +21,8 @@ import net.prototux.aare.books.AudiobookService
  * plays; screens read [state] and call the rest. Main thread.
  */
 object Dj {
-    private val _state = MutableStateFlow(DjState())
-    val state: StateFlow<DjState> get() = _state
+    internal val said = MutableStateFlow(DjState())
+    val state: StateFlow<DjState> get() = said
     internal var playback: DjPlayback? = null
 
     private fun rooms(context: Context) = File(context.cacheDir, "dj")
@@ -62,8 +62,8 @@ object Dj {
     }
 
     private fun follow(s: DjState) {
-        val was = _state.value
-        _state.value = s
+        val was = said.value
+        said.value = s
         // Counts and kinds only: never a title, a file or a folder.
         if (s.problem != null && s.problem != was.problem) DiagLog.add("dj: ${s.problem.name.lowercase()}")
         if (s.mixing != was.mixing) DiagLog.add(if (s.mixing) "dj: mix starts (${s.style.name.lowercase()})" else "dj: mix over")
@@ -83,7 +83,7 @@ object Dj {
     fun checkParked() { if (!parked()) desk?.close() }
 
     /** The service is going away. */
-    fun close() { unfollow(); unfollow = {}; playback?.release(); playback = null; _state.value = DjState() }
+    fun close() { unfollow(); unfollow = {}; playback?.release(); playback = null; said.value = DjState() }
 
     /** Starts Auto DJ through the service (so that it may play on by itself), from the set source unless [source] says. */
     fun start(context: Context, source: String? = null) {

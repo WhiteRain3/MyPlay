@@ -13,7 +13,7 @@ import com.google.common.util.concurrent.ListenableFuture
 
 /**
  * Auto DJ as the media session sees it: a player with the last song, the one playing and the next. "Next" is a
- * mix into the next song; the place and the real speed are the song's own, so lyrics can follow.
+ * mix into the next song, and once more a change to it at once; the place and the real speed are the song's own, so lyrics can follow.
  */
 class DjPlayer(private val dj: DjPlayback, looper: Looper = Looper.getMainLooper()) : SimpleBasePlayer(looper) {
     private val listen: (DjState) -> Unit = { invalidateState() }
@@ -45,7 +45,8 @@ class DjPlayer(private val dj: DjPlayback, looper: Looper = Looper.getMainLooper
         }
         val free = !s.mixing && s.decks == null
         if (free) can.addAll(COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM, COMMAND_SEEK_TO_PREVIOUS)
-        if (free && s.next != null) can.addAll(COMMAND_SEEK_TO_NEXT, COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
+        // Also while a mix runs, or before the next song is chosen: it is wanted then, too.
+        if (s.decks == null) can.addAll(COMMAND_SEEK_TO_NEXT, COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
         if (free && s.last != null) can.add(COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
         val turns = listOfNotNull(s.last, now, s.next)
         val ms = (dj.heard(s) * 1000).toLong()
@@ -71,6 +72,8 @@ class DjPlayer(private val dj: DjPlayback, looper: Looper = Looper.getMainLooper
         val s = dj.state
         val now = if (s.last == null) 0 else 1
         when {
+            // Without a next song in the list yet, there is no index either.
+            seekCommand == COMMAND_SEEK_TO_NEXT || seekCommand == COMMAND_SEEK_TO_NEXT_MEDIA_ITEM -> dj.mixNow()
             mediaItemIndex == C.INDEX_UNSET -> Unit
             mediaItemIndex > now -> dj.mixNow()
             mediaItemIndex < now -> dj.previous()

@@ -31,6 +31,7 @@ internal object MyPlayBackupKeys {
         "myplay_lyrics_sync" to Type.STRING, // the lyrics' delay corrections per route: car, phone or a hashed Bluetooth device (LS-1)
         "myplay_dj_order" to Type.STRING, // the order of its songs (DJ)
         "myplay_dj_style" to Type.STRING, // how it mixes one into the next (DJ)
+        "myplay_dj_home" to Type.STRING, // when it shows on the car's home (DJ)
         "myplay_gesture_line" to Type.BOOLEAN, // the line after a button gesture (R6)
         "myplay_speed_source" to Type.STRING, // where the car screen's speed comes from (N3)
         "myplay_engine_preview" to Type.BOOLEAN, // MyPlay's own car screen (ORBIT) rather than an older layout (N10: on by default)

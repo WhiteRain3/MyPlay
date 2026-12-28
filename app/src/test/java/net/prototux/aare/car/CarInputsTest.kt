@@ -272,6 +272,34 @@ class CarInputsTest {
         assertEquals(0, media.nexts)
     }
 
+    /** DJ-5: "next" twice is "change now" in Auto DJ; everywhere else four pushes are what they were. */
+    @Test fun fourKnobPushesAreNextTwiceOnlyWhileAutoDjIsThePlayer() {
+        fun four() { repeat(4) { tap(KeyEvent.KEYCODE_DPAD_CENTER) }; settle() }
+        fun counts() = listOf(media.nexts, media.previouses).also { media.nexts = 0; media.previouses = 0 }
+        fun player(app: String) { runtime.ui.nowPlaying = net.prototux.aare.ui.car.NowPlaying(app, "x", "", null, true, 0, 1000, 0) }
+        val song = net.prototux.aare.dj.Turn(1, net.prototux.aare.dj.DjSong(android.net.Uri.parse("content://x"), "x", null, 1.0, "1"))
+        player("media:other")
+        four()
+        assertEquals(listOf(0, 1), counts())
+        net.prototux.aare.dj.Dj.said.value = net.prototux.aare.dj.DjState(on = true, playing = true, now = song)
+        try {
+            four()
+            assertEquals("another player has the car", listOf(0, 1), counts())
+            player("media:" + context.packageName)
+            four()
+            assertEquals(listOf(2, 0), counts())
+            repeat(3) { tap(KeyEvent.KEYCODE_DPAD_CENTER) }
+            assertEquals("it waits for a fourth", listOf(0, 0), counts())
+            settle()
+            assertEquals(listOf(0, 1), counts())
+            repeat(2) { tap(KeyEvent.KEYCODE_DPAD_CENTER) }
+            settle()
+            assertEquals(listOf(1, 0), counts())
+        } finally { net.prototux.aare.dj.Dj.said.value = net.prototux.aare.dj.DjState() }
+        four()
+        assertEquals("the audiobooks are the same app", listOf(0, 1), counts())
+    }
+
     @Test fun theWheelsClickIsPlayAndPause() {
         tap(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
         settle()

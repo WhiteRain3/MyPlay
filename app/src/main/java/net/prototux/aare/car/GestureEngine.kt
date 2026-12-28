@@ -31,6 +31,8 @@ internal class GestureEngine(
     private val tripleCapable: (code: Int) -> Boolean = { false },
     /** KA-2: keys that press at once on their down (see the class notes). */
     private val pressOnDown: (code: Int) -> Boolean = { false },
+    /** DJ-5: keys whose fourth press does something: only for these a triple press waits, for a fourth. */
+    private val quadCapable: (code: Int) -> Boolean = { false },
     private val emit: (Gesture) -> Unit,
 ) {
     data class Timings(val holdMs: Long = HOLD_MS, val doubleMs: Long = DOUBLE_MS, val staleMs: Long = STALE_MS)
@@ -42,6 +44,8 @@ internal class GestureEngine(
         data class Double(override val code: Int) : Gesture
         /** G-2: three presses, each within [Timings.doubleMs] of the last. */
         data class Triple(override val code: Int) : Gesture
+        /** DJ-5: four presses, each within [Timings.doubleMs] of the last. */
+        data class Quad(override val code: Int) : Gesture
         data class HoldTurn(override val code: Int, val steps: Int) : Gesture
     }
 
@@ -99,19 +103,20 @@ internal class GestureEngine(
         if (carLongPress) { emit(Gesture.Hold(code)); return }
         val triple = tripleCapable(code)
         if (!doubleCapable(code) && !triple) { emit(Gesture.Press(code)); return }
-        // G-2: a run of presses, each within the double-press time of the last: one, two or three.
+        // G-2: a run of presses, each within the double-press time of the last: one, two or three (DJ-5: or four).
         waiting.remove(code)?.invoke()
         val n = (presses[code] ?: 0) + 1
-        if (n >= 3 || (n == 2 && !triple)) {
+        val more = n == 3 && triple && quadCapable(code)
+        if (!more && (n >= 3 || (n == 2 && !triple))) {
             presses.remove(code)
-            emit(if (n >= 3) Gesture.Triple(code) else Gesture.Double(code))
+            emit(if (n > 3) Gesture.Quad(code) else if (n == 3) Gesture.Triple(code) else Gesture.Double(code))
             return
         }
         presses[code] = n
         waiting[code] = clock.after(timings().doubleMs) {
             waiting.remove(code)
             val count = presses.remove(code) ?: 1
-            emit(if (count >= 2) Gesture.Double(code) else Gesture.Press(code))
+            emit(if (count >= 3) Gesture.Triple(code) else if (count == 2) Gesture.Double(code) else Gesture.Press(code))
         }
     }
 

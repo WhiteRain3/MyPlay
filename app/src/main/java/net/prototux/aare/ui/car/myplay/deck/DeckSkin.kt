@@ -86,6 +86,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -170,6 +171,24 @@ object DeckSkin : MyPlaySkin by OrbitSkin {
             Deck.hue(World.MUSIC, night), Deck.hue(World.CAR, night), if (night) Color(0xFF17102B) else Color.White)
     }
     override val djCards get() = true
+
+    /** DJ-5: a card beside the clock, in the lyrics card's place. */
+    @Composable
+    override fun DjHomeStrip(strip: net.prototux.aare.ui.car.myplay.DjStrip, room: androidx.compose.ui.unit.Dp, ringed: Boolean, tap: (Int) -> Unit, on: Modifier) {
+        val d = LocalDensity.current.density
+        DeckScaled {
+            net.prototux.aare.ui.car.myplay.DjStripFace(strip, room * (d / LocalDensity.current.density), djStripLook(LocalSkinTokens.current.night), tap, on.deckFocus(ringed), Modifier)
+        }
+    }
+
+    fun djStripLook(night: Boolean): net.prototux.aare.ui.car.myplay.DjStripLook {
+        val p = Deck.paper(night)
+        return net.prototux.aare.ui.car.myplay.DjStripLook(84.dp, Deck.CORNER, 68.dp, Deck.CORNER, Deck.cardColour(World.NAVIGATE, night), p.secondary.copy(alpha = 0.35f), true, p.text, p.secondary,
+            p.secondary.copy(alpha = 0.3f), Deck.hue(World.MUSIC, night), Deck.hue(World.CAR, night), if (night) Color(0xFF17102B) else Color.White)
+    }
+
+    @Composable
+    override fun Modifier.djLyricsFocus(ringed: Boolean): Modifier = deckFocus(ringed)
     // Said here and not left to the one in [MyPlaySkin]: that would go through ORBIT, with its colours.
     @Composable
     override fun AutoDj(view: net.prototux.aare.ui.car.myplay.DjView, onPush: () -> Unit, onStyle: (net.prototux.aare.dj.MixStyle) -> Unit, modifier: Modifier) {
@@ -448,7 +467,17 @@ object DeckSkin : MyPlaySkin by OrbitSkin {
                 Text(first, style = Deck.Type.title.copy(color = Color.White, fontSize = 34.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(second, style = Deck.Type.secondary.copy(color = Color(0xFFE3E6EE), fontSize = 25.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (progress != null) {
-                    Box(Modifier.padding(top = 12.dp).fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(Color(0x55FFFFFF))) {
+                    // DJ-5: where the mix into the next song starts, over the bar.
+                    val mark = song.mixAt?.let { at ->
+                        Modifier.drawWithContent {
+                            drawContent()
+                            val x = size.width * at
+                            fun tick(w: Float, h: Float, c: Color) = drawRoundRect(c, Offset(x - w / 2, size.height / 2 - h / 2), androidx.compose.ui.geometry.Size(w, h), androidx.compose.ui.geometry.CornerRadius(w / 2))
+                            tick(12.dp.toPx(), 20.dp.toPx(), Color(0xFF14171E))
+                            tick(8.dp.toPx(), 16.dp.toPx(), Color(0xFFFFC24A))
+                        }
+                    } ?: Modifier
+                    Box(Modifier.padding(top = 12.dp).then(mark).fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(Color(0x55FFFFFF))) {
                         Box(Modifier.fillMaxWidth(progress.coerceIn(0f, 1f)).height(6.dp).background(Deck.hue(World.MUSIC, true)).testTag(DECK_PROGRESS_TAG))
                     }
                 }

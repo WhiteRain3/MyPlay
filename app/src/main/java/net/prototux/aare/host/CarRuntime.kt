@@ -2,6 +2,7 @@ package net.prototux.aare.host
 
 import net.prototux.aare.ui.car.myplay.myplayDial
 import net.prototux.aare.ui.car.myplay.myplayTripTime
+import net.prototux.aare.dj.djHome
 import net.prototux.aare.lyrics.myplayLyricsHome
 import net.prototux.aare.sub.myplaySubIndicator
 import android.content.BroadcastReceiver
@@ -548,6 +549,7 @@ class CarRuntime(
         ui.dial = settings.myplayDial // DE-1: the owner's dial
         ui.tripTime = settings.myplayTripTime // ET-1: time left, arrival or both
         ui.subIndicator = settings.myplaySubIndicator // SB-1: the sub's glyph
+        ui.djHome = settings.djHome // DJ-5: Auto DJ on the home
         ui.orbitShadeSoft = settings.myplayOrbitShade != net.prototux.aare.ui.car.myplay.ORBIT_SHADE_NONE // MyPlay (SH-1)
         ui.driveWarnings = settings.myplayDriveWarnings // MyPlay: quiet road and phone warnings
         ui.limitPulse = settings.myplayLimitPulse // MyPlay (LP-1): the limit sign's pulse
@@ -1417,7 +1419,7 @@ class CarRuntime(
         val SCREEN_SETTING_KEYS = setOf(
             "car_theme", "myplay_look_colours", "myplay_maps_follow_car_lights", "myplay_layout_spec", "rail_position", "style_theme", "style_layout", "style_accent", "dark_bar", "dashboard_cards", "show_weather", "ignore_driving", "rail_widgets",
             "car_text_size", "car_control_size", "myplay_home_maps", "myplay_debug_map_areas", "myplay_map_filter", "myplay_engine_preview", KEY_ENGINE_LANGUAGE, "myplay_speed_source", "myplay_debug_nav_text",
-            KEY_PANEL_TIMEOUT, net.prototux.aare.ui.car.myplay.KEY_HOME_PAD, net.prototux.aare.ui.car.myplay.KEY_MAPS_IDLE_HOME, net.prototux.aare.ui.car.myplay.KEY_INFO_HOME, net.prototux.aare.ui.car.myplay.KEY_ORBIT_SHADE, net.prototux.aare.lyrics.KEY_LYRICS_HOME, net.prototux.aare.ui.car.myplay.KEY_DIAL, net.prototux.aare.ui.car.myplay.KEY_TRIP_TIME,
+            KEY_PANEL_TIMEOUT, net.prototux.aare.ui.car.myplay.KEY_HOME_PAD, net.prototux.aare.ui.car.myplay.KEY_MAPS_IDLE_HOME, net.prototux.aare.ui.car.myplay.KEY_INFO_HOME, net.prototux.aare.ui.car.myplay.KEY_ORBIT_SHADE, net.prototux.aare.lyrics.KEY_LYRICS_HOME, net.prototux.aare.dj.KEY_DJ_HOME, net.prototux.aare.ui.car.myplay.KEY_DIAL, net.prototux.aare.ui.car.myplay.KEY_TRIP_TIME,
             net.prototux.aare.car.KEY_DRIVE_WARNINGS, net.prototux.aare.car.KEY_LIMIT_PULSE, net.prototux.aare.car.KEY_PLACES, net.prototux.aare.car.KEY_HOME_ADDRESS,
         )
 

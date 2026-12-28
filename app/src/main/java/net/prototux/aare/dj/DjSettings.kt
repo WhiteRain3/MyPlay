@@ -33,6 +33,14 @@ var Settings.djStyle: MixStyle
     get() = MixStyle.entries.firstOrNull { it.name == prefs.getString(KEY_DJ_STYLE, null) } ?: MixStyle.SMOOTH
     set(v) = prefs.edit { putString(KEY_DJ_STYLE, v.name) }
 
+/** When Auto DJ shows itself on the car's home, in the lyrics' place. */
+enum class DjHome(val id: String) { NEAR("near"), ALWAYS("always"), OFF("off") }
+const val KEY_DJ_HOME = "myplay_dj_home"
+
+var Settings.djHome: DjHome
+    get() = DjHome.entries.firstOrNull { it.id == prefs.getString(KEY_DJ_HOME, null) } ?: DjHome.NEAR
+    set(v) = prefs.edit { putString(KEY_DJ_HOME, v.id) }
+
 /** The folders picked on the phone. Change them with [addDjFolder] and [removeDjFolder] only. */
 val Settings.djFolders: List<Uri>
     get() = prefs.getStringSet(KEY_DJ_FOLDERS, null).orEmpty().sorted().map(Uri::parse)

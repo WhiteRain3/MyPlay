@@ -74,7 +74,7 @@ class DjDesk internal constructor(private val dj: DjPlayback) {
         s.now.let { keep(it, s.art) }
         s.next?.let { keep(it, s.nextArt) }
         dj.dropFetch()
-        dj.put(s.copy(decks = DecksState(), next = null, nextReady = false, nextArt = null, last = null, lastArt = null, mixing = false, asked = false, untilMix = Double.NaN))
+        dj.put(s.copy(decks = DecksState(), next = null, nextReady = false, nextArt = null, last = null, lastArt = null, mixing = false, asked = false, atOnce = false, untilMix = Double.NaN))
         audio.openDecks()
         audio.tellDecks { d -> val side = d.louder; dj.main.post { pick(side) } }
         dj.watchSoon()
