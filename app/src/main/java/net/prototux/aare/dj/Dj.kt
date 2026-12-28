@@ -5,7 +5,6 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.os.Handler
 import android.os.Looper
-import android.os.SystemClock
 import androidx.media3.common.MediaItem
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
@@ -88,13 +87,15 @@ object Dj {
     fun close() { unfollow(); unfollow = {}; playback?.release(); playback = null; said.value = DjState() }
 
     /** Starts Auto DJ through the service (so that it may play on by itself), from the set source unless [source] says. */
-    fun start(context: Context, source: String? = null) {
+    fun start(context: Context, source: String? = null) = begin(context, if (source == null) DjPlayer.PLAY else "${DjPlayer.PLAY}:$source")
+
+    private fun begin(context: Context, id: String) {
         val app = context.applicationContext
         val f = MediaController.Builder(app, SessionToken(app, ComponentName(app, AudiobookService::class.java))).buildAsync()
         f.addListener({
             runCatching {
                 val c = f.get()
-                c.setMediaItem(MediaItem.Builder().setMediaId(if (source == null) DjPlayer.PLAY else "${DjPlayer.PLAY}:$source").build())
+                c.setMediaItem(MediaItem.Builder().setMediaId(id).build())
                 c.prepare()
                 c.play()
                 // The service stays while it plays; this connection was only for starting it.
@@ -103,19 +104,21 @@ object Dj {
         }, MoreExecutors.directExecutor())
     }
 
-    /** A song another player plays, for Auto DJ to go on with: where it stood at [since], in ms. */
-    internal class TakeOver(val song: String, val positionMs: Long, val since: Long, val playing: Boolean, val asked: Long) {
+    /** A song another player plays, for Auto DJ to go on with: where it stood at [since], in ms. [id]: the one start it is for. */
+    internal class TakeOver(val id: String, val song: String, val positionMs: Long, val since: Long, val playing: Boolean) {
         fun at(now: Long): Double = (positionMs + if (playing) (now - since).coerceAtLeast(0) else 0) / 1000.0
     }
     internal var over: TakeOver? = null
+    private var takes = 0
 
-    /** What [goOnWith] asked for, once; not when its start never came through. */
-    internal fun takeOver(): TakeOver? = over?.takeIf { SystemClock.elapsedRealtime() - it.asked < 20_000 }.also { over = null }
+    /** What [goOnWith] asked for with the start [id], once. Any other start is not for it, and it is not wanted any more then. */
+    internal fun takeOver(id: String): TakeOver? = over?.takeIf { it.id == id }.also { over = null }
 
     /** Starts Auto DJ with [song], where another player is in it: that one stops when Auto DJ takes the sound. */
     fun goOnWith(context: Context, song: DjSong, positionMs: Long, since: Long, playing: Boolean) {
-        over = TakeOver(song.id, positionMs, since, playing, SystemClock.elapsedRealtime())
-        start(context)
+        val id = "${DjPlayer.TAKE}:${++takes}"
+        over = TakeOver(id, song.id, positionMs, since, playing)
+        begin(context, id)
     }
 
     /** The song of the set source that another player plays, by its title, artist and length; null when it is not in it. Reads the storage. */

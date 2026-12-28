@@ -693,9 +693,9 @@ class DjPlayback(
         /** So long after a mix a thumb is still for it. */
         const val SOON_SECONDS = 30
         /** So long after a song took over, "next" still means that change. */
+        const val MEANT_MS = 2_000L
         /** A song taken over from another player begins at least so long before its end. */
         const val LAST_S = 10.0
-        const val MEANT_MS = 2_000L
         /** So long a thumb shows, and can be changed or taken back. */
         const val TAKE_BACK_MS = 4000L
         /** Songs offered in place of the next one. */

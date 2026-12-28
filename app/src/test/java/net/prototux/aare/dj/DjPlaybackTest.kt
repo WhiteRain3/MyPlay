@@ -324,8 +324,9 @@ class DjPlaybackTest {
         assertTrue(dj.state.asked && dj.state.atOnce && !dj.state.nextReady)
         assertEquals("a", titles())
         hold.countDown()
-        output.until = 1.5
+        trickle = true // it plays on, as a real one does: a full output would never get to the order
         until("b") { titles() == "b" }
+        assertTrue("at once, not at the end of a: ${output.frames.toDouble() / DjPlayback.RATE}", output.frames < 25 * DjPlayback.RATE)
         assertTrue(store.history.recent().isEmpty())
     }
 
@@ -473,9 +474,9 @@ class DjPlaybackTest {
     }
 
     @Test fun `it goes on with a song where another player was in it`() {
-        fun over(id: String, ms: Long, ago: Long, playing: Boolean) { val now = android.os.SystemClock.elapsedRealtime(); Dj.over = Dj.TakeOver(id, ms, now - ago, playing, now) }
+        fun over(id: String, ms: Long, ago: Long, playing: Boolean) { val now = android.os.SystemClock.elapsedRealtime(); Dj.over = Dj.TakeOver("dj:take:7", id, ms, now - ago, playing) }
         val p = DjPlayer(dj)
-        fun play() { p.setMediaItem(MediaItem.Builder().setMediaId("dj:play").build()); p.play() }
+        fun play(id: String = "dj:take:7") { p.setMediaItem(MediaItem.Builder().setMediaId(id).build()); p.play() }
         over(library[2].id, 12_000, 3_000, playing = true)
         play()
         until("c") { titles() == "c" }
@@ -484,7 +485,7 @@ class DjPlaybackTest {
         output.until = at + 2
         until("it plays from there") { dj.state.position > 16 }
         assertTrue("${dj.state.position}", dj.state.position < 18.5)
-        assertNull("used once", Dj.takeOver())
+        assertNull("used once", Dj.takeOver("dj:take:7"))
         trickle = true
         over(library[2].id, 12_000, 3_000, playing = false)
         play()
@@ -495,8 +496,13 @@ class DjPlaybackTest {
         over("content://gone", 12_000, 0, playing = true)
         play()
         until("not a place in another song") { titles() == "a" && dj.state.position < 5 }
-        Dj.over = Dj.TakeOver(library[2].id, 12_000, 0, true, android.os.SystemClock.elapsedRealtime() - 30_000)
-        assertNull("too long ago", Dj.takeOver())
+        // Its own start never came: another one is not for it, and neither is one long after.
+        for (other in listOf("dj:play", "dj:play:all", "dj:take:8")) {
+            over(library[2].id, 12_000, 0, playing = true)
+            play(other)
+            assertNull(other, Dj.over)
+            until("the list's own first, after $other") { titles() == "a" && dj.state.position < 5 }
+        }
     }
 
     @Test fun `the song another player plays, only by title, artist and length`() {
