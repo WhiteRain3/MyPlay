@@ -148,7 +148,8 @@ class DjPlayback(
     // ---- what one can ask of it ----
 
     /** Plays [source] (a [DjSource.id]) from the beginning, or a [first] song of it. */
-    fun start(source: String, first: String? = null) {
+    /** [first]: the song to begin with, by its id; [from]: how far into it, in seconds, asked for when it is about to sound. */
+    fun start(source: String, first: String? = null, from: (() -> Double)? = null) {
         val mine = ++run
         fetch++
         pausedForOther = false
@@ -167,10 +168,11 @@ class DjPlayback(
             val q = DjQueue(all, lead(source), { store.fixes.get(it.id).weight }, { store.history.taste() }, fresh(all), twins, store.twins.hidden(), DjPast.of(store.history.recent(), twins::of), random) { store.get(it.id) }
             queue = q
             all.filter { store.isBad(it.id) }.forEach(q::failed)
-            var s = first?.let { f -> all.firstOrNull { it.id == f } }
+            val wanted = first?.let { f -> all.firstOrNull { it.id == f } }
+            var s = wanted
                 ?: if (q.lead == SongOrder.Lead.LISTED) q.next() else q.any(random)
             while (s != null && mine == run) {
-                if (open(mine, s, q)) return@execute
+                if (open(mine, s, q, from.takeIf { s == wanted })) return@execute
                 s = q.next()
             }
             if (mine == run) problem(mine, DjProblem.NOTHING_PLAYS)
@@ -456,9 +458,9 @@ class DjPlayback(
     private fun problem(mine: Int, why: DjProblem) { main.post { if (mine == run) { set(state.copy(problem = why)); stop() } } }
 
     /** Decodes and starts the first song; false when it does not play. */
-    private fun open(mine: Int, s: DjSong, q: DjQueue): Boolean {
+    private fun open(mine: Int, s: DjSong, q: DjQueue, from: (() -> Double)?): Boolean {
         val known = store.get(s.id)
-        val got = decoder.decode(s, { pcm -> pcm.keep(); main.post { if (mine == run) begin(s, LoadedSong(s.id, pcm, known)) else drop(pcm) } }, { mine != run })
+        val got = decoder.decode(s, { pcm -> pcm.keep(); main.post { if (mine == run) begin(s, LoadedSong(s.id, pcm, known), from) else drop(pcm) } }, { mine != run })
         if (got.pcm == null) return failed(mine, s, q, got.why)
         q.started(s)
         main.post { if (mine == run) state.now?.takeIf { it.song == s }?.let { set(fresh().copy(duration = got.pcm.frames.toDouble() / rate)) } }
@@ -547,12 +549,14 @@ class DjPlayback(
 
     // ---- back on the main thread ----
 
-    private fun begin(s: DjSong, loaded: LoadedSong) {
+    private fun begin(s: DjSong, loaded: LoadedSong, from: (() -> Double)?) {
         if (!focus.take(::lost, ::back)) { drop(loaded.pcm); set(state.copy(problem = DjProblem.NO_SOUND)); return stop() }
         val a = audio ?: DjAudio(output, rate, ::drop) { main.post { set(state.copy(problem = DjProblem.NO_SOUND)); stop() } }.also { a -> audio = a; a.onDecks = { main.post { desk.look() } }; a.start() }
         val mine = run
         val style = state.style
         val play = state.playing
+        // Not into its last moments: there would be nothing left to mix.
+        val at = from?.invoke()?.coerceAtMost(loaded.pcm.frames.toDouble() / rate - LAST_S)?.takeIf { it > 0 }
         a.tell { dj ->
             dj.style = style
             dj.onNow = { l ->
@@ -565,12 +569,12 @@ class DjPlayback(
             }
             dj.onMixed = { main.post { if (mine == run && !desk.isOpen) mixed() } }
             dj.onEnd = { main.post { if (mine == run && !desk.isOpen) ended() } }
-            dj.start(loaded)
+            if (at == null) dj.start(loaded) else dj.start(loaded, at)
             if (!play) dj.pause()
         }
         forget()
         val first = Turn(++turns, s)
-        set(state.copy(loading = false, now = first, next = null, nextReady = false, new = false, upNext = emptyList(), position = 0.0, speed = 1.0,
+        set(state.copy(loading = false, now = first, next = null, nextReady = false, new = false, upNext = emptyList(), position = at ?: 0.0, speed = 1.0,
             duration = loaded.pcm.frames.toDouble() / rate, at = SystemClock.elapsedRealtime(), untilMix = Double.NaN))
         hear(first)
         art(s)
@@ -689,6 +693,8 @@ class DjPlayback(
         /** So long after a mix a thumb is still for it. */
         const val SOON_SECONDS = 30
         /** So long after a song took over, "next" still means that change. */
+        /** A song taken over from another player begins at least so long before its end. */
+        const val LAST_S = 10.0
         const val MEANT_MS = 2_000L
         /** So long a thumb shows, and can be changed or taken back. */
         const val TAKE_BACK_MS = 4000L

@@ -527,6 +527,12 @@ private fun EngineShellThemed(
     }
     // O1: the music panel's stops: the progress bar (left and right seek there, R5-5), previous,
     // play/pause, next, and the music app as one stop among them.
+    // DJ-5: the song playing, when Auto DJ has it too; looked for only while the panel is open.
+    val djAsk = music.nowPlaying?.takeIf { panelOpen && !djPlays && it.durationMs > 0 }
+    val djSame by produceState<net.prototux.aare.dj.DjSong?>(null, dj, djAsk?.title, djAsk?.subtitle, djAsk?.durationMs) {
+        value = null
+        value = djAsk?.let { p -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { dj.find(p) }.getOrNull() } }
+    }
     val panelBoxes = remember { mutableStateMapOf<String, FocusGraph.Box>() }
     val panelActions: Map<String, () -> Unit> = buildMap {
         if (musicPage.transport.canSeek) put(PANEL_SEEK, music::playPause)
@@ -534,6 +540,8 @@ private fun EngineShellThemed(
         put(PANEL_PREV, music::previous)
         put(PANEL_PLAY, music::playPause)
         put(PANEL_NEXT, music::next)
+        // DJ-5: the same song at the same place, from its file; the other player stops for it.
+        djSame?.let { s -> put(PANEL_DJ) { panelOpen = false; chosen = STOP_SONG; music.nowPlaying?.let { dj.goOnWith(s, it) } } }
     }
     val panelRing = panelChosen.takeIf { it in panelActions } ?: PANEL_OPENS_ON.takeIf { it in panelActions } ?: PANEL_PLAY
     // The song ended, or the home was left: the panel closes.
@@ -1484,7 +1492,7 @@ private fun EngineShellThemed(
                     Column(edge.align(Alignment.BottomEnd), horizontalAlignment = Alignment.End) {
                         if (panelOpen) {
                             val currentPanel by rememberUpdatedState(panelActions)
-                            skin.MusicPanel(musicPage, panelRing, { id ->
+                            skin.MusicPanel(musicPage.copy(dj = djSame != null), panelRing, { id ->
                                 Modifier
                                     .pointerInput(id) { detectTapGestures { panelChosen = id; currentPanel[id]?.invoke() } }
                                     .onGloballyPositioned { c -> c.boundsInRoot().let { panelBoxes.putIfChanged(id, FocusGraph.Box(it.left, it.top, it.right, it.bottom)) } }
@@ -1818,9 +1826,9 @@ internal const val MUSIC_OPENS_ON = MUSIC_PLAY
 internal fun musicKnobOrder(stops: Set<String>, upNext: List<String>): List<String> =
     (listOf(MUSIC_PREV, MUSIC_PLAY, MUSIC_NEXT, MUSIC_LIBRARY, MUSIC_LYRICS) + upNext).filter { it in stops }
 
-/** KA-2 (#3, #18): the music panel's knob order: previous, play, next, then the music app (its library). */
+/** KA-2 (#3, #18): the music panel's knob order: previous, play, next, then the music app (its library), then Auto DJ. */
 internal fun panelKnobOrder(stops: Set<String>): List<String> =
-    listOf(PANEL_PREV, PANEL_PLAY, PANEL_NEXT, PANEL_APP).filter { it in stops }
+    listOf(PANEL_PREV, PANEL_PLAY, PANEL_NEXT, PANEL_APP, PANEL_DJ).filter { it in stops }
 
 /** KA-2: [steps] on from [current] round [order]; from a stop not in it (the art, the seek bar), the first. Null when empty. */
 internal fun knobCycle(order: List<String>, current: String?, steps: Int): String? {

@@ -196,6 +196,8 @@ data class MusicPage(
     val transport: MediaTransport,
     /** LY-1: offer the Lyrics stop (parked, a song playing). */
     val lyrics: Boolean = false,
+    /** DJ-5: Auto DJ can go on with this song ([PANEL_DJ], in the music panel). */
+    val dj: Boolean = false,
 )
 
 /** N7: one level of a music app's library, as the skin draws it. */
@@ -251,6 +253,7 @@ const val PANEL_PREV = "panel_prev"
 const val PANEL_PLAY = "panel_play"
 const val PANEL_NEXT = "panel_next"
 const val PANEL_APP = "panel_app"
+const val PANEL_DJ = "panel_dj"
 
 /** What the home screen's slots show; null where there is nothing (no route, no song). */
 data class HomeSlots(val turn: TurnSlot?, val trip: TripSlot?, val song: SongSlot?) {

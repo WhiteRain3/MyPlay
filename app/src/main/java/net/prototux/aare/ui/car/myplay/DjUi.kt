@@ -74,6 +74,7 @@ import net.prototux.aare.dj.MixPlace
 import net.prototux.aare.dj.MixStyle
 import net.prototux.aare.dj.Move
 import net.prototux.aare.dj.Simple
+import net.prototux.aare.ui.car.NowPlaying
 import net.prototux.aare.ui.car.ScreenKeyHandler
 import net.prototux.aare.ui.car.carFocusHighlight
 
@@ -93,6 +94,10 @@ interface DjControls {
     /** Any song next, and the songs to choose it from. */
     fun playNext(song: DjSong) {}
     fun browseNext(query: String, got: (List<DjPick>) -> Unit) {}
+    /** The song [playing] is, when it is in Auto DJ's own list. Reads the storage: not on the main thread. */
+    fun find(playing: NowPlaying): DjSong? = null
+    /** Auto DJ goes on with [song], where [playing] is in it. */
+    fun goOnWith(song: DjSong, playing: NowPlaying) {}
     /** The two decks; null where there are none. */
     val decks: DeckControls? get() = null
 
@@ -107,6 +112,8 @@ interface DjControls {
         override fun notThis(id: String) = Dj.notThis(id)
         override fun playNext(song: DjSong) { Dj.playNext(song) }
         override fun browseNext(query: String, got: (List<DjPick>) -> Unit) = Dj.browse(query, got)
+        override fun find(playing: NowPlaying) = Dj.find(context, playing.title, playing.subtitle, playing.durationMs / 1000.0)
+        override fun goOnWith(song: DjSong, playing: NowPlaying) = Dj.goOnWith(context, song, playing.positionMs, playing.updatedAtMs, playing.playing)
         override val decks get() = DeckControls.Real
     }
 }

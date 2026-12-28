@@ -87,6 +87,8 @@ class DjHomeTest {
         override fun choose(id: String) { did += "choose " + flow.value.upNext.first { it.song.id == id }.song.title }
         override fun notThis(id: String) { did += "not"; flow.value = flow.value.copy(upNext = flow.value.upNext.filter { it.song.id != id }) }
         override fun playNext(song: DjSong) { did += "play " + song.title }
+        override fun find(playing: NowPlaying) = song(playing.title).takeIf { playing.title == "Night Drive" }
+        override fun goOnWith(song: DjSong, playing: NowPlaying) { did += "go on ${song.title} ${playing.positionMs}" }
         override fun browseNext(query: String, got: (List<DjPick>) -> Unit) =
             got(listOf("Glass Harbour", "Far Away", "Low Tide").map { DjPick(song(it), 120.0, 3, if (it == "Low Tide") DjPick.Match.UNKNOWN else DjPick.Match.GOOD) })
     }
@@ -274,7 +276,7 @@ class DjHomeTest {
         // Back puts it in its place, where it shows for a moment.
         rule.mainClock.autoAdvance = false
         rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
-        rule.waitForIdle()
+        repeat(3) { rule.waitForIdle(); rule.mainClock.advanceTimeBy(32) }
         rule.mainClock.advanceTimeBy(600)
         assertFalse(state.djOpen)
         assertTrue("left: " + nodes(AUTO_DJ_TAG).map { it.boundsInRoot }, nodes(AUTO_DJ_TAG).isEmpty())
@@ -290,11 +292,13 @@ class DjHomeTest {
         fun closed(why: String) { rule.waitForIdle(); assertFalse(why, state.knobBusy) }
         rule.mainClock.autoAdvance = false
         fun step(ms: Long) = rule.mainClock.advanceTimeBy(ms)
-        rule.onNodeWithTag(ENGINE_TAG).performKeyInput { pressKey(Key.DirectionCenter) }; step(7_000)
+        // What changed is drawn, before the time after it counts.
+        fun land() = repeat(3) { rule.waitForIdle(); step(32) }
+        rule.onNodeWithTag(ENGINE_TAG).performKeyInput { pressKey(Key.DirectionCenter) }; land(); step(7_000)
         assertTrue(state.knobBusy)
-        rule.onNodeWithTag(ENGINE_TAG).performKeyInput { pressKey(Key.Tab) }; step(7_000)
+        rule.onNodeWithTag(ENGINE_TAG).performKeyInput { pressKey(Key.Tab) }; land(); step(7_000)
         assertTrue("a turn starts the time again", state.knobBusy)
-        step(1_500); rule.waitForIdle(); step(100) // closed, and drawn again
+        step(1_500); land()
         assertFalse(state.knobBusy)
         rule.mainClock.autoAdvance = true
         again(); open(); back(); closed("Back")
@@ -428,6 +432,17 @@ class DjHomeTest {
         shot("long-title")
     }
 
+    @Config(sdk = [35], qualifiers = "w400dp-h300dp-land-mdpi")
+    @Test fun `too narrow for the strip, the button stays and opens the page`() {
+        show(near)
+        assertTrue("$title $box", button)
+        turn()
+        assertTrue(ringed && button)
+        push()
+        assertTrue(state.djOpen)
+        assertFalse(state.knobBusy)
+    }
+
     /** Everything the strip draws, on its own glass over white, black and a map. */
     @Test fun `its text can be read, by night and day, on both looks`() {
         val looks = ArrayList<Pair<String, DjStripLook>>()
@@ -443,6 +458,35 @@ class DjHomeTest {
                 LyricsStripGlass.contrast(c, l.back.compositeOver(under)).let { assertTrue("$name $what on $under: $it", it >= 4.5) }
             LyricsStripGlass.contrast(l.onNow, l.now).let { assertTrue("$name open: $it", it >= 4.5) }
         }
+    }
+
+    private fun other(title: String) { nowPlaying(NowPlaying("music", title, "The Synthwaves · Neon", null, false, 61_000, 240_000, android.os.SystemClock.elapsedRealtime())) }
+    private fun nowPlaying(p: NowPlaying) = set { nowPlaying = p }
+    private fun settled(ok: () -> Boolean) = rule.waitUntil(5_000) { ok() }
+
+    @Test fun `the music panel offers Auto DJ for a song it has too, and no other`() {
+        show(DjState())
+        other("Somewhere Else")
+        rule.onNodeWithTag(STOP_SONG).performTouchInput { click() }
+        rule.waitForIdle()
+        assertEquals(1, nodes(PANEL_PLAY).size)
+        assertTrue(nodes(PANEL_DJ).isEmpty())
+        other("Night Drive")
+        settled { nodes(PANEL_DJ).isNotEmpty() }
+        shot("panel-orbit-night")
+        turn(3)
+        assertTrue("the last one for the knob", rule.onAllNodes(hasTestTag(PANEL_DJ).and(isSelected())).fetchSemanticsNodes().isNotEmpty())
+        shot("panel-ringed-orbit-night")
+        push()
+        assertEquals(listOf("go on Night Drive 61000"), did)
+        assertTrue(nodes(PANEL_PLAY).isEmpty())
+        // Auto DJ's own song: it is there already.
+        nowPlaying(NowPlaying("media:" + rule.activity.packageName, "Night Drive", "The Synthwaves", null, false, 0, 240_000, 0))
+        say(idle)
+        rule.onNodeWithTag(STOP_SONG).performTouchInput { click() }
+        rule.waitForIdle()
+        assertEquals(1, nodes(PANEL_PLAY).size)
+        assertTrue(nodes(PANEL_DJ).isEmpty())
     }
 
     private fun pictures(night: Boolean, deck: Boolean) {

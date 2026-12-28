@@ -5,11 +5,13 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import androidx.media3.common.MediaItem
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.MoreExecutors
 import java.io.File
+import kotlin.math.abs
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import net.prototux.aare.DiagLog
@@ -99,6 +101,41 @@ object Dj {
                 Handler(Looper.getMainLooper()).postDelayed({ MediaController.releaseFuture(f) }, 15_000)
             }.onFailure { DiagLog.add("dj: could not start (${it.javaClass.simpleName})") }
         }, MoreExecutors.directExecutor())
+    }
+
+    /** A song another player plays, for Auto DJ to go on with: where it stood at [since], in ms. */
+    internal class TakeOver(val song: String, val positionMs: Long, val since: Long, val playing: Boolean, val asked: Long) {
+        fun at(now: Long): Double = (positionMs + if (playing) (now - since).coerceAtLeast(0) else 0) / 1000.0
+    }
+    internal var over: TakeOver? = null
+
+    /** What [goOnWith] asked for, once; not when its start never came through. */
+    internal fun takeOver(): TakeOver? = over?.takeIf { SystemClock.elapsedRealtime() - it.asked < 20_000 }.also { over = null }
+
+    /** Starts Auto DJ with [song], where another player is in it: that one stops when Auto DJ takes the sound. */
+    fun goOnWith(context: Context, song: DjSong, positionMs: Long, since: Long, playing: Boolean) {
+        over = TakeOver(song.id, positionMs, since, playing, SystemClock.elapsedRealtime())
+        start(context)
+    }
+
+    /** The song of the set source that another player plays, by its title, artist and length; null when it is not in it. Reads the storage. */
+    fun find(context: Context, title: String, by: String, seconds: Double): DjSong? {
+        val app = context.applicationContext
+        val source = Settings(app).djSource
+        val songs = PhoneSongs(app)
+        if (!songs.allowed() && !DjSource.free(source, store(app))) return null
+        return find(songs.songs(source), title, by, seconds) { store(app).facts(it.id)?.duration }
+    }
+
+    /** [by]: the artist, or "artist · album" as the car shows it. [length]: for a song whose list does not say. */
+    internal fun find(songs: List<DjSong>, title: String, by: String, seconds: Double, length: (DjSong) -> Double?): DjSong? {
+        if (title.isBlank() || seconds <= 0) return null
+        return songs.firstOrNull { s ->
+            val artist = s.artist.orEmpty().trim()
+            s.title.trim().equals(title.trim(), ignoreCase = true) &&
+                (by.trim().equals(artist, ignoreCase = true) || artist.isNotEmpty() && by.trim().startsWith("$artist · ", ignoreCase = true)) &&
+                abs((if (s.seconds > 0) s.seconds else length(s) ?: return@firstOrNull false) - seconds) <= 2
+        }
     }
 
     fun playPause() { playback?.let { if (it.state.playing) it.pause() else it.resume() } }

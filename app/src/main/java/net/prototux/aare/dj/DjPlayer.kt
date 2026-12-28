@@ -1,6 +1,7 @@
 package net.prototux.aare.dj
 
 import android.os.Looper
+import android.os.SystemClock
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -84,7 +85,10 @@ class DjPlayer(private val dj: DjPlayback, looper: Looper = Looper.getMainLooper
 
     /** `dj:play` starts what is set on the phone, `dj:play:<source>` something else. */
     override fun handleSetMediaItems(mediaItems: MutableList<MediaItem>, startIndex: Int, startPositionMs: Long): ListenableFuture<*> {
-        mediaItems.firstOrNull()?.let { source(it.mediaId) }?.let { dj.start(it.ifEmpty { default() }) }
+        mediaItems.firstOrNull()?.let { source(it.mediaId) }?.let { id ->
+            val over = Dj.takeOver()
+            dj.start(id.ifEmpty { default() }, over?.song, over?.let { o -> { o.at(SystemClock.elapsedRealtime()) } })
+        }
         return Futures.immediateVoidFuture()
     }
 

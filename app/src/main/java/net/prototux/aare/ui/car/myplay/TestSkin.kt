@@ -158,6 +158,7 @@ object TestSkin : MyPlaySkin {
                 item(PANEL_PLAY, if (page.song?.playing == true) "PAUSE" else "PLAY")
                 item(PANEL_NEXT, "NEXT")
                 item(PANEL_APP, "APP")
+                if (page.dj) item(PANEL_DJ, "AUTO DJ")
             }
             if (page.transport.canSeek) item(PANEL_SEEK, "SEEK")
         }

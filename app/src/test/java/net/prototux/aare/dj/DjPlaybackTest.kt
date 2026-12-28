@@ -472,6 +472,48 @@ class DjPlaybackTest {
         until("again") { dj.state.playing && dj.state.position in 0.5..20.0 }
     }
 
+    @Test fun `it goes on with a song where another player was in it`() {
+        fun over(id: String, ms: Long, ago: Long, playing: Boolean) { val now = android.os.SystemClock.elapsedRealtime(); Dj.over = Dj.TakeOver(id, ms, now - ago, playing, now) }
+        val p = DjPlayer(dj)
+        fun play() { p.setMediaItem(MediaItem.Builder().setMediaId("dj:play").build()); p.play() }
+        over(library[2].id, 12_000, 3_000, playing = true)
+        play()
+        until("c") { titles() == "c" }
+        assertEquals("three seconds on from its last word", 15.0, dj.state.position, 0.5)
+        val at = output.frames.toDouble() / DjPlayback.RATE
+        output.until = at + 2
+        until("it plays from there") { dj.state.position > 16 }
+        assertTrue("${dj.state.position}", dj.state.position < 18.5)
+        assertNull("used once", Dj.takeOver())
+        trickle = true
+        over(library[2].id, 12_000, 3_000, playing = false)
+        play()
+        until("paused there") { titles() == "c" && dj.state.position in 11.9..14.0 }
+        over(library[2].id, 39_500, 0, playing = true)
+        play()
+        until("not into its end") { titles() == "c" && dj.state.position in 29.0..32.0 }
+        over("content://gone", 12_000, 0, playing = true)
+        play()
+        until("not a place in another song") { titles() == "a" && dj.state.position < 5 }
+        Dj.over = Dj.TakeOver(library[2].id, 12_000, 0, true, android.os.SystemClock.elapsedRealtime() - 30_000)
+        assertNull("too long ago", Dj.takeOver())
+    }
+
+    @Test fun `the song another player plays, only by title, artist and length`() {
+        val songs = listOf(library[0].copy(title = "Night Drive", artist = "The Synthwaves", seconds = 200.0), library[1].copy(title = "Night Drive", artist = null, seconds = 0.0))
+        fun find(title: String, by: String, s: Double) = Dj.find(songs, title, by, s) { 180.0 }?.let(songs::indexOf)
+        assertEquals(0, find("night drive ", "The Synthwaves", 201.4))
+        assertEquals(0, find("Night Drive", "The Synthwaves · Neon", 199.0))
+        assertNull(find("Night Drive", "The Synthwaves", 204.0))
+        assertNull(find("Night Drive", "The Synthwaves Live", 200.0))
+        assertNull(find("Night Drive (Live)", "The Synthwaves", 200.0))
+        assertEquals("a file without tags, by the length it was decoded to", 1, find("Night Drive", "", 181.0))
+        assertNull(find("Night Drive", "Someone", 181.0))
+        assertNull(find("", "", 180.0))
+        assertNull("its length is not known", find("Night Drive", "The Synthwaves", 0.0))
+        assertNull(Dj.find(songs.drop(1), "Night Drive", "", 180.0) { null })
+    }
+
     @Test fun `a dead output stops it`() {
         begun()
         output.dead = true

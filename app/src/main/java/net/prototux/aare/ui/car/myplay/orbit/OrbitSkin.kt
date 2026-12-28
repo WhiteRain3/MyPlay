@@ -10,6 +10,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.res.pluralStringResource
@@ -1529,6 +1530,13 @@ object OrbitSkin : MyPlaySkin {
                     MusicButton(PANEL_APP, Icons.Rounded.LibraryMusic, 64.dp, false, ringed, accent, night, stop)
                 }
                 if (song != null && page.transport.canSeek) PanelProgress(song, ringed == PANEL_SEEK, accent, night, stop(PANEL_SEEK))
+                // DJ-5: only with a song Auto DJ has too.
+                if (page.dj) Row(Modifier.padding(top = 12.dp).then(stop(net.prototux.aare.ui.car.myplay.PANEL_DJ)).orbitFocusRounded(ringed == net.prototux.aare.ui.car.myplay.PANEL_DJ, accent, g.halo, 32.dp)
+                    .width(372.dp).height(64.dp).clip(CircleShape).background(g.glass).border(2.dp, g.edge, CircleShape),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally)) {
+                    Icon(Icons.AutoMirrored.Rounded.PlaylistPlay, null, Modifier.size(36.dp), tint = g.text)
+                    Text(stringResource(R.string.myplay_dj), style = TextStyle(fontSize = 26.sp, fontWeight = FontWeight.Bold, color = g.text), maxLines = 1)
+                }
             }
         }
     }
