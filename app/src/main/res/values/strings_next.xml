@@ -1111,5 +1111,5 @@
     <string name="next_dj_home_near_label" translatable="false">Near a change</string>
     <string name="next_dj_home_always_label" translatable="false">Always</string>
     <string name="next_dj_home_off_label" translatable="false">Off</string>
-    <string name="next_lyrics_dj_note_help" translatable="false">Near an Auto DJ mix, its strip takes the lyrics\' place</string>
+    <string name="next_lyrics_dj_note_help" translatable="false">Near an Auto DJ mix, the car shows the next song instead</string>
 </resources>

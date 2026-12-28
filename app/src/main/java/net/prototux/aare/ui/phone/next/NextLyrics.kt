@@ -11,6 +11,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.Home
@@ -112,7 +113,8 @@ fun NextLyricsPage() {
         item {
             Spacer(Modifier.height(16.dp))
             Text(stringResource(R.string.myplay_lyrics_credit), style = NextType.Help, color = NextColors.Text3,
-                modifier = Modifier.fillMaxWidth().testTag("lyrics-credit"))
+                // At the notes' left edge (NextNote's 4 dp), so the two lines under the card line up.
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp).testTag("lyrics-credit"))
         }
     }
 }

@@ -80,7 +80,7 @@ class NextLyricsTest {
 
     @Test fun theAutoDjStripNoteIsShown() {
         rule.setContent { NextLyricsPage() }
-        rule.onNodeWithText("Near an Auto DJ mix, its strip takes the lyrics' place").assertExists()
+        rule.onNodeWithText("Near an Auto DJ mix, the car shows the next song instead").assertExists()
     }
 
     @Test fun theCreditIsShown() {
