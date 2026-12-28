@@ -107,6 +107,8 @@ fun NextLyricsPage() {
                 }
             }
         }
+        // DJ-5: near a change, Auto DJ's strip takes the lyrics' place on the car's home.
+        item { NextNote(stringResource(R.string.next_lyrics_dj_note_help)) }
         item {
             Spacer(Modifier.height(16.dp))
             Text(stringResource(R.string.myplay_lyrics_credit), style = NextType.Help, color = NextColors.Text3,
