@@ -31,6 +31,7 @@ import androidx.compose.material.icons.outlined.CreateNewFolder
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.PauseCircle
 import androidx.compose.material.icons.outlined.LibraryMusic
@@ -55,6 +56,9 @@ import net.prototux.aare.R
 import net.prototux.aare.Settings
 import net.prototux.aare.dj.DjCheck
 import net.prototux.aare.dj.DjCheckState
+import net.prototux.aare.dj.DjHome
+import net.prototux.aare.dj.KEY_DJ_HOME
+import net.prototux.aare.dj.djHome
 import net.prototux.aare.dj.DjSet
 import net.prototux.aare.dj.DjSets
 import net.prototux.aare.dj.DjSongs
@@ -115,6 +119,7 @@ fun NextDjPage(
     val source by rememberSetting("myplay_dj_source") { djSource }
     val order by rememberSetting("myplay_dj_order") { djOrder }
     val style by rememberSetting("myplay_dj_style") { djStyle }
+    val onHome by rememberSetting(KEY_DJ_HOME) { djHome }
     val folders by rememberSetting("myplay_dj_folders") { djFolders }
     val ticks = rememberResumeTicks()
     val musicOk = remember(ticks) { phone.allowed() }
@@ -204,6 +209,15 @@ fun NextDjPage(
                         Choice(MixStyle.LONG, stringResource(R.string.next_dj_style_long_label)),
                     ), style, { settings.djStyle = it }, default = MixStyle.SMOOTH, icon = Icons.Outlined.GraphicEq,
                         note = RowNote.Help(stringResource(R.string.next_dj_style_help)), info = stringResource(R.string.next_dj_style_info))
+                },
+                {
+                    // DJ-5: the coming mix on the car's home, in the lyrics' place.
+                    NextPickerRow(stringResource(R.string.next_dj_home_label), listOf(
+                        Choice(DjHome.NEAR, stringResource(R.string.next_dj_home_near_label)),
+                        Choice(DjHome.ALWAYS, stringResource(R.string.next_dj_home_always_label)),
+                        Choice(DjHome.OFF, stringResource(R.string.next_dj_home_off_label)),
+                    ), onHome, { settings.djHome = it }, default = DjHome.NEAR, icon = Icons.Outlined.Home,
+                        note = RowNote.Help(stringResource(R.string.next_dj_home_help)), info = stringResource(R.string.next_dj_home_info))
                 },
             ))
         }

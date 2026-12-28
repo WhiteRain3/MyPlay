@@ -307,6 +307,17 @@
     <string name="myplay_dj_to_drop" translatable="false">to the drop</string>
     <string name="myplay_dj_to_phrase" translatable="false">to next phrase</string>
     <string name="myplay_dj_to_bar" translatable="false">to next bar</string>
+    <string name="myplay_dj_home_next" translatable="false">Next:</string>
+    <string name="myplay_dj_home_now" translatable="false">Now:</string>
+    <string name="myplay_dj_home_mixing" translatable="false">Mixing:</string>
+    <string name="myplay_dj_home_corner" translatable="false">Next: %1$s</string>
+    <string name="myplay_dj_home_again" translatable="false">Next again: change now</string>
+    <string name="myplay_dj_home_ready" translatable="false">Changes as soon as it is ready</string>
+    <string name="myplay_dj_home_looking" translatable="false">Looking for the next song</string>
+    <string name="myplay_dj_home_place" translatable="false">%1$d of %2$d · %3$s</string>
+    <string name="myplay_dj_home_push" translatable="false">push to play next</string>
+    <string name="myplay_dj_home_open" translatable="false">Open Auto DJ</string>
+    <string name="myplay_dj_home_turn" translatable="false">Turn on for the songs</string>
     <string name="myplay_dj_fade" translatable="false">Fade</string>
     <plurals name="myplay_dj_bars" translatable="false">
         <item quantity="one">%1$d bar</item>

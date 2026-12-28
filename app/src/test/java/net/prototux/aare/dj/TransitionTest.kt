@@ -119,13 +119,6 @@ class TransitionTest {
         assertEquals(Move.DROP to 192, d.move to d.beatA)
         assertEquals("onto the other one's own", 32, d.beatB)
         assertEquals(0, d.after)
-        // Twice asked: a cut on the next bar, wherever that is.
-        for (from in listOf(34.0, 80.0, 101.3)) for (b in listOf(paper(124.0), paper(100.0))) {
-            val c = plan(a, b, from = from, soon = Soon.NOW)
-            assertEquals(Move.CUT, c.move)
-            assertTrue(a.grid!!.startsBar(c.beatA))
-            assertTrue("${a.grid!!.timeAt(c.beatA) - from}", a.grid!!.timeAt(c.beatA) - from in 0.0..5.0)
-        }
     }
 
     @Test fun `drops are found where all comes in after a quiet stretch`() {
@@ -170,9 +163,6 @@ class TransitionTest {
         assertEquals(safe, moves(a, a.copy(heard = false, drops = a.drops.map { Drop(it.beat, it.quiet, it.strength, it.opening, sure = false) })))
         // One bass comes in on the beat and the other 15 ms after it: together that is heard.
         assertFalse(Move.DROP in moves(a, a.copy(drops = a.drops.map { Drop(it.beat, it.quiet, it.strength, it.opening, late = 15.0) })))
-        // "Now" is answered all the same.
-        assertEquals(Move.CUT, plan(a, a, soon = Soon.NOW).move)
-        assertEquals(Move.ECHO_OUT, plan(a, a.copy(barSure = 0.4f), soon = Soon.NOW).move)
         assertTrue(plan(a, a.copy(barSure = 0.4f)).doubt > plan(a, a).doubt)
     }
 
@@ -336,31 +326,62 @@ class TransitionTest {
         }
     }
 
-    @Test fun `a second push does not wait, before the mix and while it leads up`() {
-        for (inTheMix in listOf(false, true)) {
-            val dj = AutoDj(Mixer(rate))
-            dj.style = MixStyle.LONG
-            dj.start(a, 40.0)
-            dj.queue(b)
+    /** [b]'s beats without its sound: what is heard then is the old song's. */
+    private val mute by lazy { LoadedSong("mute", MemoryPcm(FloatArray((b.pcm.frames * 2).toInt())), b.analysis) }
+    private val farMute by lazy { LoadedSong("mute", MemoryPcm(FloatArray((far.pcm.frames * 2).toInt())), far.analysis) }
+
+    @Test fun `asked twice, the old song is gone at once, in every move and wherever it stands`() {
+        for (move in Move.entries) for (part in listOf(-1.0, 0.1, 0.45, 0.7)) {
+            if (move == Move.CUT && part > 0 || move == Move.DROP && part > 0.5) continue // it is over in a beat
+            val next = if (move == Move.ECHO_OUT) farMute else mute
+            val mixer = Mixer(rate)
+            val dj = AutoDj(mixer)
+            dj.onAsk = { dj.answer(it, if (move == Move.FADE) null else TransitionPlanner(a.analysis!!, next.analysis!!, if (move == Move.LONG) MixStyle.LONG else MixStyle.SMOOTH).plan(dj.position + 1, only = move)) }
+            dj.start(if (move == Move.FADE) LoadedSong("a", a.pcm, null) else a, 40.0)
+            dj.queue(next)
+            val said = ArrayList<String>()
+            var mixed = 0
+            dj.onNow = { said += it.id; if (part < 0.5) assertNull("no mix was made", if (dj.mixing) dj.move else null) }
+            dj.onMixed = { mixed++ }
+            val x = FloatArray(960)
+            var n = 0
+            while (n++ < (if (part < 0) 200 else 25_000) && dj.progress < part || part < 0 && n < 200) dj.render(x, 480)
+            assertEquals("$move $part", part >= 0, dj.mixing)
+            dj.cut()
+            assertEquals("$move $part", listOf("mute"), said)
+            assertEquals(1, mixed)
+            assertFalse(dj.mixing || mixer.locked)
+            // 10 ms to fade, 2 ms in the limiter; three blocks are 30.
+            repeat(2) { dj.render(x, 480) }
+            repeat(300) { k -> dj.render(x, 480); assertTrue("$move $part, ${20 + 10 * k} ms later: ${x.maxOf { abs(it) }}", x.all { abs(it) < 1e-4f }) }
+            assertTrue(dj.playing && dj.next == null)
+            // And on to another one, as ever.
+            dj.onAsk = { dj.answer(it, null) }
+            dj.queue(a)
             dj.mixNow()
-            val first = dj.untilOver
-            assertTrue("$first", first in 3.0..TransitionPlanner.LATEST)
-            assertTrue("$inTheMix ${dj.move}", dj.move == Move.DROP)
-            var pushed = Double.NaN
-            var over = Double.NaN
-            var left = Double.NaN
-            dj.onNow = { }
-            run(dj, 40.0) { t ->
-                if (pushed.isNaN() && (if (inTheMix) dj.mixing else t > 0.3)) {
-                    pushed = t; dj.mixNow(); left = dj.untilOver
-                    assertEquals(MixPlace.BAR, dj.place)
-                    dj.mixNow()
-                }
-                if (!pushed.isNaN() && over.isNaN() && dj.untilOver.isNaN()) over = t
-            }
-            assertTrue("$inTheMix: over after ${over - pushed}, said $left", over - pushed in 0.0..4.2 && abs(over - pushed - left) < 0.1)
-            assertFalse(dj.mixing)
+            assertTrue(dj.untilOver in 0.0..30.0)
         }
+    }
+
+    @Test fun `a mix cut short leaves the new song where it was, at its full sound`() {
+        val dj = AutoDj(Mixer(rate))
+        dj.style = MixStyle.LONG
+        dj.start(a, 40.0)
+        dj.queue(b)
+        dj.mixNow()
+        val x = FloatArray(960)
+        var n = 0
+        while (!(dj.mixing && dj.progress > 0.25) && n++ < 5000) dj.render(x, 480)
+        assertEquals("a", dj.now!!.id)
+        dj.mixNow()
+        assertEquals("b", dj.now!!.id)
+        val at = dj.position
+        repeat(100) { dj.render(x, 480) }
+        assertEquals(at + dj.speed, dj.position, 0.02)
+        assertEquals(1f, minOf(dj.deck.low, dj.deck.mid, dj.deck.high), 0f)
+        // Pushed again there is nothing to change to.
+        dj.mixNow(); dj.cut()
+        assertEquals("b", dj.now!!.id)
     }
 
     @Test fun `it says why a mix is only a simple one`() {

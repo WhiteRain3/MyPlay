@@ -283,6 +283,91 @@ class DjPlaybackTest {
         assertEquals(MixPlace.PHRASE, dj.state.place)
     }
 
+    private fun titles() = dj.state.now?.song?.title
+
+    @Test fun `next again changes at once, and says nothing of the mix`() {
+        begun()
+        output.until = 3.0
+        until("a few seconds in") { dj.state.position > 2.5 }
+        dj.mixNow()
+        assertTrue(dj.state.asked && !dj.state.atOnce)
+        dj.mixNow()
+        assertTrue(dj.state.atOnce)
+        output.until = 3.2
+        until("b, without waiting") { titles() == "b" }
+        assertFalse(dj.state.asked || dj.state.atOnce || dj.state.mixing)
+        // Pushed once too often: b was what was meant.
+        dj.mixNow()
+        until("c is ready") { dj.state.next?.song?.title == "c" && dj.state.nextReady }
+        assertFalse(dj.state.asked)
+        assertTrue("no mix was made", store.history.recent().isEmpty())
+        assertTrue(hints().isEmpty())
+        // Later it is for the one after, and skipping b so soon says a little of b.
+        shadowOf(Looper.getMainLooper()).idleFor(DjPlayback.MEANT_MS, TimeUnit.MILLISECONDS)
+        dj.mixNow()
+        assertTrue(dj.state.asked && !dj.state.atOnce)
+        until("a hint about b") { hints() == listOf(Traits.song(library[1].id)) }
+    }
+
+    /** What was hinted at, by its traits. */
+    private fun hints(): List<String> = temp.root.walk().filter { it.name.endsWith("-thumbs") }.flatMap { DjThumbs(it).all() }.filter { it.key.startsWith(Thumb.HINT) }.flatMap { it.traits.keys }.toList()
+
+    @Test fun `next again while the song is still being fetched changes the moment it is there`() {
+        val hold = java.util.concurrent.CountDownLatch(1)
+        dj.release()
+        dj = DjPlayback(songs, store, { s, started, stop -> if (s.title == "b") hold.await(); decoder.decode(s, started, stop) }, output, focus, Handler(Looper.getMainLooper()), { SongOrder.Lead.LISTED }, MixStyle.QUICK, random = Random(1))
+        dj.start("all")
+        until("b is on its way") { dj.state.next?.song?.title == "b" }
+        output.until = 1.0
+        dj.mixNow()
+        dj.mixNow()
+        assertTrue(dj.state.asked && dj.state.atOnce && !dj.state.nextReady)
+        assertEquals("a", titles())
+        hold.countDown()
+        output.until = 1.5
+        until("b") { titles() == "b" }
+        assertTrue(store.history.recent().isEmpty())
+    }
+
+    @Test fun `next in a mix ends it, and once the new song leads it is for the one after`() {
+        begun()
+        trickle = true // no further than the moment waited for
+        until("a mix") { dj.state.mixing }
+        trickle = false
+        assertNotNull("a still leads", dj.state.next)
+        dj.mixNow()
+        output.until += 0.2
+        until("b by itself") { titles() == "b" && !dj.state.mixing }
+        assertTrue(hints().isEmpty())
+        until("c is ready") { dj.state.nextReady }
+        dj.style(MixStyle.LONG)
+        trickle = true // no further than the moment waited for
+        until("c leads") { titles() == "c" && dj.state.mixing }
+        trickle = false
+        shadowOf(Looper.getMainLooper()).idleFor(DjPlayback.MEANT_MS, TimeUnit.MILLISECONDS)
+        assertTrue(dj.state.mixing)
+        dj.mixNow()
+        assertTrue("for d, and the mix goes on", dj.state.asked && !dj.state.atOnce && dj.state.mixing)
+        dj.mixNow()
+        trickle = true
+        until("d at once") { titles() == "d" }
+        assertFalse(dj.state.asked)
+    }
+
+    @Test fun `next just after the new song took the lead ends the mix and skips nothing`() {
+        dj.style(MixStyle.LONG)
+        begun()
+        trickle = true // no further than the moment waited for
+        until("b leads") { titles() == "b" }
+        trickle = false
+        assertTrue(dj.state.mixing)
+        dj.mixNow()
+        output.until += 0.3
+        until("the mix is over") { !dj.state.mixing }
+        assertEquals("b", titles())
+        assertFalse(dj.state.asked)
+    }
+
     @Test fun `mix now, and the last song comes back`() {
         begun()
         assertEquals("b", dj.state.next!!.song.title)
@@ -387,6 +472,48 @@ class DjPlaybackTest {
         until("again") { dj.state.playing && dj.state.position in 0.5..20.0 }
     }
 
+    @Test fun `it goes on with a song where another player was in it`() {
+        fun over(id: String, ms: Long, ago: Long, playing: Boolean) { val now = android.os.SystemClock.elapsedRealtime(); Dj.over = Dj.TakeOver(id, ms, now - ago, playing, now) }
+        val p = DjPlayer(dj)
+        fun play() { p.setMediaItem(MediaItem.Builder().setMediaId("dj:play").build()); p.play() }
+        over(library[2].id, 12_000, 3_000, playing = true)
+        play()
+        until("c") { titles() == "c" }
+        assertEquals("three seconds on from its last word", 15.0, dj.state.position, 0.5)
+        val at = output.frames.toDouble() / DjPlayback.RATE
+        output.until = at + 2
+        until("it plays from there") { dj.state.position > 16 }
+        assertTrue("${dj.state.position}", dj.state.position < 18.5)
+        assertNull("used once", Dj.takeOver())
+        trickle = true
+        over(library[2].id, 12_000, 3_000, playing = false)
+        play()
+        until("paused there") { titles() == "c" && dj.state.position in 11.9..14.0 }
+        over(library[2].id, 39_500, 0, playing = true)
+        play()
+        until("not into its end") { titles() == "c" && dj.state.position in 29.0..32.0 }
+        over("content://gone", 12_000, 0, playing = true)
+        play()
+        until("not a place in another song") { titles() == "a" && dj.state.position < 5 }
+        Dj.over = Dj.TakeOver(library[2].id, 12_000, 0, true, android.os.SystemClock.elapsedRealtime() - 30_000)
+        assertNull("too long ago", Dj.takeOver())
+    }
+
+    @Test fun `the song another player plays, only by title, artist and length`() {
+        val songs = listOf(library[0].copy(title = "Night Drive", artist = "The Synthwaves", seconds = 200.0), library[1].copy(title = "Night Drive", artist = null, seconds = 0.0))
+        fun find(title: String, by: String, s: Double) = Dj.find(songs, title, by, s) { 180.0 }?.let(songs::indexOf)
+        assertEquals(0, find("night drive ", "The Synthwaves", 201.4))
+        assertEquals(0, find("Night Drive", "The Synthwaves · Neon", 199.0))
+        assertNull(find("Night Drive", "The Synthwaves", 204.0))
+        assertNull(find("Night Drive", "The Synthwaves Live", 200.0))
+        assertNull(find("Night Drive (Live)", "The Synthwaves", 200.0))
+        assertEquals("a file without tags, by the length it was decoded to", 1, find("Night Drive", "", 181.0))
+        assertNull(find("Night Drive", "Someone", 181.0))
+        assertNull(find("", "", 180.0))
+        assertNull("its length is not known", find("Night Drive", "The Synthwaves", 0.0))
+        assertNull(Dj.find(songs.drop(1), "Night Drive", "", 180.0) { null })
+    }
+
     @Test fun `a dead output stops it`() {
         begun()
         output.dead = true
@@ -430,6 +557,28 @@ class DjPlaybackTest {
         assertFalse(dj.state.playing)
         p.release()
         assertFalse(dj.state.on)
+    }
+
+    @Test fun `the session offers next in a mix and before there is a next song`() {
+        val p = DjPlayer(dj)
+        assertFalse("nothing plays", p.isCommandAvailable(Player.COMMAND_SEEK_TO_NEXT))
+        dj.start("all")
+        until("a") { dj.state.now != null }
+        assertTrue(p.isCommandAvailable(Player.COMMAND_SEEK_TO_NEXT))
+        until("ready") { dj.state.nextReady }
+        trickle = true // no further than the moment waited for
+        until("a mix") { dj.state.mixing }
+        trickle = false
+        assertEquals("a", p.mediaMetadata.title)
+        assertTrue(p.isCommandAvailable(Player.COMMAND_SEEK_TO_NEXT))
+        p.seekToNext()
+        output.until += 0.2
+        until("b by itself") { p.mediaMetadata.title == "b" && !dj.state.mixing }
+        // Nothing is next in the list for a moment, and it still arrives.
+        shadowOf(Looper.getMainLooper()).idleFor(DjPlayback.MEANT_MS, TimeUnit.MILLISECONDS)
+        p.seekToNext()
+        assertTrue(dj.state.asked)
+        p.release()
     }
 
     @Test fun `ids that are the DJ's`() {

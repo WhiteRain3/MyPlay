@@ -74,6 +74,7 @@ import net.prototux.aare.dj.MixPlace
 import net.prototux.aare.dj.MixStyle
 import net.prototux.aare.dj.Move
 import net.prototux.aare.dj.Simple
+import net.prototux.aare.ui.car.NowPlaying
 import net.prototux.aare.ui.car.ScreenKeyHandler
 import net.prototux.aare.ui.car.carFocusHighlight
 
@@ -93,6 +94,10 @@ interface DjControls {
     /** Any song next, and the songs to choose it from. */
     fun playNext(song: DjSong) {}
     fun browseNext(query: String, got: (List<DjPick>) -> Unit) {}
+    /** The song [playing] is, when it is in Auto DJ's own list. Reads the storage: not on the main thread. */
+    fun find(playing: NowPlaying): DjSong? = null
+    /** Auto DJ goes on with [song], where [playing] is in it. */
+    fun goOnWith(song: DjSong, playing: NowPlaying) {}
     /** The two decks; null where there are none. */
     val decks: DeckControls? get() = null
 
@@ -107,6 +112,8 @@ interface DjControls {
         override fun notThis(id: String) = Dj.notThis(id)
         override fun playNext(song: DjSong) { Dj.playNext(song) }
         override fun browseNext(query: String, got: (List<DjPick>) -> Unit) = Dj.browse(query, got)
+        override fun find(playing: NowPlaying) = Dj.find(context, playing.title, playing.subtitle, playing.durationMs / 1000.0)
+        override fun goOnWith(song: DjSong, playing: NowPlaying) = Dj.goOnWith(context, song, playing.positionMs, playing.updatedAtMs, playing.playing)
         override val decks get() = DeckControls.Real
     }
 }
@@ -114,7 +121,7 @@ interface DjControls {
 val LocalDjControls = staticCompositionLocalOf<DjControls?> { null }
 
 @Composable
-private fun djControls(): DjControls = LocalDjControls.current ?: LocalContext.current.applicationContext.let { c -> remember(c) { DjControls.Real(c) } }
+internal fun djControls(): DjControls = LocalDjControls.current ?: LocalContext.current.applicationContext.let { c -> remember(c) { DjControls.Real(c) } }
 
 /** Auto DJ's driving screen, worked out from the DJ's state. Two titles, one time, one word, the style: nothing more. */
 data class DjView(
@@ -193,12 +200,12 @@ data class DjColours(
 
 /**
  * Auto DJ's screen over the home, with the car's controls while it [holds] them: a turn is the mix style, a push
- * mixes at the next good place, a second one on the next bar (or it plays, when paused), Back and Menu close it and the music goes on. Pad up and down are the thumbs,
+ * mixes at the next good place, a second one changes at once (or it plays, when paused), Back and Menu close it and the music goes on. Pad up and down are the thumbs,
  * right is Next up. While [parked], pad left opens the two decks; the moment it is not, Auto DJ has them back. [picture]: only drawn. [refocus]: gives the engine the keys again; [onDecks]: whether the two decks have the screen;
  * [onList]: whether Next up shows.
  */
 @Composable
-internal fun AutoDjLayer(skin: MyPlaySkin, holds: Boolean, picture: Boolean, parked: Boolean, onDecks: (Boolean) -> Unit, onList: (Boolean) -> Unit, refocus: () -> Unit, onClose: () -> Unit, modifier: Modifier) {
+internal fun AutoDjLayer(skin: MyPlaySkin, holds: Boolean, picture: Boolean, parked: Boolean, onDecks: (Boolean) -> Unit, onList: (Boolean) -> Unit, refocus: () -> Unit, onClose: () -> Unit, modifier: Modifier, onBack: () -> Unit = onClose) {
     val dj = djControls()
     val state by dj.state.collectAsState()
     val latest by rememberUpdatedState(state)
@@ -234,7 +241,7 @@ internal fun AutoDjLayer(skin: MyPlaySkin, holds: Boolean, picture: Boolean, par
         return
     }
     val canOpen = parked && dj.decks != null && state.on && state.now != null
-    ScreenKeyHandler("auto dj", enabled = holds && !picture, onBack = onClose) { key, shift ->
+    ScreenKeyHandler("auto dj", enabled = holds && !picture, onBack = onBack) { key, shift ->
         when (key) {
             Key.Tab -> { dj.turnStyle(if (shift) -1 else 1); true }
             Key.Enter, Key.DirectionCenter, Key.NumPadEnter -> { push(); true }

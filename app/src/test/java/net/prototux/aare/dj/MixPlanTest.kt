@@ -84,16 +84,6 @@ class MixPlanTest {
         assertTrue(plan(song(120.0), song(120.0, seconds = 12.0), MixStyle.LONG).style != MixStyle.LONG)
     }
 
-    @Test fun `mix now takes the next bar`() {
-        val a = song(120.0)
-        val p = plan(a, song(124.0), from = 61.3, soon = Soon.NOW)
-        val g = a.grid!!
-        assertTrue(g.startsBar(Math.rint(g.beatAt(p.start + p.seconds)).toInt()))
-        assertTrue(p.start - 61.3 in 0.0..2.6)
-        val cut = plan(a, song(100.0), from = 61.3, soon = Soon.NOW)
-        assertTrue(cut.start - 61.3 in 0.0..4.0)
-    }
-
     @Test fun `the full part arrives as the mix ends, and a quiet ending is used`() {
         val g = BeatGrid.steady(0.4, 120.0)
         val b = song(120.0, cues = listOf(SongAnalysis.Cue(SongAnalysis.Cue.Kind.FULL, g.timeAt(96))))

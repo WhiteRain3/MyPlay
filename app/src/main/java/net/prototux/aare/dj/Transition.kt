@@ -30,8 +30,6 @@ enum class Soon {
     NO,
     /** Asked for: at the next good place, about ten seconds from now. */
     GOOD_SPOT,
-    /** Asked for twice: a cut on the next bar. */
-    NOW,
 }
 
 /**
@@ -211,20 +209,16 @@ class TransitionPlanner(private val a: SongAnalysis, private val b: SongAnalysis
         val out = if (soon != Soon.NO) null else a.mixOut?.let { Place(bar(ga, it), 0.0, "by hand") }?.takeIf { it.beat <= endA + 1 }
         val into = b.mixIn?.let { Place(bar(gb, it), 0.0, "by hand") }?.takeIf { it.beat in 0..(endB - BeatGrid.BAR_BEATS * LEAST).toInt() }
         for ((o, i) in listOf(out to into, null to into, null to null).distinct())
-            find(from, speedA, soon, last, only, perBeat, to, if (o != null) listOf(o) else outs(from, soon), if (i != null) listOf(i) else ins(), if (o == null && i == null) drops(from, soon) else emptyList())?.let { return it }
+            best(from, speedA, soon, last, only, perBeat, to, if (o != null) listOf(o) else outs(from, soon), if (i != null) listOf(i) else ins(), if (o == null && i == null) drops(from, soon) else emptyList())?.let { return it }
         return null
     }
 
     private fun bar(g: BeatGrid, seconds: Double) = g.nextBar(g.timeAt(g.beatAt(seconds) - BeatGrid.BAR_BEATS / 2.0))
 
-    /** Where a cut on the next bar can't be trusted to land, the old song goes out in an echo as soon. */
-    private fun find(from: Double, speedA: Double, soon: Soon, last: Move?, only: Move?, perBeat: Double, to: Double, outs: List<Place>, ins: List<Place>, drops: List<Pair<Place, Place>>): Transition? =
-        best(from, speedA, soon, last, only, perBeat, to, outs, ins, drops) ?: if (soon == Soon.NOW && only == null) best(from, speedA, soon, last, Move.ECHO_OUT, perBeat, to, outs, ins, drops) else null
-
     private fun best(from: Double, speedA: Double, soon: Soon, last: Move?, only: Move?, perBeat: Double, to: Double, outs: List<Place>, ins: List<Place>, drops: List<Pair<Place, Place>>): Transition? {
         var best: Transition? = null
         for (move in Move.entries) {
-            if (move == Move.FADE || only != null && move != only || soon == Soon.NOW && move != (only ?: Move.CUT)) continue
+            if (move == Move.FADE || only != null && move != only) continue
             val locks = move != Move.ECHO_OUT && move != Move.CUT
             if (locks && (abs(to - 1) > Deck.MAX_CHANGE || abs(speedA / to - 1) > Deck.MAX_CHANGE)) continue
             val least = LEAST_COST.getValue(move) + lean.least(move) + (if (move == last) again else 0.0)
@@ -265,7 +259,6 @@ class TransitionPlanner(private val a: SongAnalysis, private val b: SongAnalysis
 
     /** The drops of a that are still to come, each with those of b. */
     private fun drops(from: Double, soon: Soon): List<Pair<Place, Place>> {
-        if (soon == Soon.NOW) return emptyList()
         val length = endA - ba.first
         val outs = a.drops.mapNotNull { d ->
             val wait = ga.timeAt(d.beat) - from
@@ -285,7 +278,6 @@ class TransitionPlanner(private val a: SongAnalysis, private val b: SongAnalysis
 
     /** Where a may be left: where a part begins or every fourth bar into it. */
     private fun outs(from: Double, soon: Soon): List<Place> {
-        if (soon == Soon.NOW) return soonest(from)
         val asked = soon == Soon.GOOD_SPOT
         val out = ArrayList<Place>()
         val outro = a.parts.firstOrNull { it.kind == Part.Kind.OUTRO }?.beat

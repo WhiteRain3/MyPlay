@@ -24,7 +24,12 @@ internal class Echo(rate: Int) {
         this.delay = delay.coerceIn(1, size - 1)
         send = 0f
         left = 0
+        hush = false
     }
+
+    /** Ends the tail within a block. */
+    fun hush() { hush = left > 0 || send > 0f }
+    private var hush = false
 
     /** Takes in [n] frames of [x] (null: silence), [to] of it by their end, and adds the repeats to [out]. */
     fun run(x: FloatArray?, out: FloatArray, n: Int, to: Float) {
@@ -38,12 +43,13 @@ internal class Echo(rate: Int) {
                 val back = line[from + ch]
                 val into = (if (x == null) 0f else x[2 * i + ch] * send) + back * KEEP
                 line[2 * at + ch] = dull.run(cut.run(into.toDouble(), ch), ch).toFloat()
-                out[2 * i + ch] += back * WET
+                out[2 * i + ch] += back * WET * if (hush) 1 - (i + 1f) / n else 1f
             }
             if (++at == size) at = 0
         }
         send = to
-        left = min(left, left - n)
+        left -= n
+        if (hush) reset(delay)
     }
 
     companion object {

@@ -213,6 +213,9 @@ class Mixer(val rate: Int) {
     /** Readies the echo for [from], its repeats [seconds] apart. */
     internal fun echoOf(from: Deck, seconds: Double) { sender = from; send = 0f; echo.reset((seconds * rate).toInt()) }
 
+    /** ...and ends it, whatever still repeats. */
+    internal fun hush() { send = 0f; echo.hush() }
+
     /** Gets each song's sound that is needed no more, to close it (which may take a moment: not here). */
     var onDrop: (Pcm) -> Unit = { it.close() }
     /** All that was handed in and not yet dropped. */

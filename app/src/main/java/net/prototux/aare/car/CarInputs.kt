@@ -8,6 +8,8 @@ import android.os.SystemClock
 import android.view.KeyCharacterMap
 import android.view.KeyEvent
 import android.view.ViewConfiguration
+import net.prototux.aare.dj.Dj
+import net.prototux.aare.dj.plays
 import net.prototux.aare.DiagLog
 import net.prototux.aare.R
 import net.prototux.aare.Settings
@@ -221,6 +223,7 @@ class CarInputs(
         // KA-2: where a push answers at once, the knob's push acts on its down, on what is ringed
         // then (a turn right after it never changes what it picked, and is never a hold and turn).
         pressOnDown = { plainPushes() && it in buttonTable.codes(ButtonTable.Control.KNOB_PUSH) },
+        quadCapable = ::nextTwice,
     )
 
     /**
@@ -235,18 +238,30 @@ class CarInputs(
             net.prototux.aare.ui.car.ScreenKeys.plainPushes
     }
 
+    /**
+     * DJ-5: while Auto DJ is the player, "next" twice means "change now", so four fast presses of a key whose two are
+     * next and whose three are previous are two nexts and not a previous. Any other player keeps its timing.
+     */
+    private fun nextTwice(code: Int): Boolean =
+        !plainPushes() && buttonTable.resolve(code, ButtonTable.Gesture.DOUBLE) == ButtonAction.NEXT &&
+            buttonTable.resolve(code, ButtonTable.Gesture.TRIPLE) == ButtonAction.PREVIOUS &&
+            Dj.state.value.plays(runtime.ui.nowPlaying?.appId, context.packageName)
+
     /** FP-2: when each button-table key was last released, to log how long its gesture took to come. */
     private val lastUpMs = HashMap<Int, Long>()
 
     private fun gestureTurn(steps: Int) = gestures.onTurn(steps, buttonTable::turnCapable)
 
     private fun onGesture(g: GestureEngine.Gesture) {
+        // DJ-5: two double presses, each doing (and noting on the screen) what it always does.
+        if (g is GestureEngine.Gesture.Quad) { repeat(2) { onGesture(GestureEngine.Gesture.Double(g.code)) }; return }
         val gesture = when (g) {
             is GestureEngine.Gesture.Press -> ButtonTable.Gesture.PRESS
             is GestureEngine.Gesture.Hold -> ButtonTable.Gesture.HOLD
             is GestureEngine.Gesture.Double -> ButtonTable.Gesture.DOUBLE
             is GestureEngine.Gesture.Triple -> ButtonTable.Gesture.TRIPLE
             is GestureEngine.Gesture.HoldTurn -> ButtonTable.Gesture.HOLD_TURN
+            is GestureEngine.Gesture.Quad -> return
         }
         // KA-4, FC-1: a short Back or Menu first closes the top overlay (as Back does), else hides the
         // home's focus ring; only then does it do its usual job. A held Menu (the assistant) is not touched.
