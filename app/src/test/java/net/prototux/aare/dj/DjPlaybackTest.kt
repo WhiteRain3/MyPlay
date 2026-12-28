@@ -497,6 +497,9 @@ class DjPlaybackTest {
         until("not a place in another song") { titles() == "a" && dj.state.position < 5 }
         Dj.over = Dj.TakeOver(library[2].id, 12_000, 0, true, android.os.SystemClock.elapsedRealtime() - 30_000)
         assertNull("too long ago", Dj.takeOver())
+        over(library[2].id, 12_000, 0, playing = true)
+        Dj.start(androidx.test.core.app.ApplicationProvider.getApplicationContext())
+        assertNull("started some other way", Dj.over)
     }
 
     @Test fun `the song another player plays, only by title, artist and length`() {

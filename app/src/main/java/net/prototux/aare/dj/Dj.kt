@@ -89,6 +89,11 @@ object Dj {
 
     /** Starts Auto DJ through the service (so that it may play on by itself), from the set source unless [source] says. */
     fun start(context: Context, source: String? = null) {
+        over = null // another player's song that never came through is not meant now
+        begin(context, source)
+    }
+
+    private fun begin(context: Context, source: String?) {
         val app = context.applicationContext
         val f = MediaController.Builder(app, SessionToken(app, ComponentName(app, AudiobookService::class.java))).buildAsync()
         f.addListener({
@@ -115,7 +120,7 @@ object Dj {
     /** Starts Auto DJ with [song], where another player is in it: that one stops when Auto DJ takes the sound. */
     fun goOnWith(context: Context, song: DjSong, positionMs: Long, since: Long, playing: Boolean) {
         over = TakeOver(song.id, positionMs, since, playing, SystemClock.elapsedRealtime())
-        start(context)
+        begin(context, null)
     }
 
     /** The song of the set source that another player plays, by its title, artist and length; null when it is not in it. Reads the storage. */
