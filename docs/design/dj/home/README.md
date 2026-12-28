@@ -160,3 +160,12 @@ No new library, permission or network use.
 1. **In the corner, "Next: title" instead of the artist while Auto DJ plays?** Recommended: yes.
 2. **Is 20 seconds before a change right, with the small round button the rest of the time?** Recommended: yes. "Always" is in the settings.
 3. **May three pushes (previous) take 0.25 s longer while Auto DJ plays,** so that four fast pushes safely mean "change now"? Recommended: yes.
+
+## As built
+
+Real screens from the app, in [`built/`](built): each sheet shows, driving, the button, a change coming, "next" pressed, the mix
+and choosing; then parked, the lyrics, a change coming and the new song. `panel-orbit-night.png` is the music panel's button.
+
+- Under 240 wide, a push on the button opens Auto DJ's page, as there is no strip to choose in.
+- DECK has no music panel, so the panel's button is ORBIT's only.
+- Not tried on a phone or in the car.
