@@ -78,6 +78,11 @@ class NextLyricsTest {
         rule.onNodeWithText("Allow the microphone").assertDoesNotExist()
     }
 
+    @Test fun theAutoDjStripNoteIsShown() {
+        rule.setContent { NextLyricsPage() }
+        rule.onNodeWithText("Near an Auto DJ mix, its strip takes the lyrics' place").assertExists()
+    }
+
     @Test fun theCreditIsShown() {
         rule.setContent { NextLyricsPage() }
         rule.onNodeWithText("Lyrics from LRCLIB (lrclib.net), a free and open lyrics database").assertExists()
